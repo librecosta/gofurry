@@ -8,6 +8,7 @@ import (
 
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
 )
 
@@ -34,7 +35,7 @@ func (s *Service) SitesYearbookSection(ctx context.Context, market ChannelMarket
 	if s.pool == nil {
 		return nil, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Annual)
 	defer cancel()
 	q := database.PublicQueries(ctx, s.pool)
 	scope := yearbookScope("sites", market, p)

@@ -91,10 +91,24 @@ func (o *Operations) sourceStatus(g fiber.Router, entity string) {
 			reply["first_collection_pending"] = true
 		}
 		keys := make([]string, 0, len(items))
+		var active []string
 		for _, item := range items {
+			if provider == "steam" && item.State != "inactive" {
+				active = append(active, item.SourceKey)
+			}
 			keys = append(keys, item.SourceKey)
 			if provider == "web" {
 				keys = append(keys, webHost(item.SourceKey))
+			}
+		}
+		if c.Query("progress") == "1" && len(active) > 0 && o.Harvest != nil {
+			read, cancel := context.WithTimeout(ctx, 3*time.Second)
+			progress, err := o.Harvest.SteamProgress(read, active, sync)
+			cancel()
+			if err != nil {
+				reply["progress_unavailable"] = true
+			} else {
+				reply["collection_progress"] = progress
 			}
 		}
 		rows, err := q.HarvestSourceStatus(ctx, dbgen.HarvestSourceStatusParams{Provider: provider, SourceKeys: keys})

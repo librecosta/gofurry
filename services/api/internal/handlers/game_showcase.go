@@ -13,7 +13,6 @@ func GameShowcase(service showcase.Service) fiber.Handler {
 		if !ok || !valid {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
-		c.Set("Cache-Control", "no-store")
 		slides, err := service.Composition(c.Context(), params["locale"])
 		if err == nil {
 			var cards []*catalog.GameCard
@@ -24,6 +23,6 @@ func GameShowcase(service showcase.Service) fiber.Handler {
 			}
 			err = service.Catalog.ReferencePrices(c.Context(), market, params["locale"], cards)
 		}
-		return catalogResponse(c, slides, err)
+		return navigationResponse(c, slides, err)
 	}
 }

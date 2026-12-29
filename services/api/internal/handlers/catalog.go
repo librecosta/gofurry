@@ -1,17 +1,22 @@
 package handlers
 
 import (
+	"context"
 	"errors"
+	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 	"github.com/librecosta/gofurry/services/api/internal/navigation"
 	"github.com/librecosta/gofurry/services/api/internal/yearbook"
 )
 
 func SiteDetail(service *catalog.Service, discovery *navigation.Service, yearbooks *yearbook.Service, interactionsEnabled bool) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		result, err := discovery.Profile(c.Context(), service, yearbooks, c.Params("publicID"))
+		id := strings.Clone(c.Params("publicID"))
+		result, err := discovery.Profile(c.Context(), service, yearbooks, id)
 		if err == nil && interactionsEnabled && !result.Restricted {
 			c.Set("X-GoFurry-Interactions", "enabled")
 		}
@@ -44,7 +49,11 @@ func catalogResponse(c fiber.Ctx, result any, err error) error {
 
 func Announcements(service *catalog.Service) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		data, err := service.Announcements(c.Context(), c.Query("slug"), fiber.Query[int](c, "page", 1))
-		return catalogResponse(c, data, err)
+		slug, page := strings.Clone(c.Query("slug")), fiber.Query[int](c, "page", 1)
+		ttl := 2 * time.Hour
+		if page > 10 || page < 1 {
+			ttl = 0
+		}
+		return publicJSON(c, maincache.Home, "announcements", ttl, []any{slug, page}, func(ctx context.Context) (any, error) { return service.Announcements(ctx, slug, page) })
 	}
 }

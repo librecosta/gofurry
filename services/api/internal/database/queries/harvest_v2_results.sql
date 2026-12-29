@@ -27,6 +27,7 @@ UPDATE harvest_v2_result_sync SET last_success_at=statement_timestamp() WHERE pr
 
 -- name: RestartHarvestV2Snapshot :exec
 UPDATE harvest_v2_result_sync SET cursor='',resume_cursor=sqlc.arg(resume_cursor),
+ member_version=CASE WHEN sqlc.arg(resume_cursor)::text='' THEN 0 ELSE member_version END,
  position=sqlc.arg(covered_position),snapshot_page='',snapshot_cursor='',snapshot_position=0,snapshot_members=0,
  last_reset=sqlc.arg(reason),last_reset_at=transaction_timestamp(),snapshot_started_at=NULL,snapshot_rows=0,
  updated_at=statement_timestamp() WHERE provider=sqlc.arg(provider);

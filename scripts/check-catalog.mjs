@@ -91,6 +91,11 @@ async function fixtureEdge(port, fixture) {
 async function observedAPI(port, fixture) {
   const listener = createHTTPServer((incoming, response) => {
     fixture.ssrPaths?.push(incoming.url?.split('?')[0])
+    if (fixture.failPromotions && ['/api/v1/games/showcase', '/api/v1/advertising'].includes(incoming.url?.split('?')[0])) {
+      response.writeHead(503)
+      response.end()
+      return
+    }
     const headers = { ...incoming.headers }
     if (fixture.ssrClient) headers['x-gofurry-read-client'] = fixture.ssrClient
     const upstream = proxyRequest(fixture.api, { path: incoming.url, method: incoming.method, headers }, result => {
@@ -149,7 +154,7 @@ try {
   if (directive !== 'user') throw new Error('Invalid production Redis ACL template')
   const redisCLI = (...args) => run('docker', ['exec', redisContainer, 'redis-cli', ...args], root, process.env, true)
   if (redisCLI('ACL', 'SETUSER', redisUser, ...acl.map(rule => rule === '>REPLACE_WITH_PRIVATE_PASSWORD' ? '>' + redisPassword : rule),
-    '~gofurry:v1:{catalog-sfw}:*', '~gofurry:v1:{catalog-nsfw}:*') !== 'OK') throw new Error('Cannot install the production Redis ACL')
+    '~gofurry:v1:{catalog-sfw}:*', '~gofurry:v1:{catalog-preview}:*') !== 'OK') throw new Error('Cannot install the production Redis ACL')
   if (redisCLI('ACL', 'DRYRUN', redisUser, 'GET', 'gofurry:v1:{gofurry}:fixture') !== 'OK' ||
       redisCLI('ACL', 'DRYRUN', redisUser, 'GET', 'other-service:key') === 'OK' ||
       redisCLI('ACL', 'DRYRUN', redisUser, 'FLUSHALL') === 'OK') throw new Error('Unexpected production Redis ACL scope')
@@ -313,6 +318,33 @@ navigation:
     })
     await waitFor(() => status(fixture.web + '/readyz', 200), mode + ' Web')
     await fixtureEdge(fixture.edgePort, fixture)
+    // Exercise the release Redis ACL and public route, including the Web's
+    // optional dependencies. Check the actual rebuild before claiming a hit.
+    if (mode === 'SFW') {
+      const cacheURL = fixture.management + '/internal/v1/ops/content-cache'
+      const actor = { Authorization: 'Bearer ' + fixture.managementToken, 'X-LC-Actor-ID': randomUUID(),
+        'X-LC-Actor-Name': 'Cache acceptance', 'X-LC-Actor-Role': 'operator' }
+      const stats = async () => {
+        const response = await fetch(cacheURL, { headers: { ...actor, 'X-Request-ID': randomUUID() } })
+        if (!response.ok) throw new Error('Cache diagnostics unavailable')
+        return (await response.json()).stats
+      }
+      const discovery = fixture.api + '/api/v1/games/discovery?locale=zh'
+      const before = await stats()
+      if (!await status(discovery, 200) || !await status(discovery, 200)) throw new Error('Discovery unavailable')
+      const warm = await stats()
+      if (warm.hits <= before.hits || warm.redis_errors !== before.redis_errors) throw new Error('Public cache missed with the deployed Redis ACL')
+      const invalidate = await fetch(cacheURL + '/invalidate', { method: 'POST', headers: {
+        ...actor, 'X-Request-ID': randomUUID(), 'Content-Type': 'application/json',
+      }, body: JSON.stringify({ scope: 'games' }) })
+      if (!invalidate.ok || (await invalidate.json()).target !== 'games' || !await status(discovery, 200) ||
+          (await stats()).rebuilds <= warm.rebuilds) throw new Error('Manual invalidation failed')
+      fixture.failPromotions = true
+      const page = await fetch(fixture.web + '/zh/games')
+      const html = await page.text()
+      fixture.failPromotions = false
+      if (page.status !== 200 || !html.includes('狐狸图册')) throw new Error('Optional promotions blocked discovery')
+    }
   }
   if (process.env.YEARBOOK_MEASURE === '1') {
     const workers = () => run('docker', ['exec', container, 'psql', '-XAt', '-U', 'postgres', '-d', 'postgres', '-c',

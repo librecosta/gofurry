@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"github.com/librecosta/gofurry/services/api/internal/gallery"
 	"net"
 	"net/http"
 	"sync"
@@ -20,8 +19,10 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/collection"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/gallery"
 	"github.com/librecosta/gofurry/services/api/internal/geoip"
 	"github.com/librecosta/gofurry/services/api/internal/handlers"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 	"github.com/librecosta/gofurry/services/api/internal/management"
 	"github.com/librecosta/gofurry/services/api/internal/middleware"
 	"github.com/librecosta/gofurry/services/api/internal/navigation"
@@ -56,7 +57,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		JSONDecoder:        platform.UnmarshalJSON,
 		ErrorHandler:       errorHandler,
 		ReadTimeout:        5 * time.Second,
-		WriteTimeout:       10 * time.Second,
+		WriteTimeout:       maincache.Annual + 2*time.Second,
 		IdleTimeout:        30 * time.Second,
 		ReadBufferSize:     16 * 1024,
 		BodyLimit:          1024 * 1024,
@@ -151,7 +152,8 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	directory := catalog.New(pool).WithAssets(objects).WithGameInteractions(counter.Enabled() && interactionOrigin != "")
 	advertisingService := advertising.Service{Pool: pool, Assets: objects, Catalog: directory, Market: market}
 	gameShowcase := showcase.Service{Catalog: directory, Advertising: advertisingService, Market: market}
-	visibility := middleware.PublicVisibility(cfg.Server.WebReadToken, pool)
+	content := maincache.New(pool, shared, logger)
+	visibility := middleware.PublicContent(cfg.Server.WebReadToken, pool, content)
 	routers.Register(s.App, visibility, readiness(s.ready.Load, pool, cfg.Identity != nil), handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), shared, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market, handlers.GameShowcase(gameShowcase), cfg.Server.WebReadToken, logger)
 	routers.RegisterAdvertising(s.App, visibility, shared, cfg.Server.WebReadToken, logger,
 		handlers.AdvertisingDelivery(advertisingService),
@@ -230,7 +232,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			s.initErr = err
 		}
 		if s.initErr == nil {
-			ops := &management.Operations{Tickets: tickets, Pool: pool, Catalog: directory, Assets: objects, Harvest: collector, Showcase: gameShowcase}
+			ops := &management.Operations{Content: content, Tickets: tickets, Pool: pool, Catalog: directory, Assets: objects, Harvest: collector, Showcase: gameShowcase}
 			s.Management = management.New(logger, cfg, s.Wallpapers, ops)
 			s.managementAddress = cfg.Management.Address
 		}
@@ -325,6 +327,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			if heatPool != nil {
 				heatPool.Close()
 			}
+			content.Close()
 			suggestions.Close()
 			weatherService.Close()
 			if shared != nil {

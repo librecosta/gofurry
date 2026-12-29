@@ -1,3 +1,4 @@
+import { readBudget } from './read-budgets'
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from './read-api.server'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
@@ -42,7 +43,7 @@ export const readSiteDetail = createServerFn({ method: 'GET' }).validator((input
 export const lookupSiteDetail = createServerOnlyFn(async ({ publicId }: Lookup, signal: AbortSignal): Promise<Result> => {
   try {
     const url = new URL(`/api/v1/sites/${publicId}`, webConfig().api_origin)
-    const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]))
+    const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(readBudget.catalog)]))
     if (response.status !== 200) {
       await response.body?.cancel()
       if (response.status === 404) return { state: 'missing' }

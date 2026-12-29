@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 func eventLocale(lang int32) string {
@@ -48,7 +49,7 @@ func (s *Service) PublicGameNewsArticle(ctx context.Context, market ChannelMarke
 	if s.pool == nil {
 		return GameNewsArticle{}, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	row, err := database.PublicQueries(ctx, s.pool).PublicSteamEventDetail(ctx, dbgen.PublicSteamEventDetailParams{PublicID: game, ID: article, EgressRegion: egress})
 	if err != nil {

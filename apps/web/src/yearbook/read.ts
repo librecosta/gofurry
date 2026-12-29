@@ -1,8 +1,9 @@
+import { readBudget } from '../catalog/read-budgets'
 import { validYear } from './path'
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import { createServerFn } from '@tanstack/react-start'
-import { setResponseStatus } from '@tanstack/react-start/server'
+import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import { isPublicID } from '../catalog/public-path'
 import { pageContext, type PageContext } from '../catalog/public-origin.server'
 import type { Locale } from '../locale-path'
@@ -110,7 +111,7 @@ export const readYearbook = createServerFn({ method: 'GET' }).validator((input: 
 }).handler(async ({ data }): Promise<Read> => {
   try {
     const url = new URL(`/api/v1/sites/${data.id}/yearbooks/${data.year}`, webConfig().api_origin)
-    const response = await readCatalogAPI(url, AbortSignal.timeout(3000))
+    const response = await readCatalogAPI(url, AbortSignal.any([getRequest().signal, AbortSignal.timeout(readBudget.yearbook)]))
     if (response.status !== 200) {
       await response.body?.cancel()
       if (response.status === 404) return { state: 'missing' }

@@ -384,6 +384,7 @@ func (q *Queries) RemoveHarvestV2UnlistedResults(ctx context.Context, provider s
 
 const restartHarvestV2Snapshot = `-- name: RestartHarvestV2Snapshot :exec
 UPDATE harvest_v2_result_sync SET cursor='',resume_cursor=$1,
+ member_version=CASE WHEN $1::text='' THEN 0 ELSE member_version END,
  position=$2,snapshot_page='',snapshot_cursor='',snapshot_position=0,snapshot_members=0,
  last_reset=$3,last_reset_at=transaction_timestamp(),snapshot_started_at=NULL,snapshot_rows=0,
  updated_at=statement_timestamp() WHERE provider=$4

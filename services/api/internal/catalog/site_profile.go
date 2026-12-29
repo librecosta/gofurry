@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
 )
 
@@ -85,11 +86,15 @@ func (s *Service) PublishedSite(ctx context.Context, publicID string) (out SiteD
 	if s.pool == nil {
 		return out, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	err = database.PublicRead(ctx, s.pool, func(tx pgx.Tx) error {
-		out, err = s.ReadPublishedSite(ctx, dbgen.New(tx), publicID)
-		return err
+		q := dbgen.New(tx)
+		out, err = s.ReadSiteBase(ctx, q, publicID)
+		if err != nil {
+			return err
+		}
+		return out.ReadTechnology(ctx, q)
 	})
 	if err != nil {
 		return SiteDetail{}, classify(err)
@@ -97,8 +102,7 @@ func (s *Service) PublishedSite(ctx context.Context, publicID string) (out SiteD
 	return out, nil
 }
 
-// ReadPublishedSite reads identity and technology inside the caller's public read snapshot.
-func (s *Service) ReadPublishedSite(ctx context.Context, q *dbgen.Queries, publicID string) (out SiteDetail, err error) {
+func (s *Service) ReadSiteBase(ctx context.Context, q *dbgen.Queries, publicID string) (out SiteDetail, err error) {
 	row, err := q.PublishedSite(ctx, publicID)
 	if err != nil {
 		return out, err
@@ -139,10 +143,18 @@ func (s *Service) ReadPublishedSite(ctx context.Context, q *dbgen.Queries, publi
 			out.Addresses = append(out.Addresses, address)
 		}
 	}
-	if len(out.Addresses) != 0 && out.Addresses[0].Kind == "primary" {
-		out.Technology, err = readSiteTechnology(ctx, q, row.ID, row.OperatingStatus == "closed", out.Addresses[0].URL)
+	return out, nil
+}
+
+// Observations can be withdrawn or cross the historical cutoff independently
+// of editorial changes. Project them live after resolving the public profile.
+func (out *SiteDetail) ReadTechnology(ctx context.Context, q *dbgen.Queries) error {
+	if len(out.Addresses) == 0 || out.Addresses[0].Kind != "primary" {
+		return nil
 	}
-	return out, err
+	var err error
+	out.Technology, err = readSiteTechnology(ctx, q, out.ID, out.OperatingStatus == "closed", out.Addresses[0].URL)
+	return err
 }
 
 type SiteTechnology struct {

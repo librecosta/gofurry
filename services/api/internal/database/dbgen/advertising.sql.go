@@ -344,36 +344,54 @@ func (q *Queries) MarkPromotionImageReady(ctx context.Context, arg MarkPromotion
 	return err
 }
 
-const promotedGameCard = `-- name: PromotedGameCard :one
-SELECT (game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,$1::text,f.genres,f.systems,f.release_state,f.release,NULL)
+const promotedGameCards = `-- name: PromotedGameCards :many
+SELECT g.public_id,(game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,$1::text,f.genres,f.systems,f.release_state,f.release,NULL)
  || jsonb_build_object('background',coalesce(game_public_image(g.id,$1::text,'background'),game_public_image(g.id,$1::text,'showcase_hero')),'free_distribution',game_free_distribution(g.id)))::jsonb AS card
 FROM game_channel_public g
 CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,$2::text,$3::text,$4::text)
  f(genres,systems,developers,release_state,release_day,release)
-WHERE g.public_id=$5 AND (NOT $6::boolean OR (SELECT showcase_eligible FROM games WHERE id=g.id))
+WHERE g.public_id=ANY($5::text[]) AND (NOT $6::boolean OR (SELECT showcase_eligible FROM games WHERE id=g.id))
 `
 
-type PromotedGameCardParams struct {
-	Locale          string `json:"locale"`
-	Language        string `json:"language"`
-	Country         string `json:"country"`
-	Egress          string `json:"egress"`
-	PublicID        string `json:"public_id"`
-	RequireEligible bool   `json:"require_eligible"`
+type PromotedGameCardsParams struct {
+	Locale          string   `json:"locale"`
+	Language        string   `json:"language"`
+	Country         string   `json:"country"`
+	Egress          string   `json:"egress"`
+	PublicIds       []string `json:"public_ids"`
+	RequireEligible bool     `json:"require_eligible"`
 }
 
-func (q *Queries) PromotedGameCard(ctx context.Context, arg PromotedGameCardParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, promotedGameCard,
+type PromotedGameCardsRow struct {
+	PublicID string `json:"public_id"`
+	Card     []byte `json:"card"`
+}
+
+func (q *Queries) PromotedGameCards(ctx context.Context, arg PromotedGameCardsParams) ([]PromotedGameCardsRow, error) {
+	rows, err := q.db.Query(ctx, promotedGameCards,
 		arg.Locale,
 		arg.Language,
 		arg.Country,
 		arg.Egress,
-		arg.PublicID,
+		arg.PublicIds,
 		arg.RequireEligible,
 	)
-	var card []byte
-	err := row.Scan(&card)
-	return card, err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PromotedGameCardsRow{}
+	for rows.Next() {
+		var i PromotedGameCardsRow
+		if err := rows.Scan(&i.PublicID, &i.Card); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const readPromotionImage = `-- name: ReadPromotionImage :one

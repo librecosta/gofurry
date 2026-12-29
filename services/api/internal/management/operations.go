@@ -15,12 +15,14 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/collection"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 	"github.com/librecosta/gofurry/services/api/internal/showcase"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
 	"github.com/librecosta/gofurry/services/api/internal/support"
 )
 
 type Operations struct {
+	Content    *maincache.Store
 	Tickets    *support.Service
 	Showcase   showcase.Service
 	Pool       *pgxpool.Pool
@@ -194,6 +196,7 @@ func (o *Operations) register(app *fiber.App) {
 	o.assetSlots = make(chan struct{}, 2)
 	g := app.Group("/internal/v1/ops")
 	g.Get("/overview", o.overview)
+	o.contentCache(g)
 	g.Post("/content/markdown", o.renderMarkdown)
 	g.Get("/receipts/:request", func(c fiber.Ctx) error {
 		raw := c.Params("request")

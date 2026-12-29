@@ -1,3 +1,4 @@
+import { readBudget } from '../catalog/read-budgets'
 import { editorialLabel, gameCard } from '../games/contracts'
 import type { EditorialLabel, GameCardData } from '../games/data'
 import type { Locale } from '../locale-path'
@@ -17,7 +18,7 @@ export async function readHomepageEditorial(locale: Locale, signal: AbortSignal)
   const { api_origin } = webConfig()
   const url = new URL('/api/v1/homepage/editorial', api_origin)
   url.searchParams.set('locale', locale)
-  const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]))
+  const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(readBudget.catalog)]))
   if (!response.ok) {
     await response.body?.cancel()
     throw new Error('Homepage editorial unavailable')

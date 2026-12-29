@@ -1,11 +1,15 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 func gameProfileParams(c fiber.Ctx, names ...string) (map[string]string, bool) {
@@ -40,8 +44,10 @@ func GameProfile(service *catalog.Service, market catalog.ChannelMarket) fiber.H
 		if !valid {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
-		data, err := service.PublicGameProfile(c.Context(), market, c.Params("publicID"), profileLocale(params["locale"]))
-		return catalogResponse(c, data, err)
+		id := strings.Clone(c.Params("publicID"))
+		return publicJSON(c, maincache.Games, "profile", maincache.Prices, []any{market, id, params}, func(ctx context.Context) (any, error) {
+			return service.PublicGameProfile(ctx, market, id, profileLocale(params["locale"]))
+		})
 	}
 }
 
@@ -51,7 +57,10 @@ func GameGallery(service *catalog.Service) fiber.Handler {
 		if !ok {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
-		data, err := service.PublicGameGallery(c.Context(), c.Params("publicID"), profileLocale(params["locale"]), params["after"])
+		id := strings.Clone(c.Params("publicID"))
+		data, err := maincache.Read(c.Context(), maincache.Policy{Scope: maincache.Games, Name: "gallery", TTL: firstPage(params["after"], 2*time.Hour)}, []any{id, profileLocale(params["locale"])}, func(ctx context.Context) (*catalog.PublicGameGallery, error) {
+			return service.PublicGameGallery(ctx, id, profileLocale(params["locale"]), params["after"])
+		})
 		if errors.Is(err, catalog.ErrConflict) {
 			c.Set("Cache-Control", "no-store")
 			return fiber.ErrConflict
@@ -62,14 +71,16 @@ func GameGallery(service *catalog.Service) fiber.Handler {
 
 func GameProfileSecondary(service *catalog.Service, market catalog.ChannelMarket, news bool) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		id := c.Params("publicID")
+		id := strings.Clone(c.Params("publicID"))
 		if news {
 			params, valid := gameProfileParams(c, "app_id", "after", "locale")
 			if !valid {
 				return catalogResponse(c, nil, catalog.ErrInvalid)
 			}
-			data, err := service.PublicGameNews(c.Context(), market, id, params["app_id"], params["after"], params["locale"])
-			return catalogResponse(c, data, err)
+
+			return publicJSON(c, maincache.Games, "news", firstPage(params["after"], 30*time.Minute), []any{market, id, params}, func(ctx context.Context) (any, error) {
+				return service.PublicGameNews(ctx, market, id, params["app_id"], params["after"], params["locale"])
+			})
 		}
 		params, valid := gameProfileParams(c, "app_id", "country", "locale", "range")
 		days := 30
@@ -81,7 +92,9 @@ func GameProfileSecondary(service *catalog.Service, market catalog.ChannelMarket
 		if !valid {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
-		data, err := service.PublicGameInsights(c.Context(), market, id, params["app_id"], params["country"], profileLocale(params["locale"]), int32(days))
-		return catalogResponse(c, data, err)
+
+		return publicJSON(c, maincache.Games, "insights", maincache.Prices, []any{market, id, params}, func(ctx context.Context) (any, error) {
+			return service.PublicGameInsights(ctx, market, id, params["app_id"], params["country"], profileLocale(params["locale"]), int32(days))
+		})
 	}
 }

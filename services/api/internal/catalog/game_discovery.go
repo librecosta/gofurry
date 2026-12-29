@@ -9,6 +9,7 @@ import (
 
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 type GameStatistics struct {
@@ -33,7 +34,7 @@ func (s *Service) RandomGame(ctx context.Context, market ChannelMarket, locale, 
 	if s.pool == nil {
 		return GameCard{}, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	country, _, egress := market.scope()
 	raw, err := database.PublicQueries(ctx, s.pool).RandomPublicGame(ctx, dbgen.RandomPublicGameParams{
@@ -104,7 +105,7 @@ func (s *Service) PlayerRankings(ctx context.Context, market ChannelMarket, f Ga
 	if err != nil {
 		return PlayerRanking{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	tx, q, err := s.channelRead(ctx)
 	if err != nil {
@@ -212,7 +213,7 @@ func (s *Service) MarketRankings(ctx context.Context, market ChannelMarket, f Ga
 	if err != nil {
 		return MarketRanking{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	tx, q, err := s.channelRead(ctx)
 	if err != nil {
@@ -243,6 +244,7 @@ func (s *Service) MarketRankings(ctx context.Context, market ChannelMarket, f Ga
 		if err := json.Unmarshal(row.Price, &item.Quote); err != nil {
 			return MarketRanking{}, ErrUnavailable
 		}
+		maincache.LimitExpiry(ctx, item.Quote.ConfirmedAt.Add(48*time.Hour))
 		if row.Minimum >= 0 {
 			item.ObservedMinimum = &ObservedGameMinimum{Amount: row.Minimum, From: row.FromDay, Through: row.ThroughDay}
 		}

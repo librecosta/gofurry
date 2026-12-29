@@ -70,10 +70,10 @@ GROUP BY d.utc_day,d.placement,d.campaign_id,a.name
 ORDER BY d.utc_day DESC,d.placement,d.campaign_id LIMIT 5001;
 
 
--- name: PromotedGameCard :one
-SELECT (game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,sqlc.arg(locale)::text,f.genres,f.systems,f.release_state,f.release,NULL)
+-- name: PromotedGameCards :many
+SELECT g.public_id,(game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,sqlc.arg(locale)::text,f.genres,f.systems,f.release_state,f.release,NULL)
  || jsonb_build_object('background',coalesce(game_public_image(g.id,sqlc.arg(locale)::text,'background'),game_public_image(g.id,sqlc.arg(locale)::text,'showcase_hero')),'free_distribution',game_free_distribution(g.id)))::jsonb AS card
 FROM game_channel_public g
 CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,sqlc.arg(language)::text,sqlc.arg(country)::text,sqlc.arg(egress)::text)
  f(genres,systems,developers,release_state,release_day,release)
-WHERE g.public_id=sqlc.arg(public_id) AND (NOT sqlc.arg(require_eligible)::boolean OR (SELECT showcase_eligible FROM games WHERE id=g.id));
+WHERE g.public_id=ANY(sqlc.arg(public_ids)::text[]) AND (NOT sqlc.arg(require_eligible)::boolean OR (SELECT showcase_eligible FROM games WHERE id=g.id));

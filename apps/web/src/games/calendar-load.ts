@@ -1,3 +1,4 @@
+import { readBudget } from '../catalog/read-budgets'
 import { calendarCopy as messages } from './calendar-messages'
 import { withCampaign } from '../catalog/campaign'
 import { notFound, redirect } from '@tanstack/react-router'
@@ -28,7 +29,7 @@ function apiCalendarSearch(search: CalendarSearch, locale: Locale) {
 async function readCalendarResource<T>(resource: string, query: URLSearchParams, allowMissing = false): Promise<T | null> {
   const url = new URL('/api/v1/games/' + resource, webConfig().api_origin)
   url.search = query.toString()
-  const response = await readCatalogAPI(url, AbortSignal.any([getRequest().signal, AbortSignal.timeout(4500)]))
+  const response = await readCatalogAPI(url, AbortSignal.any([getRequest().signal, AbortSignal.timeout(readBudget.catalog)]))
   if (!response.ok) {
     await response.body?.cancel()
     if (allowMissing && response.status === 404) return null

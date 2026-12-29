@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 type CollectionSummary struct {
@@ -66,7 +67,7 @@ func (s *Service) GameCollections(ctx context.Context, market ChannelMarket, c C
 	if s.pool == nil {
 		return out, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	rows, err := database.PublicQueries(ctx, s.pool).ListGameCollections(ctx, dbgen.ListGameCollectionsParams{
 		AsOf: channelTime(pos.AsOf), Locale: c.Locale, SortKey: c.Sort, Keyword: c.Keyword, TakeRows: c.Limit + 1,
@@ -118,7 +119,7 @@ func (s *Service) PublicGameCollection(ctx context.Context, market ChannelMarket
 	if s.pool == nil {
 		return PublicCollection{}, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	tx, q, err := s.channelRead(ctx)
 	if err != nil {

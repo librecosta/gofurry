@@ -28,6 +28,46 @@ func TestSnapshotCannotAdvancePastRetainedHistory(t *testing.T) {
 	}
 }
 
+func TestSteamProgressRequiresCommittedMembershipAndPosition(t *testing.T) {
+	center := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/internal/v2/product/steam/collection-requests" {
+			_, _ = w.Write([]byte(`{"state":"accepted"}`))
+			return
+		}
+		if r.URL.Query().Get("sources") != "440" {
+			t.Error("wrong source")
+		}
+		_, _ = w.Write([]byte(`[
+			{"kind":"steam.assets","state":"completed","added_version":4,"result_position":8},
+			{"kind":"steam.price","state":"completed","added_version":4,"result_position":9},
+			{"kind":"steam.events","state":"running","history":true,"added_version":4,"result_position":7},
+			{"kind":"steam.links","state":"failed","added_version":4,"result_position":0}]`))
+	}))
+	defer center.Close()
+	consumer := NewV2Consumer(nil, V2ConsumerConfig{URL: center.URL})
+	defer consumer.Close()
+	for _, execution := range []string{"initial", "manual"} {
+		if _, err := consumer.RequestCollection(t.Context(), "steam", OnDemandInput{Execution: execution}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-consumer.steamWake:
+		default:
+			t.Fatal("acceptance did not wake Steam consumption")
+		}
+	}
+	for _, step := range []struct {
+		cursor            string
+		version, position int64
+		assets, price     string
+	}{{"old", 3, 10, "syncing", "syncing"}, {"", 4, 10, "syncing", "syncing"}, {"new", 4, 8, "completed", "syncing"}, {"new", 4, 9, "completed", "completed"}} {
+		items, err := consumer.SteamProgress(t.Context(), []string{"440"}, dbgen.HarvestV2ResultSync{Cursor: step.cursor, MemberVersion: step.version, Position: step.position})
+		if err != nil || len(items) != 4 || items[0].State != step.assets || items[1].State != step.price || items[2].State != "running" || items[3].State != "failed" {
+			t.Fatalf("wrong per-item barrier for %+v: %+v %v", step, items, err)
+		}
+	}
+}
+
 func testMembershipContinuity(t *testing.T, pool *pgxpool.Pool) {
 	ctx := t.Context()
 	check := func(err error) {
@@ -49,6 +89,8 @@ func testMembershipContinuity(t *testing.T, pool *pgxpool.Pool) {
  INSERT INTO game_sources(id,game_id,platform_code,external_key,source_url)
  SELECT uuidv7(interval '-6 days'),id,'steam','777777','https://store.steampowered.com/app/777777/' FROM game`)
 	exec(`UPDATE harvest_v2_result_sync SET cursor='prior',position=100,member_version=10 WHERE provider='steam'`)
+	exec(`INSERT INTO harvest_v2_result_current(id, provider, source_key, section, condition_key, content_hash, position, observed_at, received_at, egress_region, data)
+	VALUES(uuidv7(),'steam','888888','price','{}',repeat('f',64),95,now(),now(),'us','{}')`)
 	// Two minutes across midnight exercise both adjacent UTC hours and daily facts.
 	observed := time.Now().UTC().Truncate(24 * time.Hour).Add(-24*time.Hour - time.Minute)
 	facts := func(pos int64, at time.Time, current bool) []v2Result {
@@ -86,6 +128,10 @@ func testMembershipContinuity(t *testing.T, pool *pgxpool.Pool) {
 			reset()
 			return
 		case strings.HasSuffix(r.URL.Path, "/snapshot"):
+			if args.Get("additions") != "1" {
+				t.Error("expected additive Steam recovery")
+			}
+			out["additions_since"] = 10
 			out["entries"] = newer
 			if snapshots.Add(1) == 1 {
 				out["entries"] = newer[:1]
@@ -97,6 +143,7 @@ func testMembershipContinuity(t *testing.T, pool *pgxpool.Pool) {
 				out["resume_cursor"] = "authorized"
 			}
 		case args.Get("after") == "authorized":
+			out["collection_active"] = true
 			out["entries"] = old
 			out["position"] = 103
 			out["cursor"] = "middle"
@@ -120,6 +167,7 @@ func testMembershipContinuity(t *testing.T, pool *pgxpool.Pool) {
 		return err
 	}
 	check(tick(ctx))
+	count(1, `SELECT count(*) FROM harvest_v2_result_current WHERE source_key='888888'`)
 	const hours = `SELECT count(*) FROM game_player_daily d JOIN game_sources s ON s.id=d.game_source_id
     CROSS JOIN LATERAL jsonb_each(d.samples) j(k,v) WHERE s.external_key='777777' AND k IN ('46','0') AND v->>0='0'`
 	count(1, hours)
@@ -142,4 +190,47 @@ func testMembershipContinuity(t *testing.T, pool *pgxpool.Pool) {
 	count(2, `SELECT count(*) FROM steam_game_daily_facts f JOIN collection_bindings b ON b.id=f.binding_id JOIN game_sources s ON s.id=b.game_source_id WHERE s.external_key='777777' AND f.kind='release'`)
 	count(3, `SELECT count(*) FROM harvest_v2_result_current WHERE source_key='777777' AND position>=104`)
 	count(1, `SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND cursor='head' AND position=106 AND history_target=0`)
+
+	// No Admin calls. Hold the history run open while a price arrives just
+	// after the first read. A consumer using only its minute timer misses it.
+	web, err := dbgen.New(pool).GetHarvestV2ResultSync(ctx, "web")
+	check(err)
+	var reads atomic.Int32
+	stream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page := v2ResultPage{Entries: []v2Result{}, Cursor: web.Cursor, Position: web.Position, MemberVersion: web.MemberVersion}
+		if strings.HasSuffix(r.URL.Path, "/steam") {
+			page.Cursor, page.Position, page.MemberVersion, page.CollectionActive = "head", 106, 12, true
+			if reads.Add(1) > 1 {
+				page.Cursor, page.Position = "next", 107
+				if r.URL.Query().Get("after") == "head" {
+					page.Entries = facts(106, observed.Add(3*time.Minute), false)[1:2]
+				}
+			}
+		}
+		_ = json.MarshalWrite(w, page)
+	}))
+	defer stream.Close()
+	background, stop := context.WithCancel(ctx)
+	consumer := NewV2Consumer(pool, V2ConsumerConfig{URL: stream.URL, PageSize: 3, PollInterval: time.Minute})
+	defer consumer.Close()
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		consumer.Run(background, func(f *ResultFailure) { t.Errorf("background sync: %v", f) })
+	}()
+	defer func() { stop(); <-finished }()
+	start := time.Now()
+	for {
+		state, err := dbgen.New(pool).GetHarvestV2ResultSync(ctx, "steam")
+		check(err)
+		if state.Position == 107 {
+			break
+		}
+		if time.Since(start) > 8*time.Second {
+			t.Fatal("waiting for the whole request before consuming the price")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	count(3, `SELECT count(*) FROM game_price_observations p JOIN game_sources s ON s.id=p.game_source_id WHERE s.external_key='777777'`)
+	t.Logf("price visible with history still open after %s (idle poll 1m)", time.Since(start))
 }

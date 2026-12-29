@@ -19,6 +19,7 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 var (
@@ -370,7 +371,7 @@ func (s *Service) Public(ctx context.Context, id string, year int32) (PublicDocu
 	if s.pool == nil {
 		return PublicDocument{}, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Annual)
 	defer cancel()
 	row, err := database.PublicQueries(ctx, s.pool).PublicYearbook(ctx, dbgen.PublicYearbookParams{PublicID: id, Year: year, LastYear: catalog.SiteYearbookEligibleThrough(now)})
 	if err != nil {
@@ -414,7 +415,7 @@ func (s *Service) Years(ctx context.Context, id string) ([]Edition, error) {
 	if s.pool == nil {
 		return nil, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Annual)
 	defer cancel()
 	var years []Edition
 	err := database.PublicRead(ctx, s.pool, func(tx pgx.Tx) error {

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"uuid"
 
@@ -28,15 +29,17 @@ type V2ConsumerConfig struct {
 }
 
 type V2Consumer struct {
-	pool       *pgxpool.Pool
-	http       *http.Client
-	base       string
-	token      string
-	poll       time.Duration
-	limit      int
-	wake       chan struct{}
-	firstWake  chan struct{}
-	steam, web resultMonitor
+	pool        *pgxpool.Pool
+	http        *http.Client
+	base        string
+	token       string
+	poll        time.Duration
+	limit       int
+	wake        chan struct{}
+	steamWake   chan struct{}
+	steamActive atomic.Bool
+	firstWake   chan struct{}
+	steam, web  resultMonitor
 }
 
 func NewV2Consumer(pool *pgxpool.Pool, cfg V2ConsumerConfig) *V2Consumer {
@@ -47,7 +50,8 @@ func NewV2Consumer(pool *pgxpool.Pool, cfg V2ConsumerConfig) *V2Consumer {
 		MaxIdleConns: 2, MaxIdleConnsPerHost: 2, MaxConnsPerHost: 2, IdleConnTimeout: 30 * time.Second,
 	}
 	return &V2Consumer{pool: pool, base: strings.TrimSuffix(cfg.URL, "/"), token: cfg.ResultsToken,
-		wake: make(chan struct{}, 1), firstWake: make(chan struct{}, 1), poll: cfg.PollInterval, limit: min(50, max(1, cfg.PageSize)),
+		steamWake: make(chan struct{}, 1),
+		wake:      make(chan struct{}, 1), firstWake: make(chan struct{}, 1), poll: cfg.PollInterval, limit: min(50, max(1, cfg.PageSize)),
 		http: &http.Client{Transport: transport, Timeout: 12 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
@@ -73,15 +77,17 @@ func (r v2Result) incomplete() bool {
 }
 
 type v2ResultPage struct {
-	Entries         []v2Result `json:"entries"`
-	MemberVersion   int64      `json:"member_version"`
-	Position        int64      `json:"position"`
-	Cursor          string     `json:"cursor"`
-	NextPage        string     `json:"next_page,omitempty"`
-	HeadPosition    int64      `json:"head_position"`
-	ResumeCursor    string     `json:"resume_cursor,omitempty"`
-	ResumePosition  int64      `json:"resume_position,omitempty"`
-	RetainedThrough int64      `json:"retained_through,omitempty"`
+	AdditionsSince   int64      `json:"additions_since,omitempty"`
+	CollectionActive bool       `json:"collection_active,omitempty"`
+	Entries          []v2Result `json:"entries"`
+	MemberVersion    int64      `json:"member_version"`
+	Position         int64      `json:"position"`
+	Cursor           string     `json:"cursor"`
+	NextPage         string     `json:"next_page,omitempty"`
+	HeadPosition     int64      `json:"head_position"`
+	ResumeCursor     string     `json:"resume_cursor,omitempty"`
+	ResumePosition   int64      `json:"resume_position,omitempty"`
+	RetainedThrough  int64      `json:"retained_through,omitempty"`
 }
 
 type v2SnapshotRequired struct {
@@ -146,6 +152,9 @@ func (s *V2Consumer) Run(ctx context.Context, report func(*ResultFailure)) {
 		case <-s.wake:
 			timer.Stop()
 			woken = true
+		case <-s.steamWake:
+			timer.Stop()
+			streams[0].next = time.Time{}
 		case <-timer.C:
 		}
 		if now := time.Now().UTC(); !now.Before(nextPrune) {
@@ -181,6 +190,10 @@ func (s *V2Consumer) Run(ctx context.Context, report func(*ResultFailure)) {
 				stream.backoff = 0
 				if more {
 					delay = 0
+				} else if stream.provider == "steam" && s.steamActive.Load() {
+					// Only follow live product requests. Scheduled collections and
+					// Web retain the configured polling interval.
+					delay = min(poll, 3*time.Second)
 				}
 			}
 			stream.next = time.Now().Add(delay)
@@ -259,6 +272,9 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) (more bo
 			path = "/snapshot"
 			if state.ResumeCursor != "" {
 				args.Set("resume", state.ResumeCursor)
+				if canMergeAdditions(state) {
+					args.Set("additions", "1")
+				}
 			}
 			if state.SnapshotPage != "" {
 				args.Set("page", state.SnapshotPage)
@@ -331,6 +347,9 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) (more bo
 			return false, syncFailure(state, phase, "commit_page", err)
 		}
 		m.committed(start, page.Cursor != state.Cursor)
+		if provider == "steam" {
+			s.steamActive.Store(page.CollectionActive)
+		}
 		if len(page.Entries) < s.limit {
 			return false, nil
 		}
@@ -344,7 +363,16 @@ func closeConn(ctx context.Context, lease *pgxpool.Conn) {
 	_ = lease.Hijack().Close(closeCtx)
 }
 
+func canMergeAdditions(state dbgen.HarvestV2ResultSync) bool {
+	return state.Provider == "steam" && state.LastReset == "membership_changed" &&
+		state.MemberVersion > 0 && state.ResumeCursor != "" && state.LastSuccessAt.Valid
+}
+
 func validateV2Page(state dbgen.HarvestV2ResultSync, page v2ResultPage, limit int, snapshot bool) error {
+	if page.AdditionsSince != 0 && (!snapshot || !canMergeAdditions(state) || page.AdditionsSince != state.MemberVersion ||
+		page.MemberVersion <= page.AdditionsSince || page.RetainedThrough > state.Position) {
+		return errProtocol
+	}
 	if page.Cursor == "" || len(page.Cursor) > 500 || page.Entries == nil || len(page.Entries) > limit ||
 		page.Position < 0 || page.MemberVersion < 0 || len(page.NextPage) > 5000 ||
 		page.NextPage != "" && (len(page.Entries) == 0 || page.NextPage == state.SnapshotPage) {
@@ -488,8 +516,10 @@ func saveV2Snapshot(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2Re
 		if err := q.PublishHarvestV2Snapshot(ctx, state.Provider); err != nil {
 			return err
 		}
-		if err := q.RemoveHarvestV2UnlistedResults(ctx, state.Provider); err != nil {
-			return err
+		if page.AdditionsSince == 0 {
+			if err := q.RemoveHarvestV2UnlistedResults(ctx, state.Provider); err != nil {
+				return err
+			}
 		}
 		if err := projectV2Snapshot(ctx, q, state.Provider, m); err != nil {
 			return err

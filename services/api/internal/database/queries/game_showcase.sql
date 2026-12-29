@@ -15,7 +15,7 @@ WITH settings AS (
 ), steam_sources AS MATERIALIZED (
  SELECT DISTINCT ON (c.id) c.id AS work,s.id
  FROM candidates c JOIN game_sources s ON s.game_id=c.id AND s.platform_code='steam' AND s.active CROSS JOIN settings x
- WHERE x.pool='growth' AND c.visible
+ WHERE x.pool IN ('growth','all') AND c.visible
   AND NOT game_steam_demo(s.id)
  ORDER BY c.id,(s.id=c.intake_display_source) DESC NULLS LAST,s.external_key
 ), hourly AS (
@@ -40,7 +40,7 @@ WITH settings AS (
    coalesce(avg(h.players) FILTER (WHERE h.utc_day<x.today-3),0) AS baseline_mean
  FROM hourly h CROSS JOIN settings x GROUP BY h.work
 ), evidence AS MATERIALIZED (
- SELECT c.*,x.today,x.pool,
+ SELECT c.*,x.today,
    f.release_state,f.release_day,f.release,
    CASE WHEN c.visible AND EXISTS (SELECT 1 FROM game_asset_presentations a WHERE a.game_id=c.id AND a.surface='published')
     THEN coalesce(game_public_image(c.id,x.language,'background'),game_public_image(c.id,x.language,'showcase_hero'),
@@ -54,9 +54,13 @@ WITH settings AS (
   FROM game_channel_facts(c.id,c.intake_display_source,
    CASE x.language WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,sqlc.arg(country)::text,sqlc.arg(egress)::text)
   f(genres,systems,developers,release_state,release_day,release)
-  WHERE c.visible AND x.pool IN ('upcoming','released')
+  WHERE c.visible AND x.pool IN ('upcoming','released','all')
   OFFSET 0
  ) f ON true
+), pools AS (
+ SELECT e.*,p.pool FROM evidence e CROSS JOIN (
+  SELECT 'upcoming'::text AS pool UNION ALL SELECT 'released' UNION ALL SELECT 'growth' UNION ALL SELECT 'manual') p
+ WHERE sqlc.arg(pool)::text=p.pool OR (sqlc.arg(pool)::text='all' AND p.pool<>'manual')
 ), checked AS (
  SELECT e.*,CASE
   WHEN NOT e.visible THEN 'not_public'
@@ -73,22 +77,24 @@ WITH settings AS (
    OR e.recent_mean<1.5*e.baseline_mean) THEN 'growth_below_threshold'
   WHEN NOT e.showcase_eligible THEN 'not_enabled'
   ELSE 'ready' END AS reason
- FROM evidence e
-), selected AS (
- SELECT * FROM checked
+ FROM pools e
+), ranked AS (
+ SELECT *,row_number() OVER (PARTITION BY pool ORDER BY CASE reason WHEN 'ready' THEN 0 WHEN 'not_enabled' THEN 1 ELSE 2 END,
+  CASE WHEN sqlc.arg(for_composition)::boolean THEN md5(public_id||today::text||pool) END,
+  CASE WHEN pool='upcoming' THEN game_release_order(release_day,release,false) END ASC NULLS LAST,
+  CASE WHEN pool='released' THEN game_release_order(release_day,release,true) END ASC NULLS LAST,
+  CASE WHEN pool='growth' THEN recent_mean-baseline_mean END DESC NULLS LAST,public_id) AS ordinal
+ FROM checked
  WHERE (NOT sqlc.arg(for_composition)::boolean OR reason='ready')
   AND CASE sqlc.arg(status)::text
     WHEN 'available' THEN reason='ready'
     WHEN 'pending' THEN reason='not_enabled'
     WHEN 'unqualified' THEN reason NOT IN ('ready','not_enabled') ELSE true END
- ORDER BY CASE reason WHEN 'ready' THEN 0 WHEN 'not_enabled' THEN 1 ELSE 2 END,
-  CASE WHEN sqlc.arg(for_composition)::boolean THEN md5(public_id||today::text||pool) END,
-  CASE WHEN pool='upcoming' THEN game_release_order(release_day,release,false) END ASC NULLS LAST,
-  CASE WHEN pool='released' THEN game_release_order(release_day,release,true) END ASC NULLS LAST,
-  CASE WHEN pool='growth' THEN recent_mean-baseline_mean END DESC NULLS LAST,public_id
- LIMIT sqlc.arg(take_rows)::integer OFFSET sqlc.arg(skip_rows)::integer
+), selected AS (
+ SELECT * FROM ranked WHERE ordinal>sqlc.arg(skip_rows)::integer
+ AND ordinal<=sqlc.arg(skip_rows)::integer+sqlc.arg(take_rows)::integer
 )
-SELECT s.public_id,s.showcase_eligible,s.reason::text AS reason,
+SELECT s.pool::text AS candidate_pool,s.public_id,s.showcase_eligible,s.reason::text AS reason,
  coalesce(p.name,d.name,s.slug)::text AS name,coalesce(game_public_cover(s.id,x.language),s.artwork)::jsonb AS image,
  s.release::jsonb AS release,s.recent_days,s.baseline_days,s.recent,s.baseline
 FROM selected s CROSS JOIN settings x
@@ -96,11 +102,7 @@ LEFT JOIN LATERAL (SELECT l.name FROM game_published_localizations l WHERE l.gam
  ORDER BY (l.locale=x.language) DESC,l.locale LIMIT 1) p ON true
 LEFT JOIN LATERAL (SELECT l.name FROM game_localizations l WHERE l.game_id=s.id
  ORDER BY (l.locale=x.language) DESC,l.locale LIMIT 1) d ON p.name IS NULL
-ORDER BY CASE s.reason WHEN 'ready' THEN 0 WHEN 'not_enabled' THEN 1 ELSE 2 END,
- CASE WHEN sqlc.arg(for_composition)::boolean THEN md5(s.public_id||s.today::text||s.pool) END,
- CASE WHEN s.pool='upcoming' THEN game_release_order(s.release_day,s.release,false) END ASC NULLS LAST,
- CASE WHEN s.pool='released' THEN game_release_order(s.release_day,s.release,true) END ASC NULLS LAST,
- CASE WHEN s.pool='growth' THEN s.recent_mean-s.baseline_mean END DESC NULLS LAST,s.public_id;
+ORDER BY s.pool,s.ordinal;
 
 -- name: ShowcaseRecommendations :many
 SELECT g.public_id,r.position,r.starts_at,r.ends_at,r.enabled,r.revision,

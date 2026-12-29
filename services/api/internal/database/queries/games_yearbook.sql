@@ -65,12 +65,27 @@ WITH bounds AS (
  SELECT make_date(sqlc.arg(report_year)::integer,1,1) AS first_day,
   make_date(sqlc.arg(report_year)::integer+1,1,1) AS until_day,
   (transaction_timestamp() AT TIME ZONE 'UTC')::date AS today
-), samples AS (
- SELECT p.game_id,p.utc_day,p.players FROM bounds b
- CROSS JOIN LATERAL game_yearbook_player_samples(sqlc.arg(egress)::text,b.first_day,b.until_day) p(game_id,utc_day,players)
 ), per_game_month AS MATERIALIZED (
- SELECT game_id,extract(month FROM utc_day)::integer AS month,count(*) AS samples,count(DISTINCT utc_day) AS days,
-  sum(players) AS players,max(players) AS peak FROM samples GROUP BY 1,2
+ -- Sort and aggregate one selected source at a time, never the entire year.
+ SELECT s.game_id,m.* FROM bounds b
+ CROSS JOIN LATERAL game_yearbook_sources(sqlc.arg(egress)::text,b.first_day,b.until_day) s(game_id,source_id,bindings)
+ CROSS JOIN LATERAL (
+  SELECT extract(month FROM utc_day)::integer AS month,count(*) AS samples,count(DISTINCT utc_day) AS days,
+   sum(players) AS players,max(players) AS peak
+  FROM (
+   SELECT DISTINCT ON (slot) utc_day,players,
+    date_bin(CASE WHEN hourly THEN interval '1 hour' ELSE interval '30 minutes' END,observed,'2000-01-01 UTC') AS slot
+   FROM (
+    SELECT d.utc_day,d.egress_region,(p.value->>0)::bigint AS players,(p.value->>1)::timestamptz AS observed,
+     p.value->>3=ANY(s.bindings) AS hourly
+    FROM game_player_daily d CROSS JOIN LATERAL jsonb_each(d.samples) p
+    WHERE d.game_source_id=s.source_id AND d.utc_day>=b.first_day AND d.utc_day<b.until_day AND d.utc_day<=b.today
+    OFFSET 0
+   ) points
+   WHERE observed<=transaction_timestamp() AND (egress_region=sqlc.arg(egress)::text OR hourly)
+   ORDER BY slot,observed DESC,egress_region
+  ) unique_points GROUP BY 1
+ ) m
 ), annual AS MATERIALIZED (
  SELECT game_id,sum(samples) AS samples,sum(days) AS days,max(peak) AS peak,sum(players)/sum(samples) AS average
  FROM per_game_month GROUP BY game_id

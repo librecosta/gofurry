@@ -2,10 +2,10 @@ package showcase
 
 import (
 	"context"
-	"time"
 
 	"github.com/librecosta/gofurry/services/api/internal/advertising"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 type Service struct {
@@ -22,7 +22,7 @@ type Slide struct {
 }
 
 func (s Service) Composition(ctx context.Context, locale string) ([]Slide, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	manual, automatic, err := s.Catalog.ShowcasePicks(ctx, s.Market, locale)
 	if err != nil {
@@ -30,7 +30,9 @@ func (s Service) Composition(ctx context.Context, locale string) ([]Slide, error
 	}
 	var sponsor *advertising.Delivery
 	ads, err := s.Advertising.Deliver(ctx, locale, []string{"games.overview.showcase"})
-	if err == nil && len(ads) > 0 {
+	if err != nil {
+		maincache.Degraded(ctx)
+	} else if len(ads) > 0 {
 		sponsor = &ads[0]
 	}
 	return compose(manual, automatic, sponsor), nil

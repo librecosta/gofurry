@@ -3,10 +3,12 @@ package handlers
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 func ChannelYearbook[T any](read func(context.Context, int32) (T, error)) fiber.Handler {
@@ -15,19 +17,17 @@ func ChannelYearbook[T any](read func(context.Context, int32) (T, error)) fiber.
 		if err != nil {
 			return catalogResponse(c, nil, err)
 		}
-		result, err := read(c.Context(), query.Year)
-		return catalogResponse(c, result, err)
+		return yearbookJSON(c, query, func(ctx context.Context) (any, error) { return read(ctx, query.Year) })
 	}
 }
 
 func YearbookSection(read func(context.Context, catalog.ChannelYearbookQuery) (any, error)) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		query, err := channelYearbookQuery(c, c.Params("section"))
+		query, err := channelYearbookQuery(c, strings.Clone(c.Params("section")))
 		if err != nil {
 			return catalogResponse(c, nil, err)
 		}
-		result, err := read(c.Context(), query)
-		return catalogResponse(c, result, err)
+		return yearbookJSON(c, query, func(ctx context.Context) (any, error) { return read(ctx, query) })
 	}
 }
 
@@ -71,4 +71,13 @@ func channelYearbookQuery(c fiber.Ctx, section string) (catalog.ChannelYearbookQ
 		return query, catalog.ErrNotFound
 	}
 	return query, nil
+}
+
+func yearbookJSON(c fiber.Ctx, q catalog.ChannelYearbookQuery, load func(context.Context) (any, error)) error {
+	scope := maincache.GamesYearbook
+	if strings.Contains(c.Route().Path, "/sites/yearbook") {
+		scope = maincache.SitesYearbook
+	}
+	now := time.Now().UTC()
+	return publicJSON(c, scope, "edition", firstPage(q.After, editionTTL(q.Year)), []any{q, now.Year(), catalog.SiteYearbookEligibleThrough(now)}, load)
 }
