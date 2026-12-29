@@ -1,0 +1,94 @@
+.scenes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 264px), 1fr));
+  gap: var(--gap-16);
+  margin-top: var(--gap-24);
+}
+.scene {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: var(--gap-32) var(--gap-8);
+  min-block-size: 154px;
+  > span {
+    position: absolute;
+    inset: var(--gap-6) auto auto var(--gap-12);
+  }
+  > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--radius-md);
+  }
+}
+.tools {
+  position: relative;
+  inline-size: 224px;
+  padding: var(--gap-12);
+  output {
+    min-inline-size: 40px;
+    text-align: center;
+    font: var(--font-navigation);
+  }
+  > div + div {
+    margin-top: var(--gap-10);
+  }
+}
+.anchors {
+  margin-top: var(--gap-8);
+  block-size: 120px;
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-10);
+  padding-block: var(--gap-6);
+  padding-inline-end: var(--gap-16);
+  img {
+    width: 40px;
+    height: 28px;
+    object-fit: cover;
+    border-radius: var(--radius-xs);
+  }
+  button {
+    margin-inline-start: auto;
+  }
+}
+.popup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gap-6);
+  inline-size: 252px;
+  padding: var(--gap-12);
+  h2 {
+    font: var(--font-label);
+    margin: 0;
+  }
+  p {
+    font: var(--font-caption);
+    color: var(--text-secondary);
+    margin: 0;
+  }
+  p,
+  .files {
+    grid-column: 1 / -1;
+  }
+}
+.files {
+  block-size: 220px;
+  max-block-size: 100%;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-12);
+  padding-block-start: var(--gap-24);
+}
+.placement {
+  margin-block-start: var(--gap-24);
+}

@@ -1,0 +1,101 @@
+@use '../actions/states';
+
+.tag {
+  --chip-height: 26px;
+  --chip-icon: var(--icon-14);
+  --pad: var(--gap-8);
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  min-inline-size: 0;
+  max-inline-size: min(100%, 240px);
+  box-sizing: border-box;
+  block-size: var(--chip-height);
+  padding: 0 var(--pad);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background-color: var(--selected);
+  color: var(--text-primary);
+  font: var(--font-body);
+
+  &[data-size='sm'] {
+    --chip-height: 22px;
+    --pad: var(--gap-6);
+    border-radius: var(--radius-xs);
+    font: var(--font-caption);
+  }
+  &[data-removable] {
+    padding-inline-end: 0;
+    gap: var(--gap-2);
+    > button {
+      align-self: center;
+      block-size: var(--chip-height);
+      color: var(--text-secondary);
+    }
+  }
+  @media (pointer: coarse) {
+    &:is(button, [data-removable])[data-size] {
+      --chip-height: var(--control-xl);
+      min-inline-size: min(100%, var(--control-xl));
+    }
+  }
+  @media (forced-colors: active) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
+button.tag {
+  cursor: pointer;
+  justify-content: center;
+  transition: background-color var(--motion-fast) var(--ease-out);
+  &:focus-visible {
+    @include states.focus;
+  }
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--divider);
+      background-color: color-mix(in srgb, var(--selected) 94%, currentColor);
+    }
+  }
+  &:active,
+  &[aria-expanded='true'] {
+    background-color: var(--active);
+    background-color: color-mix(in srgb, var(--selected) 88%, currentColor);
+  }
+}
+
+.more {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  background-color: var(--action-secondary-bg);
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-6);
+  min-inline-size: 0;
+  &[data-size='sm'] {
+    gap: var(--gap-4);
+  }
+  &:focus-visible {
+    @include states.focus;
+    border-radius: var(--radius-xs);
+    min-block-size: var(--control-xs);
+  }
+}
+
+.scroll {
+  > [role='region'] {
+    height: auto;
+    // Leave seven MD rows visible at rest, including gaps and focus clearance.
+    max-block-size: min(226px, max(80px, var(--available-height) - 88px));
+    overscroll-behavior: contain;
+  }
+  .group {
+    padding: var(--gap-4);
+    padding-inline-end: var(--gap-12);
+  }
+}

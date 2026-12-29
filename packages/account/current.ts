@@ -122,6 +122,7 @@ export function useCurrentAccount(onAccount: () => void) {
     return true
   }
   const entry: AccountEntry = {
+    session: self?.authenticated ? self.session_tag : undefined,
     profile: state.kind === 'signed' ? state.profile : null,
     checking: state.kind === 'checking',
     retry: state.kind === 'error',

@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,9 +20,10 @@ type SitemapEntry struct {
 }
 
 type SitemapCatalog struct {
-	Entries    []SitemapEntry `json:"entries"`
-	SitesYears []int32        `json:"sites_years"`
-	GamesYears []int32        `json:"games_years"`
+	Publications jsontext.Value `json:"publications"`
+	Entries      []SitemapEntry `json:"entries"`
+	SitesYears   []int32        `json:"sites_years"`
+	GamesYears   []int32        `json:"games_years"`
 }
 
 // Sitemap lists reviewed, published details. Yearbooks retain their anonymous discovery scope.
@@ -53,6 +55,10 @@ func (s *Service) Sitemap(ctx context.Context, market ChannelMarket) (SitemapCat
 				entry.ModifiedAt = &updated
 			}
 			result.Entries = append(result.Entries, entry)
+		}
+		result.Publications, err = q.PublicContent(ctx, dbgen.PublicContentParams{IndexOnly: true})
+		if err != nil {
+			return err
 		}
 		var sites, games ChannelYearbook
 		raw, err := q.SitesChannelYearbook(ctx, dbgen.SitesChannelYearbookParams{ReportYear: year, LastYear: lastYear})

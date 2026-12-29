@@ -7,11 +7,13 @@ COPY apps/web/package.json apps/web/package.json
 COPY packages/account/package.json packages/account/package.json
 COPY packages/browser/package.json packages/browser/package.json
 COPY apps/start/package.json apps/start/package.json
+COPY apps/workspace/package.json apps/workspace/package.json
 RUN --mount=type=cache,target=/pnpm/store pnpm install --frozen-lockfile --store-dir /pnpm/store
 COPY apps/web/ apps/web/
 COPY packages/account/ packages/account/
 COPY packages/browser/ packages/browser/
 COPY apps/start/ apps/start/
+COPY apps/workspace/ apps/workspace/
 COPY services/api/internal/catalog/game_genre_palette.json services/api/internal/catalog/game_genre_palette.json
 RUN pnpm --filter @gofurry/web build
 

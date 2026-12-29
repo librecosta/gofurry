@@ -1,0 +1,18 @@
+[Unit]
+Description=GoFurry PostgreSQL and expected media inventory
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=gofurry-backup
+Group=gofurry-backup
+UMask=0077
+StateDirectory=gofurry-backup
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/gofurry-recovery backup --root /var/lib/gofurry-backup --config /etc/gofurry/backup.yaml --environment production
+ExecStart=/usr/local/bin/gofurry-recovery prune --root /var/lib/gofurry-backup --days 14 --apply
+TimeoutStartSec=3h
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true

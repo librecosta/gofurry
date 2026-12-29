@@ -6,7 +6,7 @@ const web = 'http://127.0.0.1:17560'
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: 'public-media.spec.ts',
+  testMatch: ['public-media.spec.ts', 'announcements.spec.ts'],
   outputDir: './playwright-report/public-media',
   use: { baseURL: web, browserName: 'chromium', channel: process.env.PLAYWRIGHT_CHANNEL },
   webServer: [

@@ -8,8 +8,10 @@ const normalize = value => process.platform === 'win32' ? value.replaceAll('\\',
 const checkout = normalize(root).replace(/\/$/, '') + '/'
 const ports = { web: 17320, api: 17321 }
 const target = process.argv[2]
-if (target && target !== 'start' && !Object.hasOwn(ports, target)) throw new Error('Use stop-dev.mjs [web|api|start]')
+const standalone = target === 'start' || target === 'workspace'
+if (target && !standalone && !Object.hasOwn(ports, target)) throw new Error('Use stop-dev.mjs [web|api|start|workspace]')
 const selected = target === 'start' ? [['start', 17323], ['start-preview', 17325]]
+  : target === 'workspace' ? [['workspace', 17326]]
   : target ? [[target, ports[target]]] : Object.entries(ports)
 const run = (file, args) => execFileSync(file, args, { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 
@@ -45,8 +47,8 @@ for (const [name, port] of selected) {
   for (const item of processes) {
     const command = normalize(item.command ?? '')
     const cwd = normalize(item.cwd ?? '') + '/'
-    const app = checkout + 'apps/start/'
-    const owned = target === 'start'
+    const app = checkout + 'apps/' + target + '/'
+    const owned = standalone
       ? command.includes('/vite/bin/vite.js') && (command.includes(app + 'node_modules/') || cwd === app)
       : command.includes(checkout) || normalize(item.executable ?? '').includes(checkout) || cwd === checkout
     if (!owned || item.pid === process.pid) {

@@ -48,6 +48,18 @@ test('sitemap, canonical metadata and robots use the same anonymous public origi
   expect(locations).not.toContain(origin + '/zh' + gamePath)
   expect(locations).not.toContain(origin + '/sites/yearbook')
   expect(locations).not.toContain(origin + '/games/yearbook')
+  const guides = entries.filter(entry => entry.location?.includes('/workspace/'))
+  expect(guides).toHaveLength(4)
+  for (const prefix of ['', '/zh']) for (const product of ['workspace', 'gallery']) {
+    expect(guides).toContainEqual({
+      location: origin + prefix + '/workspace/guide/' + product + '/introduction/', modified: '2026-12-30',
+    })
+  }
+  const discovery = await request.get(sfw + '/llms.txt')
+  expect(discovery.status()).toBe(200)
+  expect(discovery.headers()['content-type']).toMatch(/^text\/plain; charset=utf-8/i)
+  const links = [...(await discovery.text()).matchAll(/\]\(([^)]+)\)/g)].map(match => match[1])
+  expect(links.sort()).toEqual(guides.map(entry => entry.location).sort())
   const robots = await request.get(sfw + '/robots.txt')
   expect(robots.status()).toBe(200)
   expect(robots.headers()['content-type']).toMatch(/^text\/plain\b/)

@@ -1,0 +1,12 @@
+.samples > div:not(.mode) {
+  max-inline-size: 800px;
+}
+.mode {
+  display: flex;
+  gap: var(--gap-12);
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block-end: var(--gap-12);
+  font: var(--font-caption);
+  color: var(--text-secondary);
+}

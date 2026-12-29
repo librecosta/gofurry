@@ -57,6 +57,7 @@ func TestAvatarDisposition(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	sql("UPDATE users SET membership_tier='pro' WHERE id=$1")
 	change := func(op avatarAction, rollback bool) (fiber.Map, error) {
 		var out fiber.Map
 		err := s.locked(ctx, id, false, func(q *dbgen.Queries, _ dbgen.AccountLifecycle) error {
@@ -130,7 +131,7 @@ func TestAvatarDisposition(t *testing.T) {
 		}
 	}
 	first := user()
-	if first.AvatarChanges != 1 || !first.AvatarPrefix.Valid {
+	if first.MembershipTier != "pro" || first.AvatarChanges != 1 || !first.AvatarPrefix.Valid {
 		t.Fatal("duplicate debit")
 	}
 	// A cleanup claim cannot take a referenced prefix or an unexpired grant.

@@ -17,6 +17,7 @@ export function GalleryLayout() {
       <Link reloadDocument to="/lab/ui" className={styles.brand}>GoFurry UI Gallery</Link>
       <nav aria-label="Products" className={styles.products}>
         <a href="/start/lab/ui/">Start</a>
+        <a href="/workspace/lab/ui/">Workspace</a>
         <Link reloadDocument to="/lab/ui/main">Main site</Link>
       </nav>
     </header>}
@@ -31,6 +32,11 @@ export function GalleryIndex() {
       <a href="/start/lab/ui/" className={styles.entry}>
         <h2>GoFurry Start</h2>
         <p>Wallpaper materials, interactive controls and component examples.</p>
+        <ArrowRightIcon size={20} aria-hidden="true" />
+      </a>
+      <a href="/workspace/lab/ui/" className={styles.entry}>
+        <h2>GoFurry Workspace</h2>
+        <p>Design tokens, controls, account states and contextual navigation.</p>
         <ArrowRightIcon size={20} aria-hidden="true" />
       </a>
       <Link to="/lab/ui/main" className={styles.entry}>

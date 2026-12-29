@@ -1,7 +1,16 @@
 type Locale = 'en' | 'zh'
 export type AvatarImages = { small: string; medium: string; large: string }
 
+export type ProductTier = 'free' | 'go' | 'plus' | 'pro'
+export type EcosystemTier = 'none' | 'go' | 'plus' | 'pro'
+export type Membership = {
+  product_tier: ProductTier
+  ecosystem_tier: EcosystemTier
+  effective_tier: ProductTier
+}
+
 export type Profile = {
+  membership: Membership
   uid: number
   display_name: string | null
   avatar: AvatarImages | null
@@ -14,6 +23,7 @@ export type AccountState = { kind: 'signed'; profile: Profile } | { kind: 'recov
   | { kind: 'guest' | 'expired' | 'checking' | 'error'; reason?: 'offline' | 'issuer' }
 
 export type AccountEntry = {
+  session?: string
   profile: Profile | null
   checking?: boolean
   retry?: boolean
@@ -23,8 +33,8 @@ export type AccountEntry = {
 }
 
 export const accountText = {
-  en: { menu: 'User menu', retry: 'Retry', login: 'Sign in', account: 'My account', preferences: 'Preferences', copy: 'Copy UID', copied: 'UID copied', failed: 'Could not copy UID', checking: 'Checking sign-in' },
-  zh: { menu: '用户菜单', retry: '重试', login: '登录', account: '个人中心', preferences: '偏好设置', copy: '复制 UID', copied: '已复制 UID', failed: '无法复制 UID', checking: '正在检查登录状态' },
+  en: { menu: 'User menu', retry: 'Retry', login: 'Sign in', account: 'My account', workspace: 'Workspace', preferences: 'Preferences', copy: 'Copy UID', copied: 'UID copied', failed: 'Could not copy UID', checking: 'Checking sign-in' },
+  zh: { menu: '用户菜单', retry: '重试', login: '登录', account: '个人中心', workspace: '工作空间', preferences: '偏好设置', copy: '复制 UID', copied: '已复制 UID', failed: '无法复制 UID', checking: '正在检查登录状态' },
 }
 
 export function displayName(profile: Profile, locale: Locale) {

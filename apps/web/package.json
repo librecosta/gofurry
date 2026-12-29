@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "pnpm --filter @gofurry/start build && vite build",
+    "build": "pnpm --filter @gofurry/start build && pnpm --filter @gofurry/workspace build && vite build",
     "start": "node .output/server/index.mjs",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",

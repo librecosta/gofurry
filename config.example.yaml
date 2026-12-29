@@ -18,6 +18,19 @@ logging:
 #   vault_key: <independent 32 random bytes as unpadded base64url>
 #   loopback_http: false
 #
+# Optional private gallery uploads. Use an independent cleanup credential. See docs/gallery-storage.md.
+# gallery:
+#   environment: development
+#   cleanup_workers: 6 # catch-up maximum, 1-8
+#   cleanup_batches: 4 # up to 50 groups each, 1-8
+#   upload_signing_key: "<same as Edge GALLERY_SIGNING_KEY, independent of Avatar and Identity>"
+#   storage:
+#     endpoint: https://<account-id>.r2.cloudflarestorage.com
+#     region: auto
+#     bucket: gofurry-user-private-dev
+#     access_key_id: "<private-bucket-access-key>"
+#     secret_access_key: "<private-bucket-secret-key>"
+
 # Optional user media, independent of editorial storage. See docs/avatars.md.
 # avatars:
 #   edge_base_url: https://edge-dev.gofurry.com
@@ -121,3 +134,10 @@ harvest: null
 #   results_token: <private-harvest-product-credential>
 #   poll_interval: 60s
 #   page_size: 32
+
+# Optional operational alerts. Keep disabled locally. See docs/accounts.md.
+feishu:
+  enabled: false
+  webhook: ""
+  signing_secret: ""
+  admin_base_url: ""

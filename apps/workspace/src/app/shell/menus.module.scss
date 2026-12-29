@@ -1,0 +1,113 @@
+.settings {
+  display: grid;
+  gap: var(--gap-16);
+  grid-template-columns: minmax(0, 1fr);
+  font: var(--font-control);
+  > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-8);
+  }
+  p {
+    font: var(--font-caption);
+    color: var(--text-secondary);
+  }
+  .appearance[data-size] {
+    --segment-padding: var(--gap-4);
+    @media (max-width: 330px) {
+      [role='radio'] > span:has(svg) {
+        display: none;
+      }
+    }
+  }
+}
+.account[data-size] {
+  padding: var(--gap-4) var(--gap-8);
+  @media (max-width: 600px) {
+    padding: var(--gap-4);
+  }
+}
+.profile {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+  bdi {
+    max-inline-size: min(12em, 18vw);
+  }
+  > svg {
+    inline-size: var(--icon-14);
+    block-size: var(--icon-14);
+    color: var(--text-secondary);
+  }
+  @media (max-width: 600px) {
+    bdi,
+    > svg {
+      display: none;
+    }
+  }
+}
+.menu[role='menu'] {
+  inline-size: 268px;
+}
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-10);
+  padding: var(--gap-8);
+  bdi {
+    display: block;
+    max-inline-size: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font: var(--font-label);
+  }
+  small {
+    color: var(--text-secondary);
+    font: var(--font-caption);
+  }
+}
+.alert {
+  position: absolute;
+  z-index: var(--layer-toast);
+  inset-block-start: var(--header-height);
+  inset-inline-end: var(--gap-12);
+  inline-size: min(340px, 100% - 24px);
+  padding: var(--gap-12);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+}
+
+.uid {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+  [role='menuitem'] {
+    min-block-size: 0;
+    padding: var(--gap-4);
+    color: var(--text-secondary);
+  }
+  [role='status'],
+  [role='menuitem'] > span:last-child {
+    position: absolute;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+  }
+}
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  [role='menuitem'] {
+    flex-direction: column;
+    padding: var(--gap-8) var(--gap-2);
+    gap: var(--gap-4);
+    font: var(--font-caption);
+    text-align: center;
+    > span:first-child,
+    svg {
+      inline-size: var(--icon-20);
+      block-size: var(--icon-20);
+    }
+  }
+}

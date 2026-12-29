@@ -1,0 +1,194 @@
+.gallery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  container: gallery / size;
+  position: relative;
+  min-inline-size: 0;
+  min-block-size: 0;
+  --page-inset: var(--gap-20);
+  @media (max-width: 600px) {
+    --page-inset: var(--gap-12);
+  }
+}
+.scroll {
+  min-inline-size: 0;
+  block-size: 100%;
+  --fixed-title: var(--title-height, 56px);
+  --title-position: sticky;
+  --tools-position: sticky;
+  --fixed-tools: var(--tools-height, 48px);
+  [data-scrolling-mode='compact'] & {
+    --fixed-title: 0px;
+    --title-position: static;
+  }
+  > [role='region'] {
+    overscroll-behavior-block: contain;
+    > div {
+      display: flex;
+      flex-direction: column;
+      min-block-size: 100%;
+    }
+  }
+}
+.title,
+.band {
+  flex: none;
+  background: var(--canvas);
+  z-index: 1;
+  overflow-anchor: none;
+  min-inline-size: 0;
+  button {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+.title {
+  position: var(--title-position);
+  inset-block-start: 0;
+  padding-block-start: var(--gap-8);
+  h1:focus-visible {
+    outline-offset: 0;
+  }
+  header button {
+    align-self: center;
+  }
+  .createSmall {
+    display: none;
+  }
+}
+.rename {
+  display: flex;
+  align-items: center;
+  min-block-size: 48px;
+  padding-inline: var(--page-inset);
+  max-inline-size: 480px;
+}
+.path {
+  margin-inline: calc(var(--page-inset) - var(--gap-4));
+}
+.band {
+  position: var(--tools-position);
+  inset-block-start: var(--fixed-title);
+  padding-block-end: var(--gap-4);
+}
+.content {
+  isolation: isolate;
+  overflow-anchor: none;
+  flex: 1 0 auto;
+  min-inline-size: 0;
+  padding: var(--gap-8) var(--page-inset) max(var(--page-inset), env(safe-area-inset-bottom));
+  :is(a, button, input, form, [role='checkbox']) {
+    scroll-margin-block-start: calc(var(--fixed-title) + var(--fixed-tools) + var(--gap-4));
+  }
+  > p {
+    margin-block-end: var(--gap-8);
+    color: var(--text-secondary);
+  }
+  > [role='alert'] {
+    color: var(--danger);
+  }
+}
+.drop {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  grid-area: 1/1;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: rgb(128 128 128 / 12%);
+  background: color-mix(in srgb, var(--canvas) 48%, transparent);
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-out);
+  &[data-active] {
+    opacity: 1;
+  }
+  > div {
+    max-inline-size: min(92%, 360px);
+    display: grid;
+    text-align: center;
+    justify-items: center;
+    gap: var(--gap-4);
+    padding: var(--gap-12) var(--gap-20);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+  span {
+    color: var(--text-secondary);
+  }
+  strong {
+    font: var(--font-title-md);
+  }
+  svg {
+    color: var(--brand);
+    width: var(--icon-24);
+    height: var(--icon-24);
+  }
+}
+@mixin compact {
+  .title .create {
+    display: none;
+  }
+  .title .createSmall {
+    display: inline-flex;
+  }
+}
+@container gallery (max-width: 560px) {
+  .scroll {
+    --page-inset: var(--gap-12);
+  }
+  @include compact;
+}
+@media (max-width: 560px) {
+  @include compact;
+}
+@mixin releaseTitle {
+  .scroll {
+    --fixed-title: 0px;
+    --title-position: static;
+  }
+}
+@container gallery (max-height: 320px) {
+  @include releaseTitle;
+}
+@media (max-height: 376px) {
+  @include releaseTitle;
+}
+@mixin releaseTools {
+  .scroll {
+    --fixed-tools: 0px;
+    --tools-position: static;
+  }
+}
+@container gallery (max-height: 210px) {
+  @include releaseTools;
+}
+@media (max-height: 266px) {
+  @include releaseTools;
+}
+
+.scroll {
+  container: results / inline-size;
+}
+@container results (width<=680px) {
+  .stats > span + span {
+    display: none;
+  }
+}
+@container results (width<=450px) {
+  .stats {
+    display: block;
+    max-width: 18cqi;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container results (width<365px) {
+  .stats {
+    max-width: 11cqi;
+  }
+}

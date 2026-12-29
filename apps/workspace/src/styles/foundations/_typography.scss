@@ -1,0 +1,24 @@
+[data-workspace-design] {
+  --font-ui:
+    'Inter Variable', 'Noto Sans SC Variable', system-ui, 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --type-12: 12px;
+  --type-13: 13px;
+  --type-14: 14px;
+  --weight-regular: 400;
+  --weight-navigation: 450;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --font-title-lg: var(--weight-semibold) 22px/30px var(--font-ui);
+  --font-title-md: var(--weight-semibold) 18px/26px var(--font-ui);
+  --font-title-sm: var(--weight-semibold) 16px/24px var(--font-ui);
+  --font-body: var(--weight-regular) var(--type-13)/20px var(--font-ui);
+  --font-label: var(--weight-medium) var(--type-14)/20px var(--font-ui);
+  --font-control: var(--weight-medium) var(--type-13)/18px var(--font-ui);
+  --font-navigation: var(--weight-navigation) var(--type-13)/18px var(--font-ui);
+  --font-caption: var(--weight-regular) var(--type-12)/18px var(--font-ui);
+  --font-code: var(--weight-regular) var(--type-13)/20px var(--font-mono);
+  font: var(--font-body);
+  font-synthesis: none;
+  color: var(--text-primary);
+}

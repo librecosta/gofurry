@@ -194,7 +194,7 @@ func (s *Service) authorize(ctx context.Context, key []byte) (dbgen.UserSession,
 				}
 			}
 			if err == nil {
-				decision, err := s.client.Validate(ctx, t.AccessToken, identity.Authoritative)
+				decision, err := s.validate(ctx, t.AccessToken, identity.Authoritative)
 				if err != nil {
 					return row, identity.Identity{}, err
 				}

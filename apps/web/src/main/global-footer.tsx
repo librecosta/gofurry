@@ -1,4 +1,5 @@
-import { Link as RouterLink } from '@tanstack/react-router'
+import { guideTitle, introduction } from '../../../workspace/src/features/guide/registry'
+import { useRouterState, Link as RouterLink } from '@tanstack/react-router'
 import { communityLinks } from '../community-links'
 import { localizedPath, type Locale } from '../locale-path'
 import { footerInformationGroups } from './destinations'
@@ -25,6 +26,7 @@ const owner = { name: 'LibreCosta', href: libreCostaOrigin, lang: 'en' } as cons
 
 export function GlobalFooter({ locale }: { locale: Locale }) {
   const text = copy[locale]
+  const path = useRouterState({ select: state => state.location.pathname })
   const year = new Date().getUTCFullYear()
   const years = year > 2026 ? `2026–${year}` : '2026'
 
@@ -46,10 +48,14 @@ export function GlobalFooter({ locale }: { locale: Locale }) {
         {footerInformationGroups.map(group => <section key={group.label.en}>
           <h2>{group.label[locale]}</h2>
           <ul>{group.pages.map(page => <li key={page.path}>
-            <InternalLink variant="footer" to={localizedPath(page.path, locale)} activeOptions={{ exact: true }}>
+            <InternalLink variant="footer" to={localizedPath(page.path, locale) + (page.path === '/support' && !path.includes('/support') ? '?from=' + encodeURIComponent(path) : '')} activeOptions={{ exact: true }}>
               {page.label[locale]}
             </InternalLink>
-          </li>)}</ul>
+          </li>)}
+            {group.pages.some(page => page.path === '/support') && (
+              <li><Link variant="footer" href={introduction('workspace', locale)}>{guideTitle[locale]}</Link></li>
+            )}
+          </ul>
         </section>)}
       </div>
       <div className={styles.copyright}>

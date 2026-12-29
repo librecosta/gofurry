@@ -1,0 +1,41 @@
+@use '../actions/states';
+
+.more,
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--gap-8) var(--gap-12);
+}
+.more {
+  min-block-size: var(--control-md);
+  .load,
+  .status {
+    scroll-margin-block: var(--gap-8);
+  }
+  .load {
+    min-inline-size: min(100%, 9em);
+  }
+}
+.status {
+  position: relative;
+  color: var(--text-secondary);
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+  &:empty,
+  &:has(> .hidden:only-child) {
+    position: absolute;
+  }
+  &:focus-visible {
+    @include states.focus;
+    border-radius: var(--radius-xs);
+  }
+}
+.hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}

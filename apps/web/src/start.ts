@@ -9,6 +9,11 @@ const catalogVisibility = createMiddleware().server(async ({ request, next }) =>
   const confirmation = varies ? readContentConfirmation() : undefined
   const result = await next()
   const headers = result.response.headers
+  if (path.startsWith('/s/') || path.startsWith('/shared-')) {
+    headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
+    headers.set('Cache-Control', 'private, no-store')
+    headers.set('Referrer-Policy', 'no-referrer')
+  }
   if (result.response.status === 404) headers.set('Cache-Control', 'no-store')
   // HTML indexing is owned by the route head. Relays and server functions have no document head.
   if (path.startsWith('/api/') || path.startsWith('/_serverFn/') || path === '/search/suggestions') {

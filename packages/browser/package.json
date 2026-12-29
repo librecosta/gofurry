@@ -3,9 +3,14 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./locale-path": "./locale-path.ts",
+    "./metadata": "./metadata.ts",
     "./external-links": "./external-links.tsx",
     "./external-url": "./external-url.ts",
     "./cookie-notice": "./cookie-notice.tsx",
+    "./gallery-privacy":"./gallery-privacy.ts",
+    "./share-media":"./share-media.ts",
+    "./gallery-image": "./gallery-image.ts",
     "./community": "./community.ts"
   },
   "peerDependencies": {

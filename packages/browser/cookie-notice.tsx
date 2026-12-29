@@ -13,7 +13,7 @@ const copy = {
   },
 }
 
-export function CookieNotice({ locale, product, privacyHref }: { locale: 'zh' | 'en'; product: 'main' | 'start'; privacyHref?: string }) {
+export function CookieNotice({ locale, product, privacyHref }: { locale: 'zh' | 'en'; product: 'main' | 'start' | 'workspace'; privacyHref?: string }) {
   const [visible, setVisible] = useState(false)
   useEffect(() => {
     function read() {

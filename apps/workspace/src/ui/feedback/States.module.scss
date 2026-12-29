@@ -1,0 +1,77 @@
+.state {
+  --media-size: 36px;
+  --media-gap: var(--gap-12);
+  --copy-gap: var(--gap-4);
+  --actions-gap: var(--gap-16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+
+  &[data-variant='compact'] {
+    --media-size: var(--icon-20);
+    --media-gap: var(--gap-8);
+    --actions-gap: var(--gap-8);
+    color: var(--text-secondary);
+    .title {
+      font: var(--font-body);
+    }
+    .description {
+      font: var(--font-caption);
+    }
+  }
+
+  &:is([data-variant='illustrated'], [data-variant='result']) {
+    --copy-gap: var(--gap-6);
+    .title {
+      font: var(--font-title-sm);
+    }
+  }
+  &[data-variant='illustrated'] {
+    --media-size: 120px;
+    --media-gap: var(--gap-20);
+  }
+  &[data-variant='result'] {
+    --media-size: 44px;
+    --media-gap: var(--gap-16);
+  }
+  @each $tone, $ink in (success: success, info: info, warning: warning, error: danger) {
+    &[data-tone='#{$tone}'] .media {
+      color: var(--#{$ink});
+    }
+  }
+}
+
+.media {
+  inline-size: min(100%, var(--media-size));
+  margin-block-end: var(--media-gap);
+  color: var(--text-secondary);
+  > svg,
+  > img {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0;
+  }
+}
+.copy {
+  max-inline-size: min(100%, 360px);
+}
+.title {
+  margin: 0;
+  font: var(--font-label);
+  color: inherit;
+}
+.description {
+  margin: var(--copy-gap) 0 0;
+  font: var(--font-body);
+  color: var(--text-secondary);
+}
+.actions {
+  justify-content: center;
+  margin-top: var(--actions-gap);
+  max-inline-size: 100%;
+}

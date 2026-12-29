@@ -1,0 +1,17 @@
+.gate,
+.pending {
+  flex: 1 1 0px;
+  min-block-size: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: 0;
+}
+.pending {
+  place-items: center;
+}
+.scroll > [role='region'] > div {
+  display: grid;
+  min-block-size: 100%;
+  place-items: center;
+  padding: var(--page-padding);
+}

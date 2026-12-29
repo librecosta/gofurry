@@ -21,7 +21,7 @@ type Service struct {
 }
 
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, publicID: newPublicID}
+	return &Service{pool: pool, publicID: NewPublicID}
 }
 
 // InTransaction binds a domain service to an explicitly owned pgx transaction.

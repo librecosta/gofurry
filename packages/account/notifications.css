@@ -1,0 +1,43 @@
+.gf-publisher {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.gf-publisher svg {
+  color: var(--brand-navigation, var(--brand, currentColor));
+}
+.gf-notice-icon {
+  position: relative;
+  display: inline-flex;
+}
+.gf-notice-icon[data-unread]::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  background: var(--brand-navigation, var(--brand, var(--logo-brand, currentColor)));
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.gf-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block-end: 4px;
+}
+.gf-shortcuts > :is(a, button) {
+  flex-direction: column;
+  justify-content: center;
+  min-height: 58px;
+  min-width: 0;
+  padding: 6px 2px;
+  font-size: 12px;
+  line-height: 16px;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.gf-shortcuts > button:disabled {
+  cursor: default;
+  opacity: 0.45;
+  background: transparent;
+}

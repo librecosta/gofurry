@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/librecosta/gofurry/services/api/internal/gallery"
 	"net"
 	"net/http"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	citycatalog "github.com/librecosta/gofurry/services/api/internal/cities"
 	"github.com/librecosta/gofurry/services/api/internal/collection"
 	"github.com/librecosta/gofurry/services/api/internal/database"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/geoip"
 	"github.com/librecosta/gofurry/services/api/internal/handlers"
 	"github.com/librecosta/gofurry/services/api/internal/management"
@@ -27,11 +29,13 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/search"
 	"github.com/librecosta/gofurry/services/api/internal/showcase"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
+	"github.com/librecosta/gofurry/services/api/internal/support"
 	"github.com/librecosta/gofurry/services/api/internal/wallpaper"
 	"github.com/librecosta/gofurry/services/api/internal/weather"
 	"github.com/librecosta/gofurry/services/api/internal/yearbook"
 	"github.com/librecosta/gofurry/services/api/routers"
 	"github.com/rs/zerolog"
+	"github.com/valyala/fasthttp"
 )
 
 type Server struct {
@@ -61,6 +65,13 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		ProxyHeader:        fiber.HeaderXForwardedFor,
 		EnableIPValidation: true,
 	})
+	// Keep the normal request cap everywhere except the single binary attachment route.
+	s.App.Server().HeaderReceived = func(h *fasthttp.RequestHeader) fasthttp.RequestConfig {
+		if string(h.RequestURI()) == "/api/v1/support/files" && string(h.Method()) == "POST" && string(h.ContentType()) == "application/octet-stream" {
+			return fasthttp.RequestConfig{MaxRequestBodySize: storage.TicketFileLimit, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second}
+		}
+		return fasthttp.RequestConfig{}
+	}
 	middleware.Register(s.App, logger, cfg.Logging.SlowRequest)
 	s.App.Use(func(c fiber.Ctx) error {
 		c.Set("X-GoFurry-Content-Mode", "SFW")
@@ -141,7 +152,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	advertisingService := advertising.Service{Pool: pool, Assets: objects, Catalog: directory, Market: market}
 	gameShowcase := showcase.Service{Catalog: directory, Advertising: advertisingService, Market: market}
 	visibility := middleware.PublicVisibility(cfg.Server.WebReadToken, pool)
-	routers.Register(s.App, visibility, s.ready.Load, handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), shared, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market, handlers.GameShowcase(gameShowcase), cfg.Server.WebReadToken, logger)
+	routers.Register(s.App, visibility, readiness(s.ready.Load, pool, cfg.Identity != nil), handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), shared, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market, handlers.GameShowcase(gameShowcase), cfg.Server.WebReadToken, logger)
 	routers.RegisterAdvertising(s.App, visibility, shared, cfg.Server.WebReadToken, logger,
 		handlers.AdvertisingDelivery(advertisingService),
 		handlers.AdvertisingInteraction(counter, interactionOrigin, len(cfg.Server.TrustedProxies) != 0, logger))
@@ -178,10 +189,15 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	}
 
 	var accounts *account.Service
-	var avatarStore *storage.Store
+	var avatarStore, galleryStore *storage.Store
 	if cfg.Identity != nil {
 		var err error
 		accounts, err = account.New(*cfg.Identity, pool, shared)
+		if err == nil && cfg.Gallery != nil && cfg.Gallery.Storage != nil {
+			galleryStore = storage.New(*cfg.Gallery.Storage)
+			accounts.ConfigureGallery(cfg.Gallery.Environment, galleryStore)
+			accounts.SetCleanupLimits(cfg.Gallery)
+		}
 		if err == nil && cfg.Avatars != nil {
 			avatarStore = storage.New(cfg.Avatars.Storage)
 			accounts.ConfigureAvatars(*cfg.Avatars, avatarStore)
@@ -190,7 +206,23 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			s.initErr = err
 		}
 	}
-	routers.RegisterAccounts(s.App, accounts)
+	tickets := support.New(pool, galleryStore, cfg.Feishu)
+	if accounts != nil {
+		accounts.Support = tickets
+	}
+	routers.RegisterAccounts(s.App, accounts, cfg.Gallery)
+	var guest *gallery.Uploader
+	if cfg.Gallery != nil && galleryStore != nil && cfg.Server.WebReadToken != "" {
+		if u := gallery.NewUploader(cfg.Gallery); u != nil {
+			u.ShareDelivery(galleryStore, cfg.Server.WebReadToken)
+			u.TrackShares(shared, logger)
+			guest = u
+			if accounts != nil {
+				accounts.ReportTarget = u.Report
+			}
+			routers.RegisterGuest(s.App, u, pool, shared, cfg.Server.WebReadToken, logger)
+		}
+	}
 	var runCollection sync.Once
 	var collectionWG sync.WaitGroup
 	if cfg.Management != nil {
@@ -198,7 +230,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			s.initErr = err
 		}
 		if s.initErr == nil {
-			ops := &management.Operations{Pool: pool, Catalog: directory, Assets: objects, Harvest: collector, Showcase: gameShowcase}
+			ops := &management.Operations{Tickets: tickets, Pool: pool, Catalog: directory, Assets: objects, Harvest: collector, Showcase: gameShowcase}
 			s.Management = management.New(logger, cfg, s.Wallpapers, ops)
 			s.managementAddress = cfg.Management.Address
 		}
@@ -216,8 +248,12 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	}
 	s.App.Hooks().OnListen(func(data fiber.ListenData) error {
 		runCollection.Do(func() {
+			if guest != nil && pool != nil {
+				collectionWG.Go(func() { guest.RunShareStats(collectionCtx, dbgen.New(pool)) })
+			}
 			if accounts != nil {
 				collectionWG.Go(func() { accounts.Run(collectionCtx, logger) })
+				collectionWG.Go(func() { tickets.Run(collectionCtx, logger) })
 			}
 			if collector != nil {
 				collectionWG.Go(func() {
@@ -304,6 +340,9 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			}
 			if objects != nil {
 				objects.Close()
+			}
+			if galleryStore != nil {
+				galleryStore.Close()
 			}
 			if avatarStore != nil {
 				avatarStore.Close()

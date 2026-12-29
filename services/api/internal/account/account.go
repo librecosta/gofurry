@@ -21,7 +21,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/gallery"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
+	"github.com/librecosta/gofurry/services/api/internal/support"
 	identity "github.com/librecosta/identity-go"
 	"golang.org/x/text/unicode/norm"
 )
@@ -35,11 +37,20 @@ var (
 )
 
 type Service struct {
+	ReportTarget         func(string) (*gallery.ReportTarget, bool)
+	Support              *support.Service
+	supportSalt          []byte
+	galleryStore         galleryStore
+	cleanupWorkers       int
+	cleanupBatches       int
+	galleryEnvironment   string
 	identityAccountURL   string
 	avatars              *avatars
 	pool                 *pgxpool.Pool
 	cache                *platform.Redis
 	client, continuation *identity.Client
+	notifyStorage        func(context.Context, identity.StorageNotice) (identity.Submission, error)
+	validate             func(context.Context, identity.Secret, identity.Mode) (identity.Identity, error)
 	seal                 cipher.AEAD
 	origin, host         string
 	secure               bool
@@ -64,6 +75,13 @@ func New(cfg platform.IdentityConfig, pool *pgxpool.Pool, cache *platform.Redis)
 	if e != nil {
 		return nil, errConfig
 	}
+	// The submission includes a bounded provider call. Keep the shorter login timeout.
+	mailConfig := config
+	mailConfig.Timeout = 15 * time.Second
+	mail, e := identity.New(mailConfig)
+	if e != nil {
+		return nil, errConfig
+	}
 	config.RedirectURI += continuationQuery
 	continuation, e := identity.New(config)
 	if e != nil {
@@ -81,7 +99,7 @@ func New(cfg platform.IdentityConfig, pool *pgxpool.Pool, cache *platform.Redis)
 	if e != nil {
 		return nil, e
 	}
-	return &Service{identityAccountURL: issuer.JoinPath("account").String(), pool: pool, cache: cache, client: client, continuation: continuation, seal: seal, origin: cfg.Origin, host: u.Host, secure: !cfg.LoopbackHTTP}, nil
+	return &Service{supportSalt: key, identityAccountURL: issuer.JoinPath("account").String(), pool: pool, cache: cache, client: client, notifyStorage: mail.NotifyStorage, validate: client.Validate, continuation: continuation, seal: seal, origin: cfg.Origin, host: u.Host, secure: !cfg.LoopbackHTTP}, nil
 }
 
 func timestamp(t time.Time) pgtype.Timestamptz {

@@ -17,9 +17,11 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/showcase"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
+	"github.com/librecosta/gofurry/services/api/internal/support"
 )
 
 type Operations struct {
+	Tickets    *support.Service
 	Showcase   showcase.Service
 	Pool       *pgxpool.Pool
 	Catalog    *catalog.Service
@@ -208,6 +210,8 @@ func (o *Operations) register(app *fiber.App) {
 	o.sites(g)
 	o.gameEvents(g)
 	o.games(g)
+	o.publications(g)
+	o.tickets(g)
 	o.homepageEditorial(g)
 	o.gameOverviewEditorial(g)
 	o.gameAssets(g)

@@ -1,0 +1,61 @@
+.examples {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--gap-24);
+  margin-block-start: var(--gap-24);
+  h2 {
+    margin: 0 0 var(--gap-12);
+    font: var(--font-title-sm);
+    color: var(--text-strong);
+  }
+  p {
+    margin: var(--gap-8) 0 0;
+  }
+  @container (max-width: 860px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    section:last-child {
+      grid-column: 1/-1;
+    }
+    .fields {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @container (max-width: 560px) {
+    grid-template-columns: minmax(0, 1fr);
+    .fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+.fields {
+  display: grid;
+  align-items: start;
+  gap: var(--gap-12);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-8);
+}
+.move {
+  --tree-picker-height: clamp(100px, 100dvh - 300px, 296px);
+}
+.newFolder {
+  margin-inline-end: auto;
+}
+.examples p {
+  font: var(--font-caption);
+  color: var(--text-secondary);
+}
+.editor {
+  display: flex;
+  gap: var(--gap-2);
+  align-items: start;
+  > div {
+    flex: 1;
+  }
+  > button {
+    margin-block-start: var(--gap-2);
+  }
+}

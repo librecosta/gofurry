@@ -5,7 +5,7 @@ const ready = init(decoder, { printErr() {} })
 
 // Simple stills, alpha and bounded Canvas colour profiles only. Bound both canvas and coded
 // dimensions before letting libwebp allocate a pixel buffer.
-export async function validWebP(buffer: ArrayBuffer, size: number): Promise<boolean> {
+export function staticWebP(buffer: ArrayBuffer, width: number, height: number) {
   const bytes = new Uint8Array(buffer)
   const view = new DataView(buffer)
   const u32 = (i: number) => view.getUint32(i, true)
@@ -29,8 +29,8 @@ export async function validWebP(buffer: ArrayBuffer, size: number): Promise<bool
           at !== 20 ||
           n !== 10 ||
           ![0x10, 0x20, 0x30].includes(u32(at)) ||
-          (u32(at + 4) & 0xffffff) !== size - 1 ||
-          u32(at + 6) >>> 8 !== size - 1
+          (u32(at + 4) & 0xffffff) !== width - 1 ||
+          u32(at + 6) >>> 8 !== height - 1
         )
           return false
         flags = bytes[at]
@@ -68,7 +68,7 @@ export async function validWebP(buffer: ArrayBuffer, size: number): Promise<bool
           bytes[at] & 0xc0 ||
           (bytes[at] & 3) > 1 ||
           (bytes[at] & 0x30) > 0x10 ||
-          (!(bytes[at] & 3) && n !== 1 + size * size)
+          (!(bytes[at] & 3) && n !== 1 + width * height)
         )
           return false
         alpha = true
@@ -79,8 +79,8 @@ export async function validWebP(buffer: ArrayBuffer, size: number): Promise<bool
           n < 11 ||
           (bytes[at] & 0x11) !== 0x10 ||
           (u32(at + 3) & 0xffffff) !== 0x2a019d ||
-          view.getUint16(at + 6, true) !== size ||
-          view.getUint16(at + 8, true) !== size
+          view.getUint16(at + 6, true) !== width ||
+          view.getUint16(at + 8, true) !== height
         )
           return false
         pixels = true
@@ -91,8 +91,8 @@ export async function validWebP(buffer: ArrayBuffer, size: number): Promise<bool
         if (
           bits >>> 29 ||
           (flags >= 0 && Boolean(flags & 16) !== Boolean(bits & (1 << 28))) ||
-          (bits & 0x3fff) !== size - 1 ||
-          ((bits >>> 14) & 0x3fff) !== size - 1
+          (bits & 0x3fff) !== width - 1 ||
+          ((bits >>> 14) & 0x3fff) !== height - 1
         )
           return false
         pixels = true
@@ -103,6 +103,11 @@ export async function validWebP(buffer: ArrayBuffer, size: number): Promise<bool
     }
   }
   if (!pixels || (flags >= 0 && Boolean(flags & 32) !== profile)) return false
+  return true
+}
+
+export async function validWebP(buffer: ArrayBuffer, size: number): Promise<boolean> {
+  if (!staticWebP(buffer, size, size)) return false
   try {
     await ready
     const image = await decode(buffer)

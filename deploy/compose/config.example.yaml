@@ -14,6 +14,17 @@ server:
 #   application_secret: <backend credential>
 #   vault_key: <independent 32 random bytes as unpadded base64url>
 #
+# Optional private gallery uploads. Use an independent cleanup credential. See docs/gallery-storage.md.
+# gallery:
+#   environment: production
+#   upload_signing_key: "<same as Edge GALLERY_SIGNING_KEY, independent of Avatar and Identity>"
+#   storage:
+#     endpoint: https://<account-id>.r2.cloudflarestorage.com
+#     region: auto
+#     bucket: gofurry-user-private
+#     access_key_id: "<private-bucket-access-key>"
+#     secret_access_key: "<private-bucket-secret-key>"
+
 # Optional avatars require identity above. Enable after the production Edge rollout.
 # avatars:
 #   edge_base_url: https://edge.gofurry.com
@@ -83,3 +94,10 @@ qweather:
 search_suggestions:
   enabled: true
   proxy_url: ""
+
+# Optional operational alerts. Keep disabled locally. See docs/accounts.md.
+feishu:
+  enabled: false
+  webhook: ""
+  signing_secret: ""
+  admin_base_url: ""

@@ -2,7 +2,10 @@ import { expect, test, type Page } from '@playwright/test'
 
 const key = 'gofurry.start.preferences.v1'
 const guest = { authenticated: false }
-const signed = { authenticated: true, uid: 85730461, display_name: 'Cedar', session_tag: 'fixture', avatar: null }
+const signed = {
+  authenticated: true, uid: 85730461, display_name: 'Cedar', session_tag: 'fixture', avatar: null,
+  membership: { product_tier: 'free', ecosystem_tier: 'none', effective_tier: 'free' },
+}
 const headers = { 'X-GoFurry-Content-Mode': 'SFW' }
 const city = { city_id: '1815286', name: 'Chengdu', names: { en: 'Chengdu', zh: '成都' }, admin: 'Sichuan', country_code: 'CN' }
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })

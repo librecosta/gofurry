@@ -1,0 +1,145 @@
+.page {
+  max-width: 760px;
+  margin: auto;
+  padding-block: var(--space-24) var(--space-48);
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  h1 {
+    font-size: clamp(23px, 4vw, 34px);
+    margin-block: 16px;
+  }
+  h2 {
+    font-size: 1.28em;
+    margin-block: 8px;
+  }
+  a {
+    color: var(--link);
+  }
+  img {
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius-medium);
+  }
+  article > img {
+    margin-block-start: 24px;
+  }
+}
+.line {
+  display: flex;
+  gap: 8px 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--text-secondary);
+  b {
+    color: var(--brand-navigation);
+  }
+}
+.page .row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 20px;
+  border-bottom: 1px solid var(--divider);
+  color: inherit;
+  text-decoration: none;
+  p {
+    color: var(--text-secondary);
+    margin: 0;
+  }
+  img {
+    width: 24%;
+    max-height: 108px;
+    object-fit: cover;
+  }
+  &:hover h2 {
+    color: var(--link);
+  }
+}
+.body {
+  font-size: 17px;
+  line-height: 1.85;
+  margin-block-start: 24px;
+  h2,
+  h3 {
+    margin-top: 1.5em;
+  }
+  p,
+  figure,
+  ul,
+  ol,
+  blockquote {
+    margin: 1em 0;
+  }
+  li {
+    list-style: inherit;
+  }
+  ul,
+  ol {
+    padding-inline-start: 1.5em;
+  }
+  ul {
+    list-style: disc;
+  }
+  ol {
+    list-style: decimal;
+  }
+  pre,
+  blockquote,
+  code {
+    background: var(--surface-hover);
+    border-radius: var(--radius-small);
+  }
+  blockquote,
+  pre {
+    padding: 16px;
+    overflow: auto;
+  }
+}
+.preferences {
+  display: grid;
+  gap: 12px;
+  margin-block: 24px;
+  label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  small {
+    color: var(--text-secondary);
+  }
+}
+.page .item {
+  padding-block: 16px;
+  border-block-end: 1px solid var(--divider);
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  > div {
+    min-width: 0;
+    flex: 1;
+  }
+  p {
+    margin: 4px 0;
+    color: var(--text-secondary);
+  }
+  input {
+    flex: none;
+  }
+  a {
+    color: inherit;
+  }
+  strong:before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    background: var(--brand-navigation);
+    border-radius: 50%;
+    margin-inline-end: 7px;
+  }
+}
+.readAll {
+  margin-inline-start: auto;
+}

@@ -1,0 +1,242 @@
+@use '../../../ui/choices/media-selection';
+.photos {
+  display: flex;
+  align-items: flex-start;
+}
+.tile {
+  container: photo / size;
+  position: relative;
+  user-select: none;
+  border-radius: var(--radius-sm);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  @include media-selection.tile;
+}
+.resource {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: inherit;
+  &:focus-visible {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: 2px;
+  }
+}
+.asset {
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: inherit;
+  > * {
+    grid-area: 1/1;
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+  img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+    border-radius: inherit;
+    user-select: none;
+  }
+}
+.fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-6);
+  color: var(--text-secondary);
+  flex-wrap: wrap;
+  svg {
+    width: var(--icon-20);
+    height: var(--icon-20);
+  }
+}
+.thumb {
+  position: relative;
+  display: block;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: var(--radius-xs);
+  img {
+    object-fit: cover;
+  }
+}
+
+.details {
+  display: grid;
+  gap: var(--gap-12);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  a {
+    color: var(--brand);
+  }
+}
+.prompt {
+  color: var(--text-secondary);
+}
+.preview {
+  height: 180px;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: var(--radius-sm);
+  cursor: zoom-in;
+  &:focus-visible {
+    outline: 2px solid var(--focus-indicator);
+  }
+}
+
+.end {
+  min-block-size: 1px;
+}
+.paging {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--gap-8) var(--gap-16);
+  margin-block-start: var(--gap-16);
+  > div {
+    flex: 1 1 500px;
+    min-inline-size: 0;
+  }
+  form {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-6);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  form > div {
+    inline-size: 64px;
+  }
+}
+.motion {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(38px, 100%);
+  width: min(38px, 100%, 100cqh);
+  aspect-ratio: 1;
+  button {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    color: white;
+    background: rgb(0 0 0 / 42%);
+    border: 0;
+    border-radius: var(--radius-full);
+    cursor: pointer;
+    &:hover {
+      background: rgb(0 0 0 / 54%);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--focus-indicator);
+      outline-offset: 2px;
+    }
+  }
+  svg {
+    width: 52%;
+    height: 52%;
+  }
+  &:not([data-playing]) svg {
+    margin-inline-start: 5%;
+  }
+  @media (hover: hover) {
+    &[data-playing] button:not(:focus-visible):not(:hover) {
+      opacity: 0;
+    }
+  }
+}
+@container photo (max-width: 125px) or (max-height: 110px) {
+  .motion {
+    width: min(30px, 100%, 100cqh);
+  }
+}
+.watch {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.details summary {
+  cursor: pointer;
+  font: var(--font-body);
+  padding-block: var(--gap-4);
+}
+.inAlbum {
+  position: absolute;
+  inset-inline-start: 36px;
+  inset-block-start: var(--gap-8);
+  background: var(--canvas);
+  padding: 2px 5px;
+  font-size: 12px;
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+
+.protected,
+.shared {
+  position: absolute;
+  inset-inline-end: var(--gap-8);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: rgb(16 18 23 / 72%);
+  color: white;
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+.protected {
+  inset-block-start: var(--gap-8);
+  color: #ffcd75;
+}
+.shared {
+  inset-block-end: var(--gap-8);
+}
+@container photo (max-width:145px) {
+  .inAlbum {
+    font-size: 0;
+    width: 16px;
+    padding: 2px;
+    text-align: center;
+  }
+  .inAlbum::before {
+    content: '✓';
+    font-size: 12px;
+  }
+}
+@container photo (max-width:88px) {
+  .inAlbum {
+    inset-inline-start: 5px;
+    inset-block-start: 36px;
+  }
+}
+@container photo (max-width:60px) {
+  .protected,
+  .shared {
+    inset-inline-end: 2px;
+    width: 16px;
+    height: 16px;
+  }
+}
+@container photo (max-width:42px) {
+  .protected,
+  .shared {
+    display: none;
+  }
+}

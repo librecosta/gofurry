@@ -1,0 +1,95 @@
+@use '@fontsource-variable/inter/index.css' as inter;
+@use '@fontsource-variable/noto-sans-sc/index.css' as noto;
+
+@use 'foundations/palette';
+@use 'sass:map';
+
+:root {
+  color-scheme: light;
+  background: map.get(palette.$light, canvas);
+  --paper: #fff;
+  --edge: #e3e2e0;
+}
+@mixin dark {
+  color-scheme: dark;
+  background: map.get(palette.$dark, canvas);
+  --paper: #f5ede7;
+  --edge: #e4dad2;
+}
+:root[data-theme='dark'] {
+  @include dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    @include dark;
+  }
+}
+// Shared browser notice consumes the cross-product appearance contract.
+#root > [data-surface='workspace'] {
+  --text: var(--text-primary);
+  --type-ui-size: var(--type-13);
+  --type-ui-weight-emphasis: var(--weight-medium);
+  --radius-medium: var(--radius-md);
+  --shadow-floating: var(--shadow-md);
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+p {
+  margin: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--focus-indicator);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}
+svg {
+  width: var(--icon-default);
+  height: var(--icon-default);
+  flex: none;
+}
+#root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+bdi {
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prints {
+  display: block;
+  width: 190px;
+  height: auto;
+  margin: 0 auto 20px;
+  filter: drop-shadow(0 8px 9px rgb(25 18 15 / 9%)) drop-shadow(0 2px 2px rgb(25 18 15 / 7%));
+}
+// On short or narrow screens the fixed notice would cover the sign-in action.
+@media (max-width: 840px), (max-height: 660px) {
+  #root > [data-surface='workspace'] {
+    position: static;
+    margin: 0 auto max(14px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 640px) {
+  .prints {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .prints {
+    width: 164px;
+  }
+}

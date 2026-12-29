@@ -1,0 +1,13 @@
+.key {
+  box-sizing: border-box;
+  display: inline-block;
+  min-inline-size: 18px;
+  padding-inline: var(--gap-4);
+  font: var(--font-caption);
+  color: var(--text-secondary);
+  border: 1px solid var(--divider);
+  background: var(--shell);
+  border-radius: var(--radius-xs);
+  text-align: center;
+  white-space: nowrap;
+}

@@ -61,10 +61,11 @@ func readIP(raw string) (string, bool) {
 }
 
 // Reject before consuming capacity so one rate-limited visitor cannot drain the
-// healthy budget for the other visitors. Both keys use the deployment hash tag.
+// healthy budget for the other visitors. All keys use the deployment hash tag.
 var admitRead = redis.NewScript(`
 local visitor=tonumber(redis.call('GET',KEYS[1]) or '0')
 if visitor>=tonumber(ARGV[1]) then return 1 end
+if KEYS[3] and tonumber(redis.call('GET',KEYS[3]) or '0')>=tonumber(ARGV[3]) then return 3 end
 local total=tonumber(redis.call('GET',KEYS[2]) or '0')
 if total>=tonumber(ARGV[2]) then return 2 end
 for _,key in ipairs(KEYS) do
@@ -75,6 +76,29 @@ return 0`)
 // PublicReadLimit shares one budget between authenticated Web calls and direct
 // clients. Fiber provides the same bounds locally only if Redis is unavailable.
 func PublicReadLimit(client *platform.Redis, scope, token string, logger zerolog.Logger) (fiber.Handler, fiber.Handler, fiber.Handler) {
+	a, v, c, _ := readLimit(client, scope, token, logger, readVisitor, nil)
+	return a, v, c
+}
+
+// ShareReadLimit separates per-asset downloads from browsing, passwords
+// and imports. The caller supplies a validated operation, never a bulk flag.
+func ShareReadLimit(client *platform.Redis, token string, logger zerolog.Logger, download func(fiber.Ctx) string) (fiber.Handler, fiber.Handler, fiber.Handler, fiber.Handler) {
+	read, v, c := PublicReadLimit(client, "shares", token, logger)
+	get, gv, gc, gl := readLimit(client, "share-download", token, logger, 200, download)
+	choose := func(normal, asset fiber.Handler) fiber.Handler {
+		return func(c fiber.Ctx) error {
+			if download(c) != "" {
+				return asset(c)
+			}
+			return normal(c)
+		}
+	}
+	return choose(read, get), choose(v, gv), gl, choose(c, gc)
+}
+
+const linkBudget = 360
+
+func readLimit(client *platform.Redis, scope, token string, logger zerolog.Logger, perVisitor int, link func(fiber.Ctx) string) (fiber.Handler, fiber.Handler, fiber.Handler, fiber.Handler) {
 	bearer := webReadBearer(token)
 	deny := func(c fiber.Ctx, source, reason, backend string) error {
 		logger.Warn().Str("request_id", requestid.FromContext(c)).Str("route", c.Route().Path).
@@ -95,24 +119,39 @@ func PublicReadLimit(client *platform.Redis, scope, token string, logger zerolog
 	})
 	visitor := limiter.New(limiter.Config{
 		Next: skipLocal,
-		Max:  readVisitor, Expiration: time.Minute,
+		Max:  perVisitor, Expiration: time.Minute,
 		KeyGenerator: func(c fiber.Ctx) string { return fiber.Locals[readClient](c, readClientKey{}).visitor },
 		LimitReached: func(c fiber.Ctx) error {
 			return deny(c, fiber.Locals[readClient](c, readClientKey{}).source, "visitor", "local")
 		},
 	})
+	var perLink fiber.Handler
+	if link != nil {
+		// The fallback counts by an opaque key, just like Redis.
+		perLink = limiter.New(limiter.Config{
+			Next: func(c fiber.Ctx) bool { return skipLocal(c) || link(c) == "" }, Max: linkBudget, Expiration: time.Minute,
+			KeyGenerator: func(c fiber.Ctx) string { return client.Key("rate:read:"+scope, "link:"+link(c)) },
+			LimitReached: func(c fiber.Ctx) error {
+				return deny(c, fiber.Locals[readClient](c, readClientKey{}).source, "link", "local")
+			},
+		})
+	}
 	admit := func(c fiber.Ctx) error {
 		subject := publicReadClient(c, bearer)
 		if client != nil {
 			ctx, cancel := context.WithTimeout(c.Context(), 250*time.Millisecond)
-			result, err := admitRead.Eval(ctx, client, []string{
-				client.Key("rate:read:"+scope, subject.visitor), capacityKey,
-			}, readVisitor, readCapacity).Int()
+			keys := []string{client.Key("rate:read:"+scope, subject.visitor), capacityKey}
+			if link != nil {
+				keys = append(keys, client.Key("rate:read:"+scope, "link:"+link(c)))
+			}
+			result, err := admitRead.Eval(ctx, client, keys, perVisitor, readCapacity, linkBudget).Int()
 			cancel()
 			if err == nil {
 				switch result {
 				case 1:
 					return deny(c, subject.source, "visitor", "redis")
+				case 3:
+					return deny(c, subject.source, "link", "redis")
 				case 2:
 					return deny(c, subject.source, "capacity", "redis")
 				default:
@@ -123,5 +162,5 @@ func PublicReadLimit(client *platform.Redis, scope, token string, logger zerolog
 		fiber.Locals(c, readClientKey{}, subject)
 		return c.Next()
 	}
-	return admit, visitor, capacity
+	return admit, visitor, capacity, perLink
 }

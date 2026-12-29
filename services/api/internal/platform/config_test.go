@@ -109,6 +109,24 @@ func TestProbeUsesConfiguredPort(t *testing.T) {
 	}
 }
 
+func TestFeishuConfig(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "bot.yaml")
+	for _, bad := range []bool{false, true} {
+		host := "open.feishu.cn"
+		if bad {
+			host += ".example.org"
+		}
+		raw := validYAML + "feishu:\n  enabled: true\n  webhook: https://" + host + "/open-apis/bot/v2/hook/" + strings.Repeat("a", 32) + "\n  signing_secret: signed-fixture-key\n  admin_base_url: https://admin.example.org\n"
+		if err := os.WriteFile(file, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, e := LoadConfig(file)
+		if bad && e == nil || !bad && (e != nil || !cfg.Feishu.Enabled || !cfg.Feishu.Configured()) {
+			t.Fatal("invalid bot policy", e)
+		}
+	}
+}
+
 func TestStorageConfigExplicitYAML(t *testing.T) {
 	const storageYAML = "storage:\n  endpoint: https://storage.example\n  region: auto\n  bucket: development\n  access_key_id: yaml-key\n  secret_access_key: yaml-secret\n  public_base_url: https://public.example\n"
 	t.Setenv("AWS_ACCESS_KEY_ID", "environment-key")

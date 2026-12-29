@@ -1,0 +1,288 @@
+.frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-4);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.label {
+  font: var(--font-label);
+  color: var(--text-primary);
+  justify-self: start;
+}
+.hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.hint,
+.error {
+  font: var(--font-caption);
+  color: var(--text-secondary);
+}
+.error {
+  color: var(--danger);
+}
+
+.field {
+  position: relative;
+  @each $size, $pad, $line in (sm 8 18, md 10 18, lg 12 20, xl 14 20) {
+    &[data-size='#{$size}'] {
+      --height: var(--control-#{$size});
+      --size: var(--control-#{$size}-font);
+      --symbol: var(--control-#{$size}-icon);
+      --pad: #{$pad}px;
+      --line: #{$line}px;
+    }
+  }
+  &[data-size='sm'] .control:where(:not(button)) {
+    gap: var(--gap-4);
+  }
+  .action {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: var(--gap-4);
+    margin-block: auto;
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+}
+
+.control {
+  --edit-fill: var(--field-focus);
+  --edit-line: var(--field-focus-edge);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-6);
+  min-block-size: var(--height);
+  padding-inline: var(--pad);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background-color: var(--field-background);
+  color: var(--text-secondary);
+  font: var(--weight-regular) var(--size)/var(--line) var(--font-ui);
+  cursor: text;
+
+  &[data-action] {
+    padding-inline-end: var(--control-md);
+  }
+  &:where(:not(button)) > span {
+    display: flex;
+    pointer-events: none;
+    white-space: nowrap;
+    max-inline-size: 32%;
+    overflow: hidden;
+    svg {
+      flex: none;
+      inline-size: var(--symbol);
+      block-size: var(--symbol);
+    }
+  }
+  input {
+    flex: 1;
+    min-inline-size: 0;
+    inline-size: 100%;
+    align-self: stretch;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    &::-webkit-search-cancel-button,
+    &::-webkit-search-decoration {
+      appearance: none;
+    }
+  }
+  input,
+  &.area {
+    color: var(--text-primary);
+    &::placeholder {
+      color: var(--text-secondary);
+      opacity: 1;
+    }
+    &:focus {
+      outline: none;
+    }
+  }
+  &[data-variant='outline'] {
+    --edit-fill: var(--field);
+    --edit-line: var(--field-border-focus);
+    background-color: var(--field);
+    border-color: var(--control-border);
+  }
+  @media (hover: hover) {
+    &:hover:not(:focus-within, [data-readonly], [data-invalid], [data-disabled]) {
+      transition:
+        background-color var(--motion-fast),
+        border-color var(--motion-fast);
+      &[data-variant='filled'] {
+        background-color: var(--field-hover);
+      }
+      &[data-variant='outline'] {
+        border-color: var(--control-hover-border);
+      }
+    }
+  }
+  &[data-readonly] {
+    --edit-fill: var(--field-readonly);
+    --edit-line: var(--field-border-focus);
+    background-color: var(--field-readonly);
+    &[data-variant='outline'] {
+      border-color: var(--divider);
+    }
+  }
+  &[data-invalid] {
+    --edit-line: var(--danger);
+    &[data-variant='filled'] {
+      --edit-fill: var(--danger-soft-hover);
+      --edit-line: var(--danger-border);
+      background-color: var(--danger-surface);
+    }
+    &[data-variant='outline'] {
+      --edit-fill: var(--field);
+      border-color: var(--danger-border);
+    }
+  }
+  &[data-variant][data-disabled] {
+    color: var(--text-disabled);
+    background-color: var(--divider-subtle);
+    cursor: not-allowed;
+    &[data-variant='outline'] {
+      border-color: var(--divider);
+    }
+    input,
+    &::placeholder,
+    input::placeholder {
+      opacity: 1;
+      color: inherit;
+      cursor: inherit;
+    }
+  }
+  &[data-variant]:where(:not([data-variant='ghost'])):is(:focus-within, [aria-expanded='true']) {
+    color: var(--text-primary);
+    background-color: var(--edit-fill);
+    border-color: var(--edit-line);
+  }
+
+  @media (pointer: coarse) {
+    min-block-size: var(--control-xl);
+    font-size: 16px;
+    line-height: 22px;
+    &[data-action] {
+      padding-inline-end: 44px;
+    }
+    .field & + .action {
+      inset-inline-end: 0;
+    }
+  }
+  @media (forced-colors: active) {
+    &[data-variant] {
+      border-color: FieldText;
+      &[data-disabled] {
+        border-color: GrayText;
+      }
+      &:is(:focus-within, [aria-expanded='true']) {
+        outline: 2px solid Highlight;
+        outline-offset: 1px;
+      }
+    }
+  }
+}
+
+.messages {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--gap-8);
+  font: var(--font-caption);
+  color: var(--text-secondary);
+  > div {
+    display: grid;
+    min-width: 0;
+    gap: var(--gap-4);
+  }
+}
+.count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  &[data-level='near'] {
+    color: var(--warning);
+  }
+  &[data-level='over'] {
+    color: var(--danger);
+  }
+}
+
+.field[data-search] {
+  container-type: inline-size;
+  input {
+    appearance: none;
+  }
+}
+.shortcut {
+  display: none;
+}
+@media (pointer: fine) and (hover: hover) {
+  @container (min-width: 220px) {
+    .control:not(:focus-within) .shortcut {
+      display: inline-block;
+    }
+  }
+}
+
+.control.area {
+  display: block;
+  align-self: start;
+  margin: 0;
+  inline-size: 100%;
+  min-inline-size: 0;
+  --line: 20px;
+  min-block-size: calc(2 * var(--line) + 18px);
+  padding: var(--gap-8) var(--gap-10);
+  font: var(--font-body);
+  line-height: var(--line);
+  resize: vertical;
+  overflow: auto;
+  &[data-resize='auto'],
+  &[data-resize='none'] {
+    resize: none;
+  }
+  @media (pointer: coarse) {
+    font-size: 16px;
+    --line: 22px;
+  }
+  @media (pointer: fine) and (forced-colors: none) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    &:hover {
+      scrollbar-color: var(--scrollbar-thumb-hover) var(--scrollbar-track);
+    }
+    @supports selector(::-webkit-scrollbar) {
+      &,
+      &:hover {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+      }
+      &::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      &::-webkit-scrollbar-track,
+      &::-webkit-scrollbar-corner {
+        background: var(--scrollbar-track);
+      }
+      &::-webkit-scrollbar-thumb {
+        border: 1px solid transparent;
+        background: var(--scrollbar-thumb);
+        background-clip: padding-box;
+        border-radius: var(--radius-full);
+        &:hover {
+          background-color: var(--scrollbar-thumb-hover);
+        }
+      }
+    }
+  }
+}

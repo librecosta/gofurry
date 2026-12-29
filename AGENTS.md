@@ -6,8 +6,11 @@ GoFurry is a single international catalog and a personal start page. Work on `de
 | --- | --- |
 | Routes, service ownership, data flow | [Architecture](.agents/architecture.md) |
 | Main site or Start UI | [Main design](.agents/design-main.md) or [Start design](.agents/design-start.md) |
+| Workspace UI and design gallery | [Workspace design](.agents/design-workspace.md) |
 | Native development, tests, migrations and releases | [Playbook](.agents/playbook.md) |
 | Business contracts, operations and configuration | [Documentation index](docs/README.md) |
+
+Before changing a Workspace or guest resource surface, read [Resource pages](.agents/design-workspace.md#resource-pages) and identify the mature reference page and reusable components. Keep the existing design language and gallery behavior. Do not substitute unstyled native controls or hide horizontal overflow to pass layout checks. Verify populated pages in both locales and themes at desktop, split-screen and mobile sizes. Inspect browser output and supply working acceptance links. A successful build alone does not establish UI quality.
 
 Start in [apps/web/src](apps/web/src/) for SSR, [services/api](services/api/) for the API and [deploy](deploy/README.md) for packaging. Use source, generated types, SQL and configuration examples to verify current behavior. Keep the legacy submodule read-only and leave its gitlink unchanged.
 

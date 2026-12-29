@@ -1,0 +1,224 @@
+.gallery {
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  &[data-full='true'] {
+    display: flex;
+    > .top,
+    > .sidebar {
+      display: none;
+    }
+    .stage {
+      flex: 1;
+    }
+  }
+}
+.top,
+.tools,
+.themes,
+.brand,
+.trail {
+  display: flex;
+  align-items: center;
+}
+.top {
+  grid-column: 1/-1;
+  height: var(--header-height);
+  background: var(--shell);
+  border-bottom: var(--shell-rule) solid var(--divider);
+  padding-right: var(--gap-12);
+}
+.brand {
+  width: var(--sidebar-width);
+  height: 100%;
+  gap: var(--icon-gap);
+  padding: 0 var(--page-padding);
+  border-right: 1px solid var(--divider);
+  color: var(--text-secondary);
+  text-decoration: none;
+  img {
+    width: 28px;
+    margin-right: 2px;
+  }
+  strong {
+    color: var(--text-strong);
+    font: var(--font-title-sm);
+  }
+}
+.trail {
+  margin-left: var(--page-padding);
+  gap: var(--gap-10);
+  color: var(--text-secondary);
+  strong {
+    font: var(--font-control);
+    color: var(--text-primary);
+  }
+}
+.tools {
+  gap: var(--action-gap);
+  margin-left: auto;
+  button {
+    color: var(--text-secondary);
+    background: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    border: 0;
+    border-radius: var(--radius-sm);
+    font: var(--font-control);
+    gap: var(--icon-gap);
+    height: var(--control-default);
+    min-width: var(--control-default);
+    padding: 0 var(--gap-6);
+    &:hover {
+      color: var(--text-primary);
+      background: var(--hover);
+    }
+    &[aria-pressed='true'] {
+      color: var(--text-primary);
+      background: var(--selected);
+    }
+  }
+}
+.themes {
+  gap: var(--gap-2);
+  padding-inline: var(--gap-6);
+  border-inline: 1px solid var(--divider);
+}
+.top :focus-visible,
+.index a:focus-visible {
+  outline: 2px solid var(--focus-indicator);
+  outline-offset: -2px;
+}
+.sidebar {
+  width: var(--sidebar-width);
+  min-height: 0;
+  background: var(--shell);
+  border-right: var(--shell-rule) solid var(--divider);
+}
+.directory {
+  height: 100%;
+}
+.index {
+  padding: var(--gap-16);
+  div {
+    display: grid;
+    gap: var(--nav-gap);
+  }
+  div + div {
+    margin-top: var(--section-gap);
+  }
+  h2 {
+    font: var(--font-caption);
+    font-weight: var(--weight-medium);
+    color: var(--text-secondary);
+    padding: 0 var(--control-padding) var(--gap-4);
+  }
+  a {
+    display: flex;
+    align-items: center;
+    gap: var(--icon-gap);
+    text-decoration: none;
+    color: var(--text-primary);
+    height: var(--nav-height);
+    padding: 0 var(--control-padding);
+    border-radius: var(--radius-sm);
+    font: var(--font-navigation);
+    svg {
+      color: var(--text-secondary);
+    }
+    &:hover {
+      background: var(--hover);
+    }
+    &[aria-current] {
+      background: var(--selected);
+      font-weight: var(--weight-medium);
+      svg {
+        color: inherit;
+      }
+    }
+  }
+}
+.stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+}
+.body {
+  flex: 1;
+
+  // Keep absolutely positioned form proxies inside the scrolling example.
+  > [role='region'] {
+    position: relative;
+  }
+}
+@media (max-width: 840px) {
+  .gallery {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .sidebar {
+    width: 100%;
+    border: 0;
+    border-bottom: var(--shell-rule) solid var(--divider);
+  }
+  .trail {
+    display: none;
+  }
+  .directory {
+    height: var(--header-height);
+  }
+  .index {
+    display: flex;
+    gap: var(--gap-12);
+    padding: var(--gap-4) var(--gap-12);
+    div {
+      display: flex;
+      white-space: nowrap;
+    }
+    h2 {
+      display: none;
+    }
+    div + div {
+      margin-top: 0;
+      border-left: 1px solid var(--divider);
+      padding-left: var(--gap-12);
+    }
+    a {
+      height: var(--control-xl);
+    }
+  }
+  .brand {
+    width: auto;
+    padding: 0 var(--gap-12);
+    border: none;
+  }
+}
+@media (max-width: 580px) {
+  .top {
+    padding-right: var(--gap-4);
+  }
+  .brand {
+    font-size: 0;
+    padding: 0 var(--gap-4);
+    gap: var(--gap-2);
+    strong {
+      font: var(--font-control);
+    }
+  }
+  .tools,
+  .themes {
+    gap: 0;
+    padding: 0;
+    button {
+      min-width: var(--control-md);
+      height: var(--control-xl);
+    }
+  }
+}

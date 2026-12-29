@@ -4,6 +4,7 @@ import { createHmac } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { Miniflare } from 'miniflare'
 import vector from './vector.json' with { type: 'json' }
+import gallery from './gallery-vector.json' with { type: 'json' }
 import samples from './samples.json' with { type: 'json' }
 
 const origin = 'https://web.example.org',
@@ -137,6 +138,7 @@ test('unsupported origins, preflight, methods and paths', async () => {
 test('reject altered, foreign, future, expired and malformed grants', async () => {
   for (const auth of [
     vector.receipt,
+    ...Object.values(gallery.tokens),
     vector.upload.slice(0, -2) + 'ZZ',
     token({ id: 'bad' }),
     token({ uid: 2 }),
@@ -206,6 +208,8 @@ test('reject fake, malformed, animated, oversized and undecodable WebP', async (
     mutated(b => b[b.indexOf('VP8 ') + 14]++),
     Buffer.concat([original, Buffer.from('tail')]),
     truncated,
+    // Same structurally valid header as the gallery receipt test.
+    Buffer.from('524946461800000057454250565038200b0000001000009d012a400040000000', 'hex'),
   ]
   for (const [index, bytes] of bad.entries()) {
     const invalid = body('alpha', f => f.set('small', new Blob([bytes], { type: 'image/webp' })))

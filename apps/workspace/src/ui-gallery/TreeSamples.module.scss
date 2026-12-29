@@ -1,0 +1,45 @@
+.examples {
+  display: flex;
+  align-items: start;
+  gap: var(--gap-32);
+  margin-top: var(--gap-24);
+  flex-wrap: wrap;
+  h2 {
+    font: var(--font-title-sm);
+    color: var(--text-strong);
+    margin: 0 0 var(--gap-12);
+  }
+}
+.folders {
+  width: min(100%, var(--sidebar-width));
+}
+.frame {
+  height: clamp(336px, 72dvh, 624px);
+}
+.activity {
+  flex: 1 1 234px;
+  max-width: 320px;
+  min-width: 0;
+  p {
+    margin: var(--gap-20) 0 var(--gap-12);
+    color: var(--text-secondary);
+  }
+}
+.detail {
+  display: grid;
+  gap: var(--gap-4);
+  strong {
+    color: var(--text-secondary);
+    font: var(--font-caption);
+  }
+}
+.key {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+  font: var(--font-caption);
+  color: var(--text-secondary);
+  & + & {
+    margin-top: var(--gap-8);
+  }
+}

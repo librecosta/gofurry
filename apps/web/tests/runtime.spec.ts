@@ -314,7 +314,12 @@ test('information navigation and About product destinations work in both languag
   const main = page.getByRole('main')
   const nav = main.getByRole('navigation', { name: 'Information and legal' })
 
-  await expect(nav.getByRole('link')).toHaveCount(6)
+  await expect(nav.getByRole('link')).toHaveCount(8)
+  await expect(nav.getByRole('link', { name: 'Announcements' })).toHaveAttribute('href', '/announcements')
+  await expect(nav.getByRole('link', { name: 'Help & feedback' })).toHaveAttribute('href', '/support')
+  await expect(nav.getByRole('link', { name: 'User Guide' })).toHaveCount(0)
+  await expect(page.locator('footer').getByRole('link', { name: 'User Guide' }))
+    .toHaveAttribute('href', '/workspace/guide/workspace/introduction/')
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('About')
   const milestones = main.locator('[aria-labelledby="about-story"] ol')
   await expect(milestones.locator('time')).toHaveText(['2025.10.01', '2026.05.16', '2026.10.10', '2026.12.12'])

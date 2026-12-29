@@ -367,6 +367,7 @@ test('a signed-in client sees the same public head in both modes', async ({ page
   await page.route('https://**/*', route => route.abort())
   await page.route('**/api/v1/me', route => route.fulfill({ json: {
     authenticated: true, uid: 85730461, display_name: 'Private Cedar', avatar: null,
+    membership: { product_tier: 'free', ecosystem_tier: 'none', effective_tier: 'free' },
     created_at: '2026-01-02T12:00:00Z', session_tag: 'fixture-only', can_change_display_name: true,
     next_display_name_change_at: null, identity_account_url: 'https://identity.example.org/account',
   } }))

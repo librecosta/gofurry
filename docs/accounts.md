@@ -2,7 +2,7 @@
 
 ## Build and run
 
-The API uses the private `github.com/librecosta/identity-go@v0.1.1` module. Configure Git read access through your credential manager. Task includes the module in `GOPRIVATE`. For direct Go commands or an existing environment override, append the module to the existing `GOPRIVATE` list and to any explicit `GONOPROXY` and `GONOSUMDB` lists. Do this before any dependency resolution. Use `GOWORK=off` for an independent build. CI needs the GoFurry Actions secret `LIBRECOSTA_DEPENDENCIES_READ` with read-only Contents access to the SDK repository. Only the module download step receives it. Package the host-built API without Git credentials.
+The API uses the private `github.com/librecosta/identity-go@v0.1.2` module. Configure Git read access through your credential manager. Task includes the module in `GOPRIVATE`. For direct Go commands or an existing environment override, append the module to the existing `GOPRIVATE` list and to any explicit `GONOPROXY` and `GONOSUMDB` lists. Do this before any dependency resolution. Use `GOWORK=off` for an independent build. CI needs the GoFurry Actions secret `LIBRECOSTA_DEPENDENCIES_READ` with read-only Contents access to the SDK repository. Only the module download step receives it. Package the host-built API without Git credentials.
 
 Keep catalog-only configurations valid by omitting `identity`. To enable product accounts, configure PostgreSQL and Redis and follow [the example](../config.example.yaml). Register a dedicated **managed** application, approve **persistent** sessions and enable both `<origin>/api/v1/auth/callback` and `<origin>/api/v1/auth/callback?purpose=reauthenticate`. Use `<origin>/account` for account management. Never share a managed application between independent databases or test consumers. Set the issuer, origin, UUID, application credential and a separate stable 32-byte vault key. Protect the key and include it in recovery plans. Losing it makes existing Vaults unreadable. Never log callback queries, cookies, request bodies or credentials at any hop.
 
@@ -13,6 +13,8 @@ For isolated tests point `-account-config` at a private YAML with a migrated dis
 ```sh
 go test -race -count=1 -tags=integration ./internal/account -args -account-config "$FIXTURE"
 ```
+
+`GET /livez` reports process liveness. `GET /readyz` requires an initialized listener and checks configured PostgreSQL catalog access. With accounts enabled it also checks required schema and runtime privileges for accounts, storage, sharing and maintenance. A failed or timed-out check returns 503. Probes share a one-second result and a single 400 ms database budget. Draining immediately disables readiness. The check makes no external requests to Identity, object storage, mail or notification providers. Redis retains its existing fallback policy. Check individual capabilities separately.
 
 ## Production Identity transport
 
@@ -27,7 +29,7 @@ For the [same-host deployment](../deploy/compose/config.example.yaml), set `iden
 Use same-origin requests. Keep these responses out of shared caches, HTML loaders, analytics, prefetch and service workers. Check `GET /api/v1/me` on actual foreground demand. Background tabs, timers and weather refreshes must never keep sessions alive.
 
 - Navigate to `GET /api/v1/auth/login?return_to=...` with one encoded local path including any query and fragment. The backend owns the callback. A validated cancellation returns without replacing the session. A failed callback redirects to `/?login_error=...`. Start a new attempt after failure.
-- A guest gets `{"authenticated":false}`. A signed-in response includes `authenticated`, numeric `uid`, nullable `display_name`, nullable [`avatar`](avatars.md), `created_at`, `can_change_display_name`, nullable `next_display_name_change_at`, `identity_account_url` (the `/account` page at the configured issuer) and `session_tag`. Localize a null name as “User {uid}” or “用户 {uid}”. Never use these values as account credentials.
+- A guest gets `{"authenticated":false}`. A signed-in response includes `authenticated`, numeric `uid`, nullable `display_name`, nullable [`avatar`](avatars.md), [`membership`](#membership), `created_at`, `can_change_display_name`, nullable `next_display_name_change_at`, `identity_account_url` (the `/account` page at the configured issuer) and `session_tag`. Localize a null name as “User {uid}” or “用户 {uid}”. Never use these values as account credentials.
 - Writes require the exact Origin and the latest `X-GoFurry-Session` precondition from `session_tag`. The same header on a failed authority read permits logout during an outage. Send JSON for edits and closure. Discard stale forms on a session change.
 - `PATCH /api/v1/me/display-name` takes `{"display_name":"…"}` and returns the updated profile. Names are trimmed, NFC-normalized, 1–24 grapheme clusters, at most 1024 UTF-8 bytes, with no line breaks or controls. Names may repeat. First assignment starts a 720-hour cooldown. An identical normalized value is a no-op. Clearing is unsupported.
 - `POST /api/v1/auth/logout` returns 204 after local sign-out. Only that grant is revoked. An unavailable issuer leaves a blocked row for bounded retries.
@@ -36,7 +38,151 @@ Use same-origin requests. Keep these responses out of shared caches, HTML loader
 - On `401 reauthentication_required` during closure or cancellation start `GET /api/v1/auth/login?reauthenticate=1&return_to=...` with an encoded local path. Identity verifies the password on its own origin. The callback must match the original product session and account. Read `/me` again and require a new explicit confirmation. Never replay a closure request automatically.
 - Use the stable `error.message` code. A 401 may require sign-in or recent authentication. A 403 can indicate a blocked account or invalid origin. A 409 distinguishes `display_name_cooldown`, `session_changed` and `refresh_pending`. Re-read before retrying. A 503 denies access temporarily. Preserve the local session.
 
-Main reads the profile after hydration. Start uses the same account client on mount. The localized `/account` shell is private and excluded from indexing. No user data is included in server-rendered HTML. Foreground tabs recheck after an account change or a return to the page. The `gf-account` channel only signals invalidation. Start keeps its search draft in the current tab across sign-in and consumes it on return. The UI Gallery uses isolated examples.
+Main reads the profile after hydration. Start and [Workspace](workspace.md) use the same account client on mount. The localized `/account` shell is private and excluded from indexing. No user data is included in server-rendered HTML. Foreground tabs recheck after an account change or a return to the page. The `gf-account` channel only signals invalidation. Start keeps its search draft in the current tab across sign-in and consumes it on return. The UI Gallery uses isolated examples.
+
+[Workspace folders](workspace.md#gallery-and-folders) and [gallery uploads](gallery-storage.md) use the same session and lifecycle checks. They require an active product account outside the closure grace period.
+
+## Private notifications
+
+Main, Start and Workspace use the product session for `GET /api/v1/me/notifications`.
+The summary returns an unread flag and the last committed publication number.
+The account menu refreshes `view=summary` on open and links to the full notification center.
+The center uses `view=list` with
+`filter=all|unread|system|official` and an exclusive `before` number, or
+`view=detail&id=…`. Responses are private and never cached. Main renders
+the signed-in list after hydration at `/notifications` and `/zh/notifications`.
+Account checks on visibility and focus do not refresh an unchanged inbox.
+
+Send `read` or `delete` with up to 100 IDs to the same endpoint by POST.
+`read_all` uses `through` from the displayed snapshot. Deliveries and membership
+changes serialize on `inbox_clock`. Global notices include new accounts,
+tier notices use the membership interval at publication, and UID dispatch
+binds to the product account. Each reader has separate sparse state. Account
+removal cascades to personal state, preferences and direct deliveries.
+
+`preferences` saves `announcements` and `updates` together. Disabling hides
+that topic, and enabling it starts after the current publication number.
+Storage obligations and ticket updates remain visible regardless of either switch. Deleting
+an inbox item has no effect on the underlying obligation or another reader.
+Ordinary and important system notice retention targets are 180 and 365
+days. Critical storage events have their own resolution window. Official messages follow the operator's optional end time.
+
+## Support tickets
+
+Main serves `/support`, `/support/tickets` and `/support/tickets/{id}` with the
+usual optional `/zh` prefix. Do not put private content into HTML, analytics,
+the sitemap or shared caches. Prefill only the local pathname. A display
+number is a search term, never a credential.
+
+Use same-origin `POST /api/v1/support` with a product session and
+`X-GoFurry-Session`. A guest instead supplies `X-GoFurry-Guest` containing
+32 fresh random bytes as unpadded base64url. The browser shows this code
+once on submission and keeps it for the tab. Save the link and code separately.
+Only the digest binds to a ticket. Never log the header or include the
+code in URLs. The independent HttpOnly `gf_feedback` cookie scopes the
+guest budget. Closing accounts cannot use the normal session. Final
+account removal detaches tickets and drops private inbox deliveries.
+Ticket records are retained, without giving future registrations access.
+
+| Action | Input and behavior |
+| --- | --- |
+| `create` | `category` (bug, suggestion, experience, correction, other), `title` (150 characters), `body`, optional `page` and `files`. Returns `id` and `number`. |
+| `view` | Without `id` returns the account queue. Optional `status`, `q` and one-based `index`. With `id` returns public history, newest first. Page one acknowledges the reply indicator. Both page sizes are 20. |
+| `reply` | `id`, public `revision`, `body` and optional `files`. A reply ends a waiting state. |
+| `cancel`, `close`, `reopen` | Use the same ID and revision. Reopening requires resolution within 168 hours and is limited to once per rolling day. |
+| `access` | `id`, `asset` and optional `download`. Rechecks message visibility and ownership before issuing a two-minute private object URL. |
+
+Use a UUID `token` per mutation. Retry unchanged requests with the same
+token. Receipts last seven days. Handle `409` by checking the current
+revision. Staff notes have no public revision. Reply and outcome events use
+the `ticket` system topic with a ticket ID, no private message body, and
+180-day inbox visibility. Reading or deleting them never mutates the ticket.
+
+Daily limits use UTC. Five feedback submissions and five simultaneous
+unresolved tickets per account, two submissions per guest and twelve
+guest submissions per network per day. Shared source ceilings and Redis
+minute limits supplement these checks. Messages allow 5,000 Unicode
+characters. Each ticket accepts five user replies in ten minutes, three
+for guests. These limits are independent of membership and image quotas.
+
+Only a signed-in account can upload a screenshot. The browser downsizes a static JPEG, PNG or WebP locally (source up to 25 MiB and 24 MP). It submits one metadata-free WebP per attachment via `POST /api/v1/support/files` as `application/octet-stream`. The API decodes the WebP and rejects metadata, animation, extra chunks, either dimension above 2048 pixels or a file larger than 1 MiB. A message binds at most three ready IDs from the same account within one hour. Each account can stage 10 images and 10 MiB per UTC day with 30 MiB retained, including staging and pending physical removal. This is separate from gallery storage and weekly uploads.
+
+Grant the existing private bucket credential write, read and delete under `support/`. Maintenance retires abandoned uploads after one hour. Resolved tickets with attachments close after seven days without reopening. A closed or cancelled ticket retains its attachments for 30 days. Legacy attached objects get at least 30 days from migration. A reopen before expiry cancels eligibility. At expiry the ticket lock serializes logical removal, further grants stop and message history returns `expired: true`. Retry object deletion on a ten-minute lease. Settle each file independently against its claimed deadline and release retained capacity only after successful removal. A failed request does not defer the rest of the batch. Preserve text and history.
+
+### Link reports and appeals
+
+Use the same ticket endpoint, session or guest code and idempotency token.
+For `kind=report`, pass the opaque `target` from the link's `report` field
+or an authorized item's `report` field. These 15-minute envelopes are
+purpose-bound. A locked page can supply only the link target. The API
+checks the current revision and revalidates the alias, pinned bytes,
+membership, classification and visibility for an image. Keep the slug,
+password, grant and target out of the title, logs and query strings.
+The stored report identifies the link, owner, version, phase and optional
+image, membership and content version. There is no copy of the image.
+A reporter sees their thread and the target type. The owner sees only
+disclosable decisions. Staff history and peer reports stay private.
+
+Categories are `child_safety`, `intimate`, `danger`, `rights`, `rating`,
+`spam` and `other`. The first three use a separate urgent budget of two
+per account or one per guest per UTC day. Ordinary reports allow ten or
+three respectively. Network limits are 100 or 12 with two additional
+urgent slots. Redis still bounds short bursts. The same person, reason
+and version within 24 hours return the same ticket when credentials match.
+A different guest code cannot retrieve an earlier ticket. Open reports
+against the same version and reason are grouped for staff. Counts confer
+no authority to restrict a resource.
+
+For `kind=appeal`, submit the affected account's `decision` ID and a
+nonempty `body`. Up to ten per UTC day. A decision has one appeal,
+including after resolution. Staff can reopen for review. An appeal never
+suspends enforcement. Use ticket replies for supplements and permitted
+screenshots. Never request a copy of suspected abuse material.
+
+Automated owner notices use the mandatory `governance` system topic.
+The existing minute sweep publishes committed decisions and expirations,
+retrying on failure independently of enforcement. Ticket replies, requests
+for clarification and resolutions use the reporting or appealing party's
+own ticket. Neither queue includes the other party's private details.
+No report emails or background browser refresh are involved.
+
+### Operations and Feishu
+
+Use the authenticated Admin Gateway for `/internal/v1/ops/tickets`,
+`/tickets/{id}`, `/tickets/{id}/file` and `POST /tickets/{id}/{command}`
+under the same prefix. All writes require a current staff revision.
+See the Admin management contract for roles and actions. Associated
+public records use stable IDs. Future version-sensitive links must also
+record `content_version`. A linked case never shares its messages.
+
+Keep the GoFurry API's `feishu.enabled` off unless an operator has approved
+the destination. Set `feishu.webhook` to the signed custom bot endpoint on
+`open.feishu.cn` and `feishu.signing_secret` in private server YAML.
+Optional `feishu.admin_base_url` must be a trusted HTTPS origin without
+a path, query or credentials. Restart the API, then an Owner can enable
+delivery in Admin and request one test every five minutes. Never forward
+these settings or log the webhook. See the [custom bot contract](https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot).
+
+Ordinary reports and appeals use hourly groups. Urgent reports wake
+dispatch immediately and rights complaints use the P1 window. Related
+reports share a case key and a recent delivery suppresses repeat cards.
+Cards use a closed category dictionary and staff links only.
+
+P0 wakes dispatch immediately. Related P1 alerts share a short window.
+Important follow-ups to assigned tickets coalesce for five minutes.
+Ordinary feedback and a single 48-hour unclaimed reminder use hourly
+batches. No empty digests. PostgreSQL leases last two minutes. At most five
+attempts, with one, five, fifteen and sixty minute delays. A lost response
+may lead to a repeated card. The worker sends only operational metadata.
+Disabling in Admin cancels queued alerts. No email or browser polling.
+
+## Membership
+
+Every signed-in profile, including `GET /api/v1/me` and display name updates, includes `"membership":{"product_tier":"free","ecosystem_tier":"none","effective_tier":"free"}`. Guests and accounts awaiting recovery have no membership in the response.
+
+- GoFurry owns `product_tier` on the product account. `users.membership_tier` defaults to `free` for existing and new accounts and also accepts `go`, `plus` and `pro`. It survives session changes, profile edits and recovery, and is removed with the profile at final disposition. UID and Identity roles have no effect.
+- `ecosystem_tier` is always `none`. A future LibreCosta membership could independently link product accounts by global Identity user UUID. The contract reserves `go`, `plus` and `pro` without storing or fetching ecosystem data.
+- Use `effective_tier` for future product decisions. It currently equals `product_tier`. [Account storage and upload limits](gallery-storage.md#account-storage) use the product tier directly while those two tiers are equal. Keep the database policy in sync if the effective tier calculation changes. No ecosystem mapping, membership writes, billing or membership UI are provided.
 
 ## Ownership and persistence
 
@@ -64,4 +210,4 @@ Preserve stable anchors, especially `content-ratings` and `rights-notices`. Use 
 
 ### Distribution notices
 
-Install the frozen pnpm workspace. After changing dependencies, rebuild the Worker map locally with `pnpm --filter @gofurry/edge exec wrangler deploy --env development --dry-run --outdir dist`. Set `GOFURRY_UPDATE_NOTICES=1` only for `pnpm --filter @gofurry/web build`. Review and commit `apps/web/public/License/THIRD_PARTY_NOTICES.txt`. The generator uses browser chunks from Web and Start, imported fonts and the actual Worker source map, checks versions against the lockfile, and includes the WebP codec and liquid glass notices. Confirm any missing text before distribution. The Web build normally ships the reviewed public copy. Keep the two local mirrors identical to the repository and scroll gauge licenses.
+Install the frozen pnpm workspace. After changing dependencies, rebuild the Worker map locally with `pnpm --filter @gofurry/edge exec wrangler deploy --env development --dry-run --outdir dist`. Set `GOFURRY_UPDATE_NOTICES=1` only for `pnpm --filter @gofurry/web build`. Review and commit `apps/web/public/License/THIRD_PARTY_NOTICES.txt`. The generator uses browser chunks from Web, Start and Workspace, imported fonts and the actual Worker source map, checks versions against the lockfile, and includes the WebP codec and liquid glass notices. Confirm any missing text before distribution. The Web build normally ships the reviewed public copy. Keep the two local mirrors identical to the repository and scroll gauge licenses.

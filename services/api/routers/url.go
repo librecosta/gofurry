@@ -2,12 +2,17 @@ package routers
 
 import (
 	"context"
+	"crypto/hmac"
+	json "encoding/json/v2"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/limiter"
 	"github.com/librecosta/gofurry/services/api/internal/account"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/gallery"
 	"github.com/librecosta/gofurry/services/api/internal/handlers"
 	"github.com/librecosta/gofurry/services/api/internal/middleware"
 	"github.com/librecosta/gofurry/services/api/internal/navigation"
@@ -16,17 +21,58 @@ import (
 	"github.com/rs/zerolog"
 )
 
-func RegisterAccounts(app *fiber.App, s *account.Service) {
+func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.GalleryConfig) {
 	private := s.Private
 	app.Get("/api/v1/auth/login", private, s.Login)
 	app.Get(account.CallbackPath, private, s.Callback)
 	app.Post("/api/v1/auth/logout", private, s.Logout)
 	app.Get("/api/v1/me", private, s.Me)
+	app.Post("/api/v1/support", private, s.Ticket)
+	app.Post("/api/v1/support/files", private, s.TicketFile)
+	app.Get("/api/v1/me/notifications", private, s.WithRead(account.Notifications))
+	app.Post("/api/v1/me/notifications", private, s.WithUser(account.Notifications))
 	app.Patch("/api/v1/me/display-name", private, s.Rename)
 	app.Post("/api/v1/me/closure", private, s.Closure)
 	app.Post("/api/v1/me/avatar/uploads", private, s.Avatar)
 	app.Post("/api/v1/me/avatar/uploads/:upload_id/complete", private, s.Avatar)
 	app.Delete("/api/v1/me/avatar", private, s.Avatar)
+
+	var uploader *gallery.Uploader
+	if config != nil && config.Storage != nil {
+		uploader = gallery.NewUploader(config)
+	}
+	app.Post("/api/v1/gallery/albums", private, s.WithUser(uploader.Collections))
+	app.Post("/api/v1/gallery/shares", private, s.WithUser(uploader.Collections))
+	const folders = "/api/v1/gallery/folders"
+	app.Get(folders, private, s.WithRead(uploader.List))
+	app.Post(folders, private, s.WithGalleryChange(gallery.Save))
+	app.Patch(folders+"/:id", private, s.WithGalleryChange(gallery.Save))
+	app.Delete(folders+"/:id", private, s.WithGalleryChange(uploader.Delete))
+
+	const uploads = "/api/v1/gallery/uploads"
+	app.Get("/api/v1/gallery/storage", private, s.WithUploadRead(uploader.Storage))
+	app.Post(uploads, private, s.WithGalleryStart(uploader.Start))
+	app.Post(uploads+"/:id/complete", private, s.WithGalleryChange(uploader.Complete))
+	app.Get(uploads+"/:id", private, s.WithUploadRead(gallery.Intent))
+	app.Delete(uploads+"/:id", private, s.WithUser(gallery.Cancel))
+
+	const tags = "/api/v1/gallery/tags"
+	app.Get(tags, private, s.WithRead(gallery.Tags))
+	app.Post(tags, private, s.WithGalleryChange(gallery.Tags))
+	app.Patch(tags+"/:id", private, s.WithGalleryChange(gallery.Tags))
+	app.Delete(tags+"/:id", private, s.WithGalleryChange(gallery.Tags))
+
+	const images = "/api/v1/gallery/images"
+	app.Post(images+"/thumbnails", private, s.WithRead(uploader.Thumbnails))
+	app.Get(images+"/options", private, s.WithRead(uploader.Options))
+	app.Post(images+"/protection", private, s.WithGalleryChange(uploader.Protect))
+	app.Post(images+"/lifecycle", private, s.WithUser(uploader.Lifecycle))
+	app.Post(images+"/manifest", private, s.WithUser(uploader.Manifest))
+	app.Post(images+"/batch", private, s.WithGalleryChange(uploader.Batch))
+	app.Get(images, private, s.WithRead(uploader.Images))
+	app.Get(images+"/:id/access", private, s.WithRead(uploader.Image))
+	app.Patch(images+"/:id", private, s.WithGalleryChange(uploader.Image))
+	app.Delete(images+"/:id", private, s.WithGalleryChange(uploader.Image))
 }
 
 func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *platform.Redis, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, showcase fiber.Handler, webReadToken string, logger zerolog.Logger) {
@@ -37,6 +83,7 @@ func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, locatio
 	}
 	admit, visitor, capacity := middleware.PublicReadLimit(shared, "sitemap", webReadToken, logger)
 	v1.Get("/catalog/sitemap", admit, visitor, capacity, handlers.Sitemap(directory, market))
+	catalogGet("homepage-editorial")("/announcements", handlers.Announcements(directory))
 	sites, games := catalogGet("sites"), catalogGet("games")
 	sites("/sites/:publicID/yearbooks", handlers.Yearbooks(yearbooks))
 	sites("/sites/:publicID/yearbooks/:year", handlers.Yearbook(yearbooks))
@@ -103,4 +150,43 @@ func RegisterAdvertising(app *fiber.App, visibility fiber.Handler, shared *platf
 	app.Get("/api/v1/advertising", admit, visitor, capacity, visibility, deliver)
 	app.Post("/api/v1/advertising/interactions", limiter.New(limiter.Config{Max: 900, Expiration: time.Minute,
 		KeyGenerator: func(fiber.Ctx) string { return "advertising-interaction" }}), visibility, interaction)
+}
+func RegisterGuest(app *fiber.App, u *gallery.Uploader, pool *pgxpool.Pool, shared *platform.Redis, token string, logger zerolog.Logger) {
+	admit, visitor, link, capacity := middleware.ShareReadLimit(shared, token, logger, func(c fiber.Ctx) string {
+		r := fiber.Locals[gallery.GuestRequest](c, "guest-request")
+		if r.Action == "download" && r.Password == "" {
+			return r.Slug
+		}
+		return ""
+	})
+	passwords := limiter.New(limiter.Config{Max: 8, Expiration: time.Minute, KeyGenerator: func(c fiber.Ctx) string { return c.Get("X-GoFurry-Read-Client") }})
+	app.Post("/api/v1/shared", func(c fiber.Ctx) error {
+		c.Set("Cache-Control", "private, no-store")
+		if token == "" || !hmac.Equal([]byte(c.Get("Authorization")), []byte("Bearer "+token)) {
+			return fiber.ErrNotFound
+		}
+		var r gallery.GuestRequest
+		if len(c.Body()) <= 2048 && json.Unmarshal(c.Body(), &r, json.RejectUnknownMembers(true)) == nil && r.Valid() {
+			fiber.Locals(c, "guest-request", r)
+		}
+		return c.Next()
+	}, admit, visitor, link, capacity, func(c fiber.Ctx) error {
+		r := fiber.Locals[gallery.GuestRequest](c, "guest-request")
+		if r.Slug == "" {
+			return fiber.ErrBadRequest
+		}
+		if r.Password != "" {
+			return passwords(c)
+		}
+		return c.Next()
+	}, func(c fiber.Ctx) error {
+		r := fiber.Locals[gallery.GuestRequest](c, "guest-request")
+		ctx, cancel := context.WithTimeout(c.Context(), 6*time.Second)
+		defer cancel()
+		v, e := u.Guest(ctx, dbgen.New(pool), r, c.Get("X-GoFurry-Content-Mode") == "NSFW")
+		if e != nil {
+			return fiber.ErrServiceUnavailable
+		}
+		return c.JSON(v)
+	})
 }

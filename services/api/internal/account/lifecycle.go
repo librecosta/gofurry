@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 	"uuid"
 
@@ -16,7 +17,9 @@ func (s *Service) apply(ctx context.Context, item identity.AccountChange) error 
 	if err != nil {
 		return err
 	}
+	var retire bool
 	err = s.locked(ctx, id, true, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
+		retire = item.State == identity.AccountDeleted && (a.Revision < item.Revision || a.State == "deleted")
 		if a.Revision >= item.Revision {
 			return nil
 		}
@@ -24,15 +27,11 @@ func (s *Service) apply(ctx context.Context, item identity.AccountChange) error 
 			return errBlocked
 		}
 		switch item.State {
-		case identity.AccountDeleting:
+		case identity.AccountDeleting, identity.AccountDeleted:
 			if err := q.InvalidateAvatarUploads(ctx, id); err != nil {
 				return err
 			}
 			if err := q.SuspendSessions(ctx, id); err != nil {
-				return err
-			}
-		case identity.AccountDeleted:
-			if err := disposeProfile(ctx, q, id); err != nil {
 				return err
 			}
 		case identity.AccountActive:
@@ -42,11 +41,23 @@ func (s *Service) apply(ctx context.Context, item identity.AccountChange) error 
 		}
 		return q.ApplyLifecycle(ctx, dbgen.ApplyLifecycleParams{ID: id, State: string(item.State), Revision: item.Revision})
 	})
-	if err != nil || item.State != identity.AccountDeleted {
+	if err != nil || !retire {
 		return err
 	}
-	// A repeated revision must still wait for physical disposition before ACK.
-	pending, err := dbgen.New(s.pool).AvatarWorkExists(ctx, id)
+	// Commit the final fence independently. The surviving profile and work
+	// queues are the checkpoint even when a subsequent batch times out.
+	var pending bool
+	err = s.locked(ctx, id, false, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
+		if a.State != "deleted" {
+			return errBlocked
+		}
+		if err := disposeProfile(ctx, q, id); err != nil {
+			return err
+		}
+		var e error
+		pending, e = q.MediaWorkExists(ctx, id)
+		return e
+	})
 	if err != nil {
 		return err
 	}
@@ -56,9 +67,13 @@ func (s *Service) apply(ctx context.Context, item identity.AccountChange) error 
 	return nil
 }
 
-var errDisposing = errors.New("avatar disposition pending")
+var errDisposing = errors.New("media disposition pending")
 
 func disposeProfile(ctx context.Context, q *dbgen.Queries, id uuid.UUID) error {
+	done, err := q.RetireGallery(ctx, id)
+	if err != nil || !done {
+		return err
+	}
 	if err := retireAvatar(ctx, q, id); err != nil {
 		return err
 	}
@@ -121,7 +136,7 @@ func (s *Service) closeDue(ctx context.Context, id uuid.UUID, closeAccount func(
 		if err := disposeProfile(ctx, q, id); err != nil {
 			return err
 		}
-		pending, err := q.AvatarWorkExists(ctx, id)
+		pending, err := q.MediaWorkExists(ctx, id)
 		claimed = !pending
 		return err
 	})
@@ -155,7 +170,71 @@ func (s *Service) maintain(ctx context.Context) error {
 	return result
 }
 
+func (s *Service) expireGallery(ctx context.Context) error {
+	ids, err := dbgen.New(s.pool).GalleryExpiryOwners(ctx)
+	if err != nil {
+		return err
+	}
+	var result error
+	for _, id := range ids {
+		if e := s.locked(ctx, id, false, func(q *dbgen.Queries, _ dbgen.AccountLifecycle) error {
+			return q.ExpireGalleryUploads(ctx, id)
+		}); e != nil {
+			result = e
+		}
+	}
+	return result
+}
+
+func (s *Service) reconcileStorage(ctx context.Context) error {
+	ids, err := dbgen.New(s.pool).StorageDrift(ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := s.locked(ctx, id, false, func(q *dbgen.Queries, _ dbgen.AccountLifecycle) error {
+			return q.ReconcileStorage(ctx, id)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// The only automatic purge is user trash. Over-quota reviews never
+// authorize deletion, even after the last reminder becomes due.
+func (s *Service) maintainRetention(ctx context.Context) error {
+	ids, err := dbgen.New(s.pool).RetentionOwners(ctx)
+	if err != nil {
+		return err
+	}
+	var result error
+	for _, id := range ids {
+		if err := s.locked(ctx, id, false, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
+			if a.CloseAt.Valid || a.State != "active" {
+				return nil
+			}
+			if s.galleryEnvironment != "" {
+				changed, err := q.ExpireTrash(ctx, dbgen.ExpireTrashParams{Owner: id, Environment: s.galleryEnvironment})
+				if err != nil {
+					return err
+				}
+				if changed {
+					return q.GalleryChanged(ctx, id)
+				}
+			}
+			return q.ReviewRetention(ctx, dbgen.ReviewRetentionParams{Owner: id, ForceReview: true})
+		}); err != nil {
+			result = errors.Join(result, err)
+		}
+	}
+	return result
+}
+
 func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
+	var workers sync.WaitGroup
+	workers.Go(func() { s.runGallery(ctx, log) })
+	defer workers.Wait()
 	timer := time.NewTicker(time.Minute)
 	defer timer.Stop()
 	var cursor string
@@ -167,10 +246,15 @@ func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
 		}
 		cancel()
 		work, stop := context.WithTimeout(ctx, 20*time.Second)
-		if err := errors.Join(q.ExpireSessions(work), q.ReleaseFences(work), s.maintain(work)); err != nil && ctx.Err() == nil {
+		if err := errors.Join(q.ExpireSessions(work), q.ReleaseFences(work), s.maintain(work), s.expireGallery(work), s.reconcileStorage(work), s.maintainRetention(work), q.MaintainPublications(work)); err != nil && ctx.Err() == nil {
 			log.Warn().Msg("account maintenance deferred")
 		}
 		stop()
+		mail, finish := context.WithTimeout(ctx, 25*time.Second)
+		if err := s.deliverStorageMail(mail); err != nil && ctx.Err() == nil {
+			log.Warn().Msg("storage mail maintenance deferred")
+		}
+		finish()
 		if s.avatars != nil && ctx.Err() == nil {
 			sweep, done := context.WithTimeout(ctx, 10*time.Second)
 			if err := s.cleanAvatars(sweep, log); err != nil && ctx.Err() == nil {

@@ -83,6 +83,13 @@ type AdvertisingLive struct {
 	GameEligible interface{} `json:"game_eligible"`
 }
 
+type AlbumMember struct {
+	Owner uuid.UUID `json:"owner"`
+	Album uuid.UUID `json:"album"`
+	Image uuid.UUID `json:"image"`
+	Rank  int64     `json:"rank"`
+}
+
 type AllocatedUid struct {
 	Uid int32 `json:"uid"`
 }
@@ -145,6 +152,168 @@ type CurrentGameAssetMigration struct {
 	Name          string             `json:"name"`
 	OriginalOrder pgtype.Int4        `json:"original_order"`
 	Highlight     pgtype.Bool        `json:"highlight"`
+}
+
+type GalleryAlbum struct {
+	ID            uuid.UUID          `json:"id"`
+	Owner         uuid.UUID          `json:"owner"`
+	Name          string             `json:"name"`
+	Description   string             `json:"description"`
+	Cover         *uuid.UUID         `json:"cover"`
+	Rank          int64              `json:"rank"`
+	Version       int64              `json:"version"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	ShareRevision int64              `json:"share_revision"`
+}
+
+type GalleryCleanup struct {
+	ContentID    uuid.UUID          `json:"content_id"`
+	UserID       uuid.UUID          `json:"user_id"`
+	Environment  string             `json:"environment"`
+	OriginalMime string             `json:"original_mime"`
+	NextAttempt  pgtype.Timestamptz `json:"next_attempt"`
+	Swept        bool               `json:"swept"`
+	Attempts     int32              `json:"attempts"`
+	Leased       bool               `json:"leased"`
+}
+
+type GalleryFolder struct {
+	ID            uuid.UUID          `json:"id"`
+	UserID        uuid.UUID          `json:"user_id"`
+	ParentID      *uuid.UUID         `json:"parent_id"`
+	Name          string             `json:"name"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	SortOrder     int64              `json:"sort_order"`
+	TrashID       *uuid.UUID         `json:"trash_id"`
+	DeletedAt     pgtype.Timestamptz `json:"deleted_at"`
+	Origin        []byte             `json:"origin"`
+	RebuiltFrom   *uuid.UUID         `json:"rebuilt_from"`
+	ShareRevision int64              `json:"share_revision"`
+}
+
+type GalleryImage struct {
+	ID               uuid.UUID          `json:"id"`
+	UserID           uuid.UUID          `json:"user_id"`
+	FolderID         *uuid.UUID         `json:"folder_id"`
+	OriginalFilename string             `json:"original_filename"`
+	SourceUrl        pgtype.Text        `json:"source_url"`
+	Resources        []byte             `json:"resources"`
+	OriginalSha256   string             `json:"original_sha256"`
+	OriginalBytes    int64              `json:"original_bytes"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	AuthorName       pgtype.Text        `json:"author_name"`
+	SourceHost       pgtype.Text        `json:"source_host"`
+	ContentID        uuid.UUID          `json:"content_id"`
+	Protected        bool               `json:"protected"`
+	TakenAt          pgtype.Timestamptz `json:"taken_at"`
+	CameraLocal      bool               `json:"camera_local"`
+	TrashID          *uuid.UUID         `json:"trash_id"`
+	DeletedAt        pgtype.Timestamptz `json:"deleted_at"`
+	Origin           []byte             `json:"origin"`
+	PendingSince     pgtype.Timestamptz `json:"pending_since"`
+}
+
+type GalleryImageTag struct {
+	UserID  uuid.UUID `json:"user_id"`
+	ImageID uuid.UUID `json:"image_id"`
+	TagID   uuid.UUID `json:"tag_id"`
+}
+
+type GalleryProofProgress struct {
+	Singleton bool      `json:"singleton"`
+	CursorID  uuid.UUID `json:"cursor_id"`
+	Converted int64     `json:"converted"`
+	Anomalies int64     `json:"anomalies"`
+	Finished  bool      `json:"finished"`
+}
+
+type GalleryRating struct {
+	Content uuid.UUID `json:"content"`
+	Nsfw    bool      `json:"nsfw"`
+}
+
+type GalleryShare struct {
+	ID              uuid.UUID          `json:"id"`
+	Owner           uuid.UUID          `json:"owner"`
+	Slug            pgtype.Text        `json:"slug"`
+	Version         int64              `json:"version"`
+	Phase           string             `json:"phase"`
+	Kind            string             `json:"kind"`
+	Target          *uuid.UUID         `json:"target"`
+	Sync            bool               `json:"sync"`
+	Title           string             `json:"title"`
+	Description     string             `json:"description"`
+	Nsfw            bool               `json:"nsfw"`
+	PasswordHash    pgtype.Text        `json:"password_hash"`
+	Expires         pgtype.Timestamptz `json:"expires"`
+	Download        string             `json:"download"`
+	Strip           bool               `json:"strip"`
+	AllowSave       bool               `json:"allow_save"`
+	Bulk            bool               `json:"bulk"`
+	IdentityVisible bool               `json:"identity_visible"`
+	Names           bool               `json:"names"`
+	Credits         bool               `json:"credits"`
+	Paths           bool               `json:"paths"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	Visits          int64              `json:"visits"`
+	Downloads       int64              `json:"downloads"`
+	LastVisit       pgtype.Timestamptz `json:"last_visit"`
+	RevokedAt       pgtype.Timestamptz `json:"revoked_at"`
+	CompactedAt     pgtype.Timestamptz `json:"compacted_at"`
+	HistoryCount    pgtype.Int4        `json:"history_count"`
+	RemovedAt       pgtype.Timestamptz `json:"removed_at"`
+	Draining        bool               `json:"draining"`
+	HistoryDue      pgtype.Timestamptz `json:"history_due"`
+}
+
+type GallerySweep struct {
+	Environment  string             `json:"environment"`
+	RunningUntil pgtype.Timestamptz `json:"running_until"`
+	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
+	CatchingUp   bool               `json:"catching_up"`
+	DueSample    int32              `json:"due_sample"`
+	Claimed      int32              `json:"claimed"`
+	FirstPass    int32              `json:"first_pass"`
+	Completed    int32              `json:"completed"`
+	Failures     int32              `json:"failures"`
+	DurationMs   int32              `json:"duration_ms"`
+}
+
+type GalleryTag struct {
+	ID        uuid.UUID          `json:"id"`
+	UserID    uuid.UUID          `json:"user_id"`
+	Name      string             `json:"name"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
+type GalleryUpload struct {
+	ID               uuid.UUID          `json:"id"`
+	ImageID          uuid.UUID          `json:"image_id"`
+	UserID           uuid.UUID          `json:"user_id"`
+	FolderID         *uuid.UUID         `json:"folder_id"`
+	State            string             `json:"state"`
+	PendingFolderID  *uuid.UUID         `json:"pending_folder_id"`
+	OriginalFilename string             `json:"original_filename"`
+	SourceUrl        pgtype.Text        `json:"source_url"`
+	Resources        []byte             `json:"resources"`
+	OriginalSha256   string             `json:"original_sha256"`
+	OriginalBytes    int64              `json:"original_bytes"`
+	Environment      string             `json:"environment"`
+	IssuedAt         pgtype.Timestamptz `json:"issued_at"`
+	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
+	ConfirmBefore    pgtype.Timestamptz `json:"confirm_before"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	ContentID        uuid.UUID          `json:"content_id"`
+	ReservedWeek     pgtype.Timestamptz `json:"reserved_week"`
+	Replaces         *uuid.UUID         `json:"replaces"`
+	PreviousBytes    int64              `json:"previous_bytes"`
+	TakenAt          pgtype.Timestamptz `json:"taken_at"`
+	CameraLocal      bool               `json:"camera_local"`
 }
 
 type Game struct {
@@ -686,6 +855,56 @@ type HomepageEditorial struct {
 	GameInterests []string `json:"game_interests"`
 }
 
+type InboxArchiveCount struct {
+	Event   uuid.UUID `json:"event"`
+	Readers int64     `json:"readers"`
+}
+
+type InboxClock struct {
+	Singleton  bool  `json:"singleton"`
+	LastNumber int64 `json:"last_number"`
+}
+
+type InboxEvent struct {
+	ID          uuid.UUID          `json:"id"`
+	Number      int64              `json:"number"`
+	Topic       string             `json:"topic"`
+	Priority    string             `json:"priority"`
+	Entry       pgtype.Text        `json:"entry"`
+	Version     pgtype.Int8        `json:"version"`
+	Episode     *uuid.UUID         `json:"episode"`
+	DayNumber   pgtype.Int2        `json:"day_number"`
+	Owner       *uuid.UUID         `json:"owner"`
+	Tier        pgtype.Text        `json:"tier"`
+	Texts       []byte             `json:"texts"`
+	PublishedAt pgtype.Timestamptz `json:"published_at"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	WithdrawnAt pgtype.Timestamptz `json:"withdrawn_at"`
+	ResolvedAt  pgtype.Timestamptz `json:"resolved_at"`
+	Ticket      pgtype.Text        `json:"ticket"`
+	TicketEvent *uuid.UUID         `json:"ticket_event"`
+}
+
+type InboxMembership struct {
+	Owner       uuid.UUID   `json:"owner"`
+	Tier        string      `json:"tier"`
+	FirstNumber int64       `json:"first_number"`
+	LastNumber  pgtype.Int8 `json:"last_number"`
+}
+
+type InboxPreference struct {
+	Owner         uuid.UUID   `json:"owner"`
+	Announcements pgtype.Int8 `json:"announcements"`
+	Updates       pgtype.Int8 `json:"updates"`
+}
+
+type InboxState struct {
+	Owner     uuid.UUID          `json:"owner"`
+	Event     uuid.UUID          `json:"event"`
+	ReadAt    pgtype.Timestamptz `json:"read_at"`
+	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
+}
+
 type ManagedGameImage struct {
 	ObjectKey       string    `json:"object_key"`
 	OwnerToken      uuid.UUID `json:"owner_token"`
@@ -740,6 +959,137 @@ type PublicGameEvent struct {
 	EndAt         pgtype.Timestamptz `json:"end_at"`
 	CoverKey      pgtype.Text        `json:"cover_key"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
+type Publication struct {
+	ID           string             `json:"id"`
+	Kind         string             `json:"kind"`
+	Publisher    string             `json:"publisher"`
+	Revision     int64              `json:"revision"`
+	Draft        []byte             `json:"draft"`
+	DraftVersion int64              `json:"draft_version"`
+	Live         []byte             `json:"live"`
+	LiveVersion  pgtype.Int8        `json:"live_version"`
+	Slug         pgtype.Text        `json:"slug"`
+	FirstRelease pgtype.Timestamptz `json:"first_release"`
+	PublishedAt  pgtype.Timestamptz `json:"published_at"`
+	ScheduledAt  pgtype.Timestamptz `json:"scheduled_at"`
+	Notify       bool               `json:"notify"`
+	Actor        uuid.UUID          `json:"actor"`
+	State        string             `json:"state"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+}
+
+type PublicationAction struct {
+	ID         uuid.UUID          `json:"id"`
+	Entry      string             `json:"entry"`
+	Actor      uuid.UUID          `json:"actor"`
+	Action     string             `json:"action"`
+	Version    int64              `json:"version"`
+	Audience   pgtype.Text        `json:"audience"`
+	OccurredAt pgtype.Timestamptz `json:"occurred_at"`
+}
+
+type ReportAccess struct {
+	ID        uuid.UUID          `json:"id"`
+	Ticket    string             `json:"ticket"`
+	Actor     uuid.UUID          `json:"actor"`
+	Content   uuid.UUID          `json:"content"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type ShareCurrent struct {
+	ID               uuid.UUID          `json:"id"`
+	Ticket           string             `json:"ticket"`
+	Report           string             `json:"report"`
+	Actor            uuid.UUID          `json:"actor"`
+	Owner            uuid.UUID          `json:"owner"`
+	Scope            string             `json:"scope"`
+	Link             uuid.UUID          `json:"link"`
+	Content          *uuid.UUID         `json:"content"`
+	Digest           pgtype.Text        `json:"digest"`
+	Adult            pgtype.Bool        `json:"adult"`
+	Previous         pgtype.Bool        `json:"previous"`
+	Reason           string             `json:"reason"`
+	Explanation      string             `json:"explanation"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UntilAt          pgtype.Timestamptz `json:"until_at"`
+	EndedAt          pgtype.Timestamptz `json:"ended_at"`
+	Restores         *uuid.UUID         `json:"restores"`
+	NotifiedAt       pgtype.Timestamptz `json:"notified_at"`
+	ExpiryNotifiedAt pgtype.Timestamptz `json:"expiry_notified_at"`
+}
+
+type ShareDecision struct {
+	ID               uuid.UUID          `json:"id"`
+	Ticket           string             `json:"ticket"`
+	Report           string             `json:"report"`
+	Actor            uuid.UUID          `json:"actor"`
+	Owner            uuid.UUID          `json:"owner"`
+	Scope            string             `json:"scope"`
+	Link             uuid.UUID          `json:"link"`
+	Content          *uuid.UUID         `json:"content"`
+	Digest           pgtype.Text        `json:"digest"`
+	Adult            pgtype.Bool        `json:"adult"`
+	Previous         pgtype.Bool        `json:"previous"`
+	Reason           string             `json:"reason"`
+	Explanation      string             `json:"explanation"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UntilAt          pgtype.Timestamptz `json:"until_at"`
+	EndedAt          pgtype.Timestamptz `json:"ended_at"`
+	Restores         *uuid.UUID         `json:"restores"`
+	NotifiedAt       pgtype.Timestamptz `json:"notified_at"`
+	ExpiryNotifiedAt pgtype.Timestamptz `json:"expiry_notified_at"`
+}
+
+type ShareImport struct {
+	Intent  uuid.UUID `json:"intent"`
+	Link    uuid.UUID `json:"link"`
+	Version int64     `json:"version"`
+	Item    uuid.UUID `json:"item"`
+	Pinned  uuid.UUID `json:"pinned"`
+	Adult   bool      `json:"adult"`
+}
+
+type ShareItem struct {
+	Owner   uuid.UUID          `json:"owner"`
+	Link    uuid.UUID          `json:"link"`
+	Image   uuid.UUID          `json:"image"`
+	Pinned  uuid.UUID          `json:"pinned"`
+	Alias   uuid.UUID          `json:"alias"`
+	Rank    int64              `json:"rank"`
+	Path    []string           `json:"path"`
+	Blocked bool               `json:"blocked"`
+	Present bool               `json:"present"`
+	LeftAt  pgtype.Timestamptz `json:"left_at"`
+}
+
+type ShareReport struct {
+	Ticket   string      `json:"ticket"`
+	Owner    uuid.UUID   `json:"owner"`
+	Link     uuid.UUID   `json:"link"`
+	Version  int64       `json:"version"`
+	Phase    string      `json:"phase"`
+	Item     *uuid.UUID  `json:"item"`
+	Image    *uuid.UUID  `json:"image"`
+	Content  *uuid.UUID  `json:"content"`
+	Digest   pgtype.Text `json:"digest"`
+	Declared bool        `json:"declared"`
+	Rated    pgtype.Bool `json:"rated"`
+	CaseKey  string      `json:"case_key"`
+}
+
+type ShareStatBatch struct {
+	ID         uuid.UUID          `json:"id"`
+	ReceivedAt pgtype.Timestamptz `json:"received_at"`
+}
+
+type ShareSyncState struct {
+	Link     uuid.UUID `json:"link"`
+	Revision int64     `json:"revision"`
+	Capacity int32     `json:"capacity"`
+	Overflow bool      `json:"overflow"`
 }
 
 type Site struct {
@@ -1155,6 +1505,154 @@ type SteamInitialFact struct {
 	Normalizer    int32              `json:"normalizer"`
 }
 
+type StorageOverage struct {
+	ID        uuid.UUID          `json:"id"`
+	UserID    uuid.UUID          `json:"user_id"`
+	StartedAt pgtype.Timestamptz `json:"started_at"`
+	EndedAt   pgtype.Timestamptz `json:"ended_at"`
+	ReviewAt  pgtype.Timestamptz `json:"review_at"`
+}
+
+type StoragePolicy struct {
+	Tier        string `json:"tier"`
+	LimitBytes  int64  `json:"limit_bytes"`
+	WeeklyBytes int64  `json:"weekly_bytes"`
+	WeeklyFiles int64  `json:"weekly_files"`
+	Links       int32  `json:"links"`
+	Items       int32  `json:"items"`
+	Albums      int32  `json:"albums"`
+}
+
+type StorageReminder struct {
+	EpisodeID       uuid.UUID          `json:"episode_id"`
+	DayNumber       int16              `json:"day_number"`
+	DueAt           pgtype.Timestamptz `json:"due_at"`
+	VisibleAt       pgtype.Timestamptz `json:"visible_at"`
+	CancelledAt     pgtype.Timestamptz `json:"cancelled_at"`
+	EmailAcceptedAt pgtype.Timestamptz `json:"email_accepted_at"`
+	RetryAt         pgtype.Timestamptz `json:"retry_at"`
+	Attempts        int32              `json:"attempts"`
+	BlockedReason   pgtype.Text        `json:"blocked_reason"`
+	MessageID       uuid.UUID          `json:"message_id"`
+	MailState       string             `json:"mail_state"`
+	MailAttempt     int16              `json:"mail_attempt"`
+	MailUsed        pgtype.Int8        `json:"mail_used"`
+	MailLimit       pgtype.Int8        `json:"mail_limit"`
+	MailReviewAt    pgtype.Timestamptz `json:"mail_review_at"`
+}
+
+type StorageRepair struct {
+	ID               uuid.UUID          `json:"id"`
+	Owner            uuid.UUID          `json:"owner"`
+	RecordedAt       pgtype.Timestamptz `json:"recorded_at"`
+	PreviousUsed     int64              `json:"previous_used"`
+	PreviousReserved int64              `json:"previous_reserved"`
+	ActualUsed       int64              `json:"actual_used"`
+	ActualReserved   int64              `json:"actual_reserved"`
+}
+
+type SupportAlert struct {
+	Event       uuid.UUID          `json:"event"`
+	Ticket      pgtype.Text        `json:"ticket"`
+	Kind        string             `json:"kind"`
+	GroupKey    string             `json:"group_key"`
+	DueAt       pgtype.Timestamptz `json:"due_at"`
+	Attempts    int16              `json:"attempts"`
+	Lease       *uuid.UUID         `json:"lease"`
+	CompletedAt pgtype.Timestamptz `json:"completed_at"`
+	ErrorCode   pgtype.Text        `json:"error_code"`
+}
+
+type SupportAlertConfig struct {
+	Singleton   bool               `json:"singleton"`
+	Enabled     bool               `json:"enabled"`
+	Revision    int64              `json:"revision"`
+	NextSend    pgtype.Timestamptz `json:"next_send"`
+	LastTest    pgtype.Timestamptz `json:"last_test"`
+	SuccessAt   pgtype.Timestamptz `json:"success_at"`
+	FailureAt   pgtype.Timestamptz `json:"failure_at"`
+	FailureCode pgtype.Text        `json:"failure_code"`
+}
+
+type SupportFile struct {
+	ID        uuid.UUID          `json:"id"`
+	Principal string             `json:"principal"`
+	BudgetKey string             `json:"budget_key"`
+	Network   string             `json:"network"`
+	Mime      string             `json:"mime"`
+	Bytes     int32              `json:"bytes"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	Ready     bool               `json:"ready"`
+	Message   *uuid.UUID         `json:"message"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	Removing  bool               `json:"removing"`
+	Removed   bool               `json:"removed"`
+	RetryAt   pgtype.Timestamptz `json:"retry_at"`
+}
+
+type SupportHistory struct {
+	ID         uuid.UUID          `json:"id"`
+	Ticket     string             `json:"ticket"`
+	Revision   int64              `json:"revision"`
+	Action     string             `json:"action"`
+	Actor      *uuid.UUID         `json:"actor"`
+	ActorName  pgtype.Text        `json:"actor_name"`
+	Internal   bool               `json:"internal"`
+	Body       pgtype.Text        `json:"body"`
+	Previous   pgtype.Text        `json:"previous"`
+	Status     string             `json:"status"`
+	Detail     []byte             `json:"detail"`
+	OccurredAt pgtype.Timestamptz `json:"occurred_at"`
+}
+
+type SupportLimit struct {
+	Owner   uuid.UUID          `json:"owner"`
+	Ticket  string             `json:"ticket"`
+	Actor   uuid.UUID          `json:"actor"`
+	Reason  string             `json:"reason"`
+	Since   pgtype.Timestamptz `json:"since"`
+	UntilAt pgtype.Timestamptz `json:"until_at"`
+}
+
+type SupportRequest struct {
+	Principal string             `json:"principal"`
+	Token     uuid.UUID          `json:"token"`
+	Intent    []byte             `json:"intent"`
+	Ticket    string             `json:"ticket"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type SupportTicket struct {
+	ID             string             `json:"id"`
+	Number         pgtype.Int8        `json:"number"`
+	Kind           string             `json:"kind"`
+	Category       string             `json:"category"`
+	Title          string             `json:"title"`
+	Owner          *uuid.UUID         `json:"owner"`
+	Guest          pgtype.Text        `json:"guest"`
+	Principal      string             `json:"principal"`
+	Network        string             `json:"network"`
+	Source         string             `json:"source"`
+	Page           pgtype.Text        `json:"page"`
+	ObjectType     pgtype.Text        `json:"object_type"`
+	ObjectID       pgtype.Text        `json:"object_id"`
+	ContentVersion pgtype.Text        `json:"content_version"`
+	Status         string             `json:"status"`
+	Priority       int16              `json:"priority"`
+	Assigned       *uuid.UUID         `json:"assigned"`
+	Related        pgtype.Text        `json:"related"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	ActivityAt     pgtype.Timestamptz `json:"activity_at"`
+	LastReplyAt    pgtype.Timestamptz `json:"last_reply_at"`
+	ResolvedAt     pgtype.Timestamptz `json:"resolved_at"`
+	ClosedAt       pgtype.Timestamptz `json:"closed_at"`
+	Result         pgtype.Text        `json:"result"`
+	Revision       int64              `json:"revision"`
+	PublicRevision int64              `json:"public_revision"`
+	Unread         bool               `json:"unread"`
+}
+
 type TaxonomyConversion struct {
 	OldCode    string `json:"old_code"`
 	Code       string `json:"code"`
@@ -1172,6 +1670,7 @@ type User struct {
 	AvatarPrefix         pgtype.Text        `json:"avatar_prefix"`
 	AvatarDay            pgtype.Date        `json:"avatar_day"`
 	AvatarChanges        int16              `json:"avatar_changes"`
+	MembershipTier       string             `json:"membership_tier"`
 }
 
 type UserSession struct {
@@ -1182,6 +1681,17 @@ type UserSession struct {
 	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
 	LeaseUntil pgtype.Timestamptz `json:"lease_until"`
 	RevokeAt   pgtype.Timestamptz `json:"revoke_at"`
+}
+
+type UserStorage struct {
+	UserID         uuid.UUID          `json:"user_id"`
+	UsedBytes      int64              `json:"used_bytes"`
+	ReservedBytes  int64              `json:"reserved_bytes"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	UploadWeek     pgtype.Timestamptz `json:"upload_week"`
+	UploadedBytes  int64              `json:"uploaded_bytes"`
+	UploadedFiles  int64              `json:"uploaded_files"`
+	GalleryVersion int64              `json:"gallery_version"`
 }
 
 type WallpaperAuditLog struct {

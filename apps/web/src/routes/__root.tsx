@@ -16,7 +16,7 @@ import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
     const path = location.pathname
-    return { path, preferences: await readMainPreferences({ data: path }) }
+    return { path, preferences: await readMainPreferences({ data: path.startsWith('/s/') ? '/s/' : path }) }
   },
   head: ({ match, matches }) => ({
     meta: [
@@ -50,10 +50,10 @@ function Root() {
 function MainDocument({ path }: { path: string }) {
   const { theme, themePreference, locale, contentPreference } = usePreferences()
   const publicShell = isPublicMainPath(path)
-  return <Document theme={theme} themePreference={themePreference} locale={locale} publicShell={publicShell}
+  return <Document theme={theme} themePreference={themePreference} locale={locale} publicShell={publicShell} guestLink={path.startsWith('/s/')}
     contentMode={publicShell ? contentPreference : undefined}>
     <ToastProvider closeLabel={locale === 'zh' ? '关闭通知' : undefined}>
-      {publicShell ? <MainSiteShell pathname={path}><Outlet /></MainSiteShell> : <Outlet />}
+      {publicShell && !path.startsWith('/s/') ? <MainSiteShell pathname={path}><Outlet /></MainSiteShell> : <Outlet />}
       {import.meta.env.DEV && /^\/lab\/ui\/main\/?$/.test(path) && <DocumentScrollGauge label="Page scroll progress" />}
     </ToastProvider>
   </Document>
@@ -68,16 +68,16 @@ function MainNotFound() {
   </section>
 }
 
-function Document({ theme, themePreference, locale, publicShell, contentMode = 'SFW', children }: {
+function Document({ theme, themePreference, locale, publicShell, guestLink, contentMode = 'SFW', children }: {
   theme: Theme; themePreference: ThemePreference;
-  locale: Locale; publicShell?: boolean; contentMode?: MainContentPreference; children: ReactNode
+  locale: Locale; publicShell?: boolean; guestLink?: boolean; contentMode?: MainContentPreference; children: ReactNode
 }) {
   return (
     <html lang={locale} data-product="main" data-theme={theme} data-theme-preference={themePreference} data-content-mode={contentMode} className={mainDocument.document} suppressHydrationWarning={publicShell}>
       <head>{publicShell && <script dangerouslySetInnerHTML={{ __html: mainAppearanceScript }} />}<HeadContent /></head>
       <body className={mainDocument.body}>
         {children}
-        <CookieNotice locale={locale} product="main" />
+        {!guestLink && <CookieNotice locale={locale} product="main" />}
         <Scripts />
       </body>
     </html>

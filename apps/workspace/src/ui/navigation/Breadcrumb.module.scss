@@ -1,0 +1,121 @@
+.path {
+  --crumb-height: var(--control-sm);
+  min-inline-size: 0;
+  position: relative;
+  container-type: inline-size;
+  font: var(--font-navigation);
+  @media (pointer: coarse) {
+    --crumb-height: var(--control-xl);
+  }
+
+  > ol,
+  li {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+  }
+  > ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li:not(:last-child) {
+    flex: none;
+  }
+  li:first-child:nth-last-child(2):has(.node) {
+    flex-shrink: 1;
+    min-inline-size: min(35%, var(--crumb-height));
+  }
+}
+.ruler {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  .node {
+    flex: none;
+  }
+}
+.node {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--icon-gap);
+  min-inline-size: 0;
+  min-block-size: var(--crumb-height);
+  padding: 0 var(--gap-4);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-xs);
+  color: var(--text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+  font: inherit;
+  &:is([aria-current], [data-current]) {
+    font-weight: var(--weight-medium);
+    color: var(--text-primary);
+  }
+  &:is(a, button) {
+    cursor: pointer;
+    transition:
+      color var(--motion-fast) var(--ease-out),
+      background-color var(--motion-fast) var(--ease-out);
+    @media (hover: hover) {
+      &:hover {
+        color: var(--text-primary);
+        background-color: var(--action-ghost-hover);
+      }
+    }
+    &:active {
+      background-color: var(--action-ghost-active);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--focus-indicator);
+      outline-offset: -2px;
+    }
+  }
+}
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.icon,
+.icon svg {
+  display: flex;
+  flex: none;
+  width: var(--icon-16);
+  height: var(--icon-16);
+}
+.separator {
+  flex: none;
+  box-sizing: content-box;
+  width: var(--icon-14);
+  height: var(--icon-14);
+  padding-inline: var(--gap-6);
+  color: var(--text-muted);
+}
+.path .more {
+  flex: none;
+  margin: 0;
+  --extra: 0px;
+  --symbol: var(--icon-16);
+  inline-size: var(--crumb-height);
+  block-size: var(--crumb-height);
+}
+@container (max-width: 120px) {
+  .separator {
+    padding-inline: 0;
+  }
+  .node {
+    padding-inline: 0;
+  }
+  .icon {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .node[aria-current] {
+    text-decoration: underline;
+  }
+}

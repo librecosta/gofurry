@@ -1,0 +1,250 @@
+.viewport {
+  max-inline-size: 100%;
+  @media (pointer: fine) and (forced-colors: none) {
+    &[data-has-overflow-x] .table {
+      margin-block-end: var(--gap-12);
+    }
+  }
+}
+
+.frame {
+  container: table / inline-size;
+  --table-row: var(--control-xl);
+  --table-head: var(--control-lg);
+  --cell-block: var(--gap-4);
+  --cell-inline: var(--gap-12);
+
+  &[data-size='sm'] {
+    --table-head: var(--control-md);
+    --table-row: var(--control-md);
+    --cell-block: var(--gap-2);
+    --cell-inline: var(--gap-10);
+  }
+  &[data-size='lg'] {
+    --table-head: var(--control-xl);
+    --table-row: 52px;
+  }
+  &[data-sticky-header] .viewport > [role='region'] {
+    scroll-padding-block-start: calc(var(--table-head) + var(--gap-8));
+    &:has(thead :focus) {
+      scroll-padding-block-start: auto;
+    }
+  }
+}
+.viewport > [role='region'] {
+  max-block-size: var(--table-limit, none);
+  scroll-padding-block-end: var(--gap-12);
+  scroll-padding-inline: var(--gap-4) var(--gap-12);
+  @container table (min-width:320px) {
+    &:not(:has(tr > :is(:first-child, :last-child)[data-sticky] :focus)) {
+      scroll-padding-inline: var(--table-start-clearance, var(--gap-4))
+        var(--table-end-clearance, var(--gap-12));
+    }
+  }
+  @container table (min-width:600px) {
+    &:has([data-sticky] :focus) {
+      scroll-padding-inline: 0;
+    }
+  }
+}
+
+.table {
+  isolation: isolate;
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--text-primary);
+  font: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  > caption {
+    text-align: start;
+    font: var(--font-control);
+    color: var(--text-secondary);
+    padding-block-end: var(--gap-8);
+    &.hidden {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      clip-path: inset(50%);
+      overflow: hidden;
+      padding: 0;
+    }
+  }
+
+  // Native table layout treats the row height as a lower bound.
+  > :is(thead, tbody, tfoot) > tr {
+    block-size: var(--table-row);
+    > :is(th, td) {
+      padding: var(--cell-block) var(--cell-inline);
+      text-align: start;
+      vertical-align: middle;
+      font-weight: inherit;
+      overflow-wrap: anywhere;
+      &[data-align='end'] {
+        text-align: end;
+      }
+      &[data-align='center'] {
+        text-align: center;
+      }
+      &[data-vertical='top'] {
+        vertical-align: top;
+      }
+      &[data-overflow='nowrap'] {
+        white-space: nowrap;
+      }
+    }
+  }
+  > thead {
+    background-color: var(--surface-subtle);
+    @supports (color: color-mix(in srgb, black, white)) {
+      background-color: color-mix(in srgb, var(--text-primary) 4%, var(--surface-background));
+    }
+    color: var(--text-secondary);
+    font: var(--font-caption);
+    font-weight: var(--weight-medium);
+    > tr {
+      block-size: var(--table-head);
+      > :is(th, td) {
+        border-block-end: 1px solid var(--divider);
+      }
+    }
+  }
+  > tbody > tr + tr,
+  > tbody + tbody > tr:first-child {
+    > :is(th, td) {
+      // Keep the divider inside the padding even when touch controls set the row height.
+      padding-block-start: calc(var(--cell-block) - 1px);
+      border-block-start: 1px solid var(--divider-subtle);
+    }
+  }
+  > tbody > tr {
+    background-color: var(--surface-background);
+    &[data-selected] {
+      background-color: var(--brand-soft);
+    }
+    @media (hover: hover) {
+      &:not([aria-hidden], :has(> [colspan]:only-child)):hover {
+        background-color: var(--hover);
+      }
+      &[data-selected]:hover {
+        background-color: var(--brand-soft);
+        background-color: color-mix(in srgb, var(--brand) 5%, var(--brand-soft));
+      }
+    }
+  }
+  > thead > tr,
+  > tfoot > tr {
+    background-color: inherit;
+  }
+  > tfoot {
+    background-color: var(--surface-background);
+    font-weight: var(--weight-medium);
+    > tr:first-child > :is(th, td) {
+      border-block-start: 1px solid var(--divider);
+    }
+  }
+}
+
+.text {
+  display: block;
+  // Keep the full string out of the intrinsic column width calculation.
+  contain: inline-size;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frame[data-sticky-header] .table > thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+
+// The header owns its own stacking context. ScrollArea supplies both edge flags.
+@container table (min-width: 320px) {
+  .table [data-sticky] {
+    position: sticky;
+    z-index: 1;
+    background-color: inherit;
+    &[data-sticky='start'] {
+      inset-inline-start: var(--table-offset, 0px);
+    }
+    &[data-sticky='end'] {
+      inset-inline-end: var(--table-offset, 0px);
+    }
+  }
+  .table [data-sticky]::after {
+    position: absolute;
+    inset-block: 0;
+    inline-size: 1px;
+    background-color: var(--divider);
+    pointer-events: none;
+  }
+  .viewport[data-overflow-x-end] :not([data-sticky='end']) + [data-sticky='end']::after {
+    content: '';
+    inset-inline-start: 0;
+  }
+  .table [data-sticky='start']::after {
+    inset-inline-end: 0;
+  }
+}
+@container table (min-width:600px) {
+  .viewport[data-overflow-x-start] [data-sticky='start']:not(:has(+ [data-sticky='start']))::after {
+    content: '';
+  }
+}
+@container table (320px <= width < 600px) {
+  .table [data-sticky='start'] + [data-sticky='start'] {
+    position: static;
+    background-color: transparent;
+  }
+  .viewport[data-overflow-x-start] [data-sticky='start']:first-child::after {
+    content: '';
+  }
+}
+
+.sort {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: var(--gap-4);
+  font: inherit;
+  color: inherit;
+  background: none;
+  padding: 0;
+  min-block-size: 26px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  white-space: nowrap;
+  [data-align='end'] & {
+    flex-direction: row-reverse;
+  }
+  svg {
+    inline-size: var(--icon-14);
+    block-size: var(--icon-14);
+    color: var(--text-muted);
+  }
+  [aria-sort] &,
+  &:enabled:is(:hover, :focus-visible) {
+    color: var(--text-strong);
+    svg {
+      color: inherit;
+    }
+  }
+  &:disabled {
+    color: var(--text-disabled);
+    cursor: default;
+    svg {
+      color: inherit;
+    }
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: 1px;
+  }
+  @media (pointer: coarse) {
+    min-block-size: var(--control-xl);
+  }
+}

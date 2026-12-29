@@ -1,7 +1,10 @@
+import {shareMedia} from '../../../packages/browser/share-media'
+import { readGallery } from './read'
+import { gallery, type GalleryEnv } from './gallery'
 import { verify } from './authorization'
 import { validWebP } from './webp'
 
-interface Env {
+interface Env extends GalleryEnv {
   AVATARS: R2Bucket
   ENVIRONMENT: string
   ALLOWED_ORIGINS: string
@@ -63,29 +66,41 @@ export default {
       return Response.json({ error }, { status, headers })
     }
     const url = new URL(request.url)
-    if (url.pathname !== '/v1/uploads/avatar' || url.search) return fail(404, 'not_found')
+    if (url.pathname.startsWith('/v1/gallery/')) return readGallery(request, url, env)
+    const sharing=url.pathname==='/v1/shared'
+    const isGallery = url.pathname === '/v1/uploads/gallery'
+    const method = isGallery ? 'PUT' : 'POST'
+    if ((!sharing && !isGallery && url.pathname !== '/v1/uploads/avatar') || url.search) return fail(404, 'not_found')
     const origin = request.headers.get('Origin')
     if (!origin || !env.ALLOWED_ORIGINS?.split(',').some(item => item.trim() === origin))
       return fail(403, 'invalid_origin')
     headers.set('Access-Control-Allow-Origin', origin)
     if (request.method === 'OPTIONS') {
       if (
-        request.headers.get('Access-Control-Request-Method') !== 'POST' ||
+        request.headers.get('Access-Control-Request-Method') !== method ||
         request.headers
           .get('Access-Control-Request-Headers')
           ?.split(',')
           .some(h => !['authorization', 'content-type'].includes(h.trim().toLowerCase()))
       )
         return fail(403, 'invalid_preflight')
-      headers.set('Access-Control-Allow-Methods', 'POST')
+      // Cache only the method/header permission. Every actual request still
+      // validates the caller's Origin and its own short-lived grant.
+      if (sharing || isGallery) headers.set('Access-Control-Max-Age', '60')
+      headers.set('Access-Control-Allow-Methods', method)
       headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type')
       return new Response(null, { status: 204, headers })
     }
-    if (request.method !== 'POST') {
-      headers.set('Allow', 'POST, OPTIONS')
+    if (request.method !== method) {
+      headers.set('Allow', method + ', OPTIONS')
       return fail(405, 'method_not_allowed')
     }
     try {
+      if(sharing)return await shareMedia(request,headers,env.GALLERY_SIGNING_KEY,false,async key=>{
+ const obj=await env.GALLERY.get(key)
+ return obj?new Response(obj.body,{headers:{'Content-Length':String(obj.size)}}):new Response(null,{status:404})
+ })
+      if (isGallery) return await gallery(request, env, headers)
       const upload = await verify(
         request.headers.get('Authorization'),
         env.ENVIRONMENT,

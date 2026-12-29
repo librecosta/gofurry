@@ -1,0 +1,24 @@
+[data-workspace-design] {
+  --motion-instant: 0ms;
+  --motion-fast: 100ms;
+  --motion-normal: 150ms;
+  --motion-panel: 180ms;
+  --motion-float-in: 120ms;
+  --motion-float-out: 80ms;
+  --motion-drawer-in: 200ms;
+  --motion-drawer-out: 160ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-workspace-design] {
+    --motion-fast: var(--motion-instant);
+    --motion-normal: var(--motion-instant);
+    --motion-panel: var(--motion-instant);
+    --motion-float-in: var(--motion-instant);
+    --motion-float-out: var(--motion-instant);
+    --motion-drawer-in: var(--motion-instant);
+    --motion-drawer-out: var(--motion-instant);
+  }
+}

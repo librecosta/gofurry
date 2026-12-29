@@ -1,0 +1,10 @@
+[Unit]
+Description=Twice daily GoFurry recovery points
+
+[Timer]
+OnCalendar=*-*-* 01,13:15:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

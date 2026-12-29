@@ -14,7 +14,7 @@ require (
 	github.com/gofiber/fiber/v3 v3.7.0
 	github.com/gofurry/steam-go v1.3.14
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/librecosta/identity-go v0.1.1
+	github.com/librecosta/identity-go v0.1.2
 	github.com/oschwald/maxminddb-golang/v2 v2.10.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/redis/go-redis/v9 v9.24.1
@@ -24,6 +24,7 @@ require (
 	github.com/valyala/fasthttp v1.83.0
 	github.com/yuin/goldmark v1.8.7
 	go.yaml.in/yaml/v3 v3.0.6
+	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0
 	golang.org/x/text v0.45.0
@@ -68,7 +69,6 @@ require (
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 )

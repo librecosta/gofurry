@@ -4,7 +4,7 @@ Use [Compose](compose/compose.yaml) with the matching Linux amd64 images `ghcr.i
 
 ## Runtime
 
-The Web build (`pnpm --filter @gofurry/web build`) first builds `apps/start/dist/`. The Web image serves the Start document and assets through Nitro at `/start/` without rendering Start on the server. Keep this path and the existing API routes on one origin.
+The Web build (`pnpm --filter @gofurry/web build`) first builds `apps/start/dist/` and `apps/workspace/dist/`. Nitro serves the standalone clients at `/start/` and `/workspace/` without SSR. Keep both paths and the existing API routes on one origin.
 
 - Set `GOFURRY_API_IMAGE` and `GOFURRY_WEB_IMAGE` together. Use the existing private `API_CONFIG_FILE`, `WEB_CONFIG_FILE` and `API_DATA_DIR` mounts. Keep migration credentials separate. API and migration use UID 65532. Web uses the Node image's unprivileged user.
 - Configure [API](compose/config.example.yaml), [Web](compose/web.example.yaml) and [maintenance](compose/migrate.example.yaml) from separate files. Follow the [content-mode rollout checks](../docs/main-content-confirmation.md), including removal of the obsolete API preview key. Keep the interaction HMAC key separate from the read credential. Match the public HTTPS origin on the interaction and Web sides.
@@ -13,7 +13,7 @@ The Web build (`pnpm --filter @gofurry/web build`) first builds `apps/start/dist
 
 ## Start delivery
 
-The Web build includes the Start client. Serve `/start/` through Web and retain the existing API routing. Only Vite's hashed `/start/assets/` files have a one-year immutable lifetime. Honor the document's `private, no-store` and script hash. Do not rewrite inline scripts or cache errors. Check the [weather license prerequisites](../docs/weather.md) before rollout.
+Serve `/start/` and `/workspace/` through Web and retain the existing API routing. Only hashed files under `/start/assets/` and `/workspace/assets/` have a one-year immutable lifetime for these clients. Honor each document's `private, no-store` and script hash. Do not rewrite inline scripts or cache errors. Check the [weather license prerequisites](../docs/weather.md) before rollout.
 
 At the gateway verify Brotli or gzip on a hashed script and stylesheet with `curl -sSI -H 'Accept-Encoding: br, gzip' "$url"`. Verify `Vary: Accept-Encoding` for negotiated responses, the correct MIME type and that the identity variant works. Keep prior SHA image references for compatible recovery.
 
@@ -36,3 +36,33 @@ On an empty PostgreSQL 18 instance use [provision.sql](database/provision.sql) o
 4. Keep the previous SHA, digests and private configuration. Roll back images only with compatible schema and persistent state. On a partial migration or grants failure keep writers stopped. Database and object recovery require a separate verified procedure.
 
 The [workflow](../.github/workflows/check.yml) verifies the merged develop PR against its successful release checks, exact parents and tested file tree, builds Go natively and SSR in an isolated container, then checks the running pair before publishing. `task check:docker` and `task check:containers` are dedicated packaging checks. They do not update running servers.
+
+## Private media recovery
+
+Build `go build -o /usr/local/bin/gofurry-recovery ./cmd/recovery` from services/api on the operations host with PostgreSQL 18 clients. Install the [oneshot](database/gofurry-backup.service) and [timer](database/gofurry-backup.timer) for a dedicated, unprivileged `gofurry-backup` user. Adapt the maintenance YAML path and state mount before enabling the timer. Restrict the directory to 0700 and the YAML and artifacts to 0600. Use a separate encrypted failure domain for completed directories. Checksums detect corruption, not hostile replacement. Never restore untrusted SQL archives.
+
+```sh
+dr=/usr/local/bin/gofurry-recovery
+root=/var/lib/gofurry-backup
+"$dr" backup --root "$root" --environment production --config /etc/gofurry/backup.yaml
+"$dr" status --root "$root"
+"$dr" verify --root "$root" --id "$id"
+"$dr" prune --root "$root" --days 14
+```
+
+The timer runs twice daily and prunes only after success. Monitor nonzero exits, including a snapshot age over 24 hours. The dump and expected inventory use one exported snapshot. The inventory contains sensitive object keys, not the bytes. Copy the whole UUID directory. A partial directory or abandoned lock requires operator inspection after all writers have stopped. Never treat an old database as proof that an object or grant may be restored.
+
+1. Drain traffic, stop **all** API, management and job instances, isolate storage writes and outbound effects, preserve the incident state and use a **fresh isolated cluster** with the migration and runtime roles. Create `gofurry_restore_incident` from template0 owned by `gofurry_migrator`. Revoke database privileges from PUBLIC and runtime. Point a separate migrator YAML at that database. Confirm the exact target below. Do not reuse a failed target.
+2. Run the dry run and explicit restore. The committed hold, denied runtime connection and reserved database name exclude ordinary listeners. Restore invalidates local sessions and dynamic checkpoints. Check the matching schema and apply [grants](database/grants.sql) as migrator without granting CONNECT. Keep all traffic closed even after successful checks.
+
+```sh
+target=127.0.0.1:5432/gofurry_restore_incident
+"$dr" restore --root "$root" --id "$id" --config "$isolated" --target "$target"
+"$dr" restore --root "$root" --id "$id" --config "$isolated" --target "$target" --apply
+"$dr" audit --root "$root" --id "$id" --config "$isolated" --target "$target"
+api gallery storage-check --config "$isolated" --json
+```
+
+3. Use `api gallery object-check --help` for bounded account checks. For a private inventory, `scan --root "$root" --id "$id" --config "$storage" --prefix gallery/` uses one LIST page and bounded HEADs. Capture private JSONL and the separate progress stream. Resume with `--after` only after a successful page, then repeat for `support/`. Hold writers throughout. Supply `compare --root "$root" --id "$id" --inventory "$file"` with sorted unique observations (bucket, key in byte order, point, environment, state, bytes, mime and sha256 when known). Only use `--complete` with independently verified coverage of **all** namespaces. Missing, uncertain and extra objects require review. Never automatically delete them.
+4. Independently reconcile post-snapshot deletion and Identity facts, membership, shares, restrictions, pending uploads, leases, retirement acknowledgements, notifications and deliveries. Use a fresh Redis namespace and invalidate old proofs. If authoritative evidence is unavailable, stay isolated. No command automatically opens access.
+5. After documented approval and reconciliation, while offline, remove only the recovery hold table and schema. Rename the database to `gofurry` on the replacement cluster, reapply grants, verify runtime permissions and migrations, then start one instance behind a closed gateway. Startup runs maintenance immediately. Verify readiness, access and task effects before progressively routing traffic. Retain the original incident cluster offline.

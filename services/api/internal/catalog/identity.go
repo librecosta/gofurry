@@ -76,7 +76,8 @@ type GameInput struct {
 	ShowcaseEligible bool
 }
 
-func newPublicID() string {
+// NewPublicID creates a URL-safe product record ID. It grants no access.
+func NewPublicID() string {
 	var entropy [10]byte
 	rand.Read(entropy[:])
 	return publicEncoding.EncodeToString(entropy[:])

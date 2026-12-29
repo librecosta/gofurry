@@ -1,0 +1,100 @@
+@use 'palette';
+@use 'actions';
+@use 'fields';
+@use 'elevation';
+
+@mixin theme($mode, $colors) {
+  color-scheme: $mode;
+  @each $name, $color in $colors {
+    --#{$name}: #{$color};
+  }
+  @include elevation.shadows($mode);
+  @include actions.colors($mode);
+  @include fields.colors($mode);
+
+  @if $mode == dark {
+    --modal-backdrop: rgb(0 0 0 / 45%);
+    --tooltip-background: var(--selected);
+    --tooltip-foreground: var(--text-strong);
+    --switch-track: #73777e;
+    --switch-thumb: var(--text-primary);
+    --switch-hover: var(--choice-border);
+    --switch-thumb-hover: var(--primary);
+    --switch-pressed: var(--choice-border);
+    --segment-indicator: #3a3c42;
+  } @else {
+    --modal-backdrop: rgb(0 0 0 / 28%);
+    --tooltip-background: var(--primary);
+    --tooltip-foreground: var(--surface);
+    --switch-track: var(--choice-border);
+    --switch-thumb: var(--primary-foreground);
+    --switch-hover: var(--text-muted);
+    --switch-thumb-hover: var(--switch-thumb);
+    --switch-pressed: var(--text-secondary);
+    --segment-indicator: var(--canvas);
+  }
+
+  &,
+  & [data-surface] {
+    --segment-track: var(--hover);
+    @if $mode == dark {
+      --segment-track: var(--surface);
+    }
+  }
+  &:is([data-surface='subtle'], [data-surface='surface']),
+  & :is([data-surface='subtle'], [data-surface='surface']) {
+    --segment-track: var(--selected);
+    @if $mode == dark {
+      --segment-track: var(--shell);
+    }
+  }
+  @if $mode == dark {
+    &[data-surface='elevated'],
+    & [data-surface='elevated'] {
+      --segment-track: var(--canvas);
+    }
+  }
+}
+
+[data-workspace-design] {
+  @include theme(light, palette.$light);
+  --control-border-strong: var(--text-muted);
+  --focus-indicator: var(--brand);
+  --scrollbar-thumb-active: var(--text-muted);
+  --scrollbar-track: transparent;
+}
+:root[data-theme='dark'] [data-workspace-design] {
+  @include theme(dark, palette.$dark);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) [data-workspace-design] {
+    @include theme(dark, palette.$dark);
+  }
+}
+@media (forced-colors: active) {
+  [data-workspace-design] {
+    --focus-indicator: Highlight;
+  }
+}
+
+// The nearest surface supplies its own background and resets inherited text.
+// Hover, selected and border roles come from the same design scope.
+$surfaces: (
+  canvas: canvas,
+  shell: shell,
+  surface: surface,
+  field: field,
+  elevated: elevated,
+  subtle: surface-subtle,
+);
+[data-workspace-design] {
+  --surface-background: var(--canvas);
+  @each $name, $color in $surfaces {
+    &[data-surface='#{$name}'],
+    & [data-surface='#{$name}'] {
+      --surface-background: var(--#{$color});
+      background-color: var(--surface-background);
+      color: var(--text-primary);
+    }
+  }
+}

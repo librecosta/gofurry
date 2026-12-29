@@ -80,3 +80,35 @@ func TestCLIYAMLStartAndProbe(t *testing.T) {
 		t.Fatal("shutdown timeout")
 	}
 }
+
+func TestRecoveryDatabaseRefusesListener(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recovery.yaml")
+	if err := os.WriteFile(path, []byte(`server:
+  address: 127.0.0.1:19991
+logging:
+  slow_request: 1s
+database:
+  host: 127.0.0.1
+  port: 5432
+  name: gofurry_restore_fixture
+  user: gofurry_migrator
+  ssl_mode: disable
+  connect_timeout: 3s
+  max_connections: 5
+  min_connections: 0
+  max_connection_lifetime: 30m
+  max_connection_idle_time: 5m
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{nil, {"healthcheck"}, {"gallery", "storage-check", "--apply"}} {
+		cmd := newCommand()
+		cmd.SetArgs(append([]string{"--config", path}, args...))
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		err := cmd.ExecuteContext(ctx)
+		cancel()
+		if err == nil || err.Error() != "isolated recovery database cannot serve or run business operations" {
+			t.Fatalf("unexpected startup result %v", err)
+		}
+	}
+}
