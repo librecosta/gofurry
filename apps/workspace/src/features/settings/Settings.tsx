@@ -9,7 +9,8 @@ import { HardDriveIcon } from '@phosphor-icons/react/dist/csr/HardDrive'
 import { ListIcon } from '@phosphor-icons/react/dist/csr/List'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { follow, navigate, overviewPath } from '../../app/routes/navigation'
-import { guidePath, settingsPaths, type Section } from '../../app/routes/paths'
+import { introduction } from '../guide/registry'
+import { settingsPaths, type Section } from '../../app/routes/paths'
 import { GeneralFields } from '../../app/shell/menus'
 import { useMobile } from '../../app/shell/useMobile'
 import { copy, defaultLanguage, type Locale, type usePreferences } from '../../i18n/preferences'
@@ -39,7 +40,7 @@ export function GalleryGuideTool({ locale }: { locale: Locale }) {
   const label = locale === 'zh' ? '使用指南' : 'User guide'
   return (
     <Tooltip label={label} side="right">
-      <IconButton size="lg" aria-label={label} onClick={() => navigate(guidePath + 'gallery/introduction/')}>
+      <IconButton size="lg" aria-label={label} onClick={() => navigate(introduction('gallery', locale))}>
         <BookOpenIcon />
       </IconButton>
     </Tooltip>
@@ -53,7 +54,7 @@ export function SettingsLink({ locale, close }: Navigation) {
       <NavItem
         icon={BookOpenIcon}
         label={locale === 'zh' ? '使用指南' : 'User guide'}
-        href={guidePath}
+        href={introduction('workspace', locale)}
         onClick={(event: MouseEvent<HTMLAnchorElement>) => follow(event, close)}
       />
       <NavItem

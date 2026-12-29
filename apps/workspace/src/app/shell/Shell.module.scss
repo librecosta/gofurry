@@ -107,6 +107,10 @@
     padding: 0;
     border: 0;
   }
+  .sidebar,
+  .products {
+    display: none;
+  }
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }

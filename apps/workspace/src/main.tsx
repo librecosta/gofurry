@@ -1,5 +1,6 @@
 import { lazy, StrictMode, Suspense } from 'react'
-import { createRoot } from 'react-dom/client'
+import { goFurryOrigin } from '@gofurry/browser/external-url'
+import { createRoot, hydrateRoot } from 'react-dom/client'
 import './styles/globals.scss'
 import './styles/foundations/_index.scss'
 import { App } from './app/App'
@@ -9,14 +10,23 @@ const Lab =
     ? lazy(() => import('./ui-gallery/Gallery'))
     : null
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root')!
+const origin = document.documentElement.dataset.origin ?? new URL(goFurryOrigin).origin
+const app = (
   <StrictMode>
     {Lab ? (
       <Suspense fallback={null}>
         <Lab />
       </Suspense>
     ) : (
-      <App />
+      <App initialPath={location.pathname} origin={origin} />
     )}
-  </StrictMode>,
+  </StrictMode>
 )
+if (root.hasChildNodes()) {
+  hydrateRoot(root, app)
+} else {
+  document.head.querySelector('meta[name=robots]')?.remove()
+  document.head.querySelector('title')?.remove()
+  createRoot(root).render(app)
+}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useCurrentAccount } from '@gofurry/account'
 import { accountText, entryLabel, type AccountEntry, type AccountState } from '@gofurry/account/profile'
 import { CookieNotice } from '@gofurry/browser/cookie-notice'
@@ -17,15 +17,21 @@ import { useRoute } from './routes/navigation'
 import { SettingsPage, Categories, SettingsLink, GalleryGuideTool } from '../features/settings/Settings'
 import { GalleryPreferences, useDeviceGallery } from '../i18n/galleryPreferences'
 
-const Guide = lazy(() => import('../features/guide/Guide'))
+import Guide from '../features/guide/Guide'
+import { GuideMetadata } from '../features/guide/GuideMetadata'
+import { resolveArticle } from '../features/guide/registry'
+import { localeForPath } from '@gofurry/browser/locale-path'
+
+const subscribe = () => () => {}
+
 const Trash = lazy(() => import('../features/resources/Trash'))
 // Start the code fetch alongside the account check. Mount exactly one signed
 // shell, without delaying its data effects behind a Suspense fallback.
-function useGalleryModule(visited: boolean) {
+function useGalleryModule(active: boolean) {
   const [module, setModule] = useState<typeof import('../features/gallery/GallerySession')>()
   const [failed, fail] = useState(false)
   useEffect(() => {
-    if (!visited) return
+    if (!active || module) return
     let alive = true
     void import('../features/gallery/GallerySession').then(
       m => {
@@ -38,7 +44,7 @@ function useGalleryModule(visited: boolean) {
     return () => {
       alive = false
     }
-  }, [visited])
+  }, [active, module])
   return { GallerySession: module?.default, failed }
 }
 
@@ -81,8 +87,8 @@ function Gate({
               state.kind === 'guest'
                 ? text.guestHint
                 : state.kind === 'recover'
-                ? text.recoveryHint
-                : undefined
+                  ? text.recoveryHint
+                  : undefined
             }
             actions={action}
           />
@@ -92,43 +98,65 @@ function Gate({
   )
 }
 
-export function App() {
-  const preferences = usePreferences()
+export function App({ initialPath, origin }: { initialPath: string; origin: string }) {
+  const route = useRoute(initialPath)
+  const article = resolveArticle(route.path)
+  const preferences = usePreferences('app', article && localeForPath(route.path))
+  const hydrated = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  )
   const device = useDeviceGallery()
   const { locale } = preferences
   const href = locale === 'zh' ? '/zh/account' : '/account'
   const account = useCurrentAccount(() => location.assign(href))
   return (
     <GalleryPreferences.Provider value={device}>
+      {article ? (
+        <GuideMetadata article={article} locale={locale} origin={origin} />
+      ) : (
+        <>
+          <title>GoFurry Workspace</title>
+          <meta name="robots" content="noindex, nofollow" />
+        </>
+      )}
       <Session
+        current={route}
         key={account.self?.authenticated ? account.self.session_tag : undefined}
         account={account}
         href={href}
-        preferences={preferences}
+        preferences={hydrated ? preferences : { ...preferences, collapsed: false }}
       />
     </GalleryPreferences.Provider>
   )
 }
 
 function Session({
+  current,
   account,
   preferences,
   href,
 }: {
+  current: ReturnType<typeof useRoute>
   account: ReturnType<typeof useCurrentAccount>
   preferences: ReturnType<typeof usePreferences>
   href: string
 }) {
   const { locale } = preferences
-  const { page: route, section, visited } = useRoute()
-  const { GallerySession, failed } = useGalleryModule(visited)
+  const { page: route, section } = current
+  const article = resolveArticle(current.path)
   const gallery = route === 'gallery'
+  const { GallerySession, failed } = useGalleryModule(gallery)
   const [storageRevision, onStorageChange] = useState('')
   const menu = useAccountMenu({ account, preferences, href })
   const page = (navigation: Navigation, content: ReactNode, showTree = false, footer?: ReactNode) => (
     <Shell
       preferences={showTree ? { ...preferences, collapsed: false } : preferences}
-      account={menu}
+      account={
+        menu ??
+        (article && <Button onClick={account.entry.onSignIn}>{entryLabel(account.entry, locale)}</Button>)
+      }
       navigation={navigation}
       navigationFooter={footer}
       navigationTools={gallery && <GalleryGuideTool locale={locale} />}
@@ -139,22 +167,13 @@ function Session({
 
   return (
     <>
-      {account.state.kind !== 'signed' ? (
+      {article && <Guide article={article} locale={locale} page={page} />}
+      {!article && account.state.kind !== 'signed' ? (
         <Shell preferences={preferences}>
           <Gate state={account.state} entry={account.entry} locale={locale} />
         </Shell>
       ) : (
         <>
-          {route === 'guide' && (
-            <Suspense
-              fallback={page(
-                () => null,
-                <LoadingState centered label={locale === 'zh' ? '正在加载指南' : 'Loading guide'} />,
-              )}
-            >
-              <Guide locale={locale} page={page} />
-            </Suspense>
-          )}
           {section &&
             account.self?.authenticated &&
             page(
@@ -191,8 +210,7 @@ function Session({
               false,
               <SettingsLink locale={locale} />,
             )}
-          {visited &&
-            account.self?.authenticated &&
+          {account.self?.authenticated &&
             (GallerySession ? (
               <GallerySession
                 uid={account.self.uid}

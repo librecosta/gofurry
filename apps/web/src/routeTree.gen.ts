@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as LivezRouteImport } from './routes/livez'
+import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as ReadyzRouteImport } from './routes/readyz'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SharedAccessRouteImport } from './routes/shared-access'
@@ -64,6 +65,11 @@ import { Route as Char123LanguageChar125SitesPublicIdSlugYearbookYearRouteImport
 const LivezRoute = LivezRouteImport.update({
   id: '/livez',
   path: '/livez',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
+  id: '/llms.txt',
+  path: '/llms.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReadyzRoute = ReadyzRouteImport.update({
@@ -348,6 +354,7 @@ const Char123LanguageChar125SitesPublicIdSlugYearbookYearRoute =
 
 export interface FileRoutesByFullPath {
   '/livez': typeof LivezRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/readyz': typeof ReadyzRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/shared-access': typeof SharedAccessRoute
@@ -401,6 +408,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/livez': typeof LivezRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/readyz': typeof ReadyzRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/shared-access': typeof SharedAccessRoute
@@ -454,6 +462,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/livez': typeof LivezRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/readyz': typeof ReadyzRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/shared-access': typeof SharedAccessRoute
@@ -509,6 +518,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/livez'
+    | '/llms.txt'
     | '/readyz'
     | '/robots.txt'
     | '/shared-access'
@@ -562,6 +572,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/livez'
+    | '/llms.txt'
     | '/readyz'
     | '/robots.txt'
     | '/shared-access'
@@ -614,6 +625,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/livez'
+    | '/llms.txt'
     | '/readyz'
     | '/robots.txt'
     | '/shared-access'
@@ -668,6 +680,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   LivezRoute: typeof LivezRoute
+  LlmsDottxtRoute: typeof LlmsDottxtRoute
   ReadyzRoute: typeof ReadyzRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SharedAccessRoute: typeof SharedAccessRoute
@@ -722,6 +735,13 @@ declare module '@tanstack/react-router' {
       path: '/livez'
       fullPath: '/livez'
       preLoaderRoute: typeof LivezRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/llms.txt': {
+      id: '/llms.txt'
+      path: '/llms.txt'
+      fullPath: '/llms.txt'
+      preLoaderRoute: typeof LlmsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/readyz': {
@@ -1126,6 +1146,7 @@ const ApiV1StartCitiesRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   LivezRoute: LivezRoute,
+  LlmsDottxtRoute: LlmsDottxtRoute,
   ReadyzRoute: ReadyzRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SharedAccessRoute: SharedAccessRoute,

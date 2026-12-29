@@ -1,3 +1,4 @@
+import { resolveArticle } from '../../features/guide/registry'
 import { useEffect, useState, type MouseEvent } from 'react'
 import {
   albumsPath,
@@ -35,7 +36,7 @@ export function navigate(url: string) {
     ? {
         source: isGuide(location.pathname)
           ? (history.state?.source ??
-            (location.pathname.startsWith('/workspace/guide/gallery/') ? galleryPath : '/workspace/'))
+            (resolveArticle(location.pathname)?.product === 'gallery' ? galleryPath : '/workspace/'))
           : location.pathname + location.search,
       }
     : null
@@ -44,36 +45,33 @@ export function navigate(url: string) {
   window.scrollTo(0, 0)
 }
 
-function route(visited = false) {
-  const section = settingsSection(location.pathname)
+function route(path: string, hash: string) {
+  const section = settingsSection(path)
   const page = section
     ? 'settings'
-    : isGuide(location.pathname)
+    : isGuide(path)
       ? 'guide'
-      : location.pathname === trashPath
+      : path === trashPath
         ? 'trash'
-        : location.pathname === galleryPath ||
-            location.pathname === albumsPath ||
-            location.pathname === sharesPath ||
-            !!albumID()
+        : path === galleryPath || path === albumsPath || path === sharesPath || !!albumID(path)
           ? 'gallery'
           : 'overview'
   return {
-    path: location.pathname + location.hash,
+    path,
+    hash,
     page,
     section,
-    visited: visited || page === 'gallery',
   } as const
 }
-export function useRoute() {
-  const [current, setRoute] = useState(() => route())
+export function useRoute(initialPath: string) {
+  const [current, setRoute] = useState(() =>
+    route(initialPath, typeof location === 'undefined' ? '' : location.hash),
+  )
   useEffect(() => {
     function read() {
       setRoute(previous => {
-        const next = route(previous.visited)
-        return next.path === previous.path && next.page === previous.page && next.section === previous.section
-          ? previous
-          : next
+        const next = route(location.pathname, location.hash)
+        return next.path === previous.path && next.hash === previous.hash ? previous : next
       })
     }
     window.addEventListener('popstate', read)

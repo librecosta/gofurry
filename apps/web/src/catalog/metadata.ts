@@ -1,3 +1,4 @@
+import { breadcrumbList, socialMetadata } from '@gofurry/browser/metadata'
 import { libreCostaOrigin } from '../external-url'
 import { localizedPath, type Locale } from '../locale-path'
 
@@ -41,12 +42,7 @@ function structuredData(page: Page, root: string) {
   const { url, locale, title, description, breadcrumbs, entity, cover } = page
   const organization = { '@id': root + '#organization' }
   const website = { '@id': root + '#website' }
-  const breadcrumb = breadcrumbs && {
-    '@type': 'BreadcrumbList',
-    itemListElement: breadcrumbs.map(({ label, href }, index) => ({
-      '@type': 'ListItem', position: index + 1, name: label, item: new URL(href, root).href,
-    })),
-  }
+  const breadcrumb = breadcrumbs && breadcrumbList(breadcrumbs, root)
   const home = url === new URL(localizedPath('/', locale), root).href
   return {
     '@context': 'https://schema.org',
@@ -75,7 +71,6 @@ export function websiteMetadata(page: Page) {
   const links = [{ rel: 'canonical', href: url }, ...alternates]
   if (!languages.includes(locale)) return { ...excludedHead(title), links: alternates }
 
-  const image = cover || origin + '/brand/gofurry-og.png'
   const alt = cover && page.coverAlt ? page.coverAlt : cover && entity ? (locale === 'zh' ? entity.name + ' 封面' : entity.name + ' cover')
     : locale === 'zh' ? 'GoFurry 图标与字标' : 'GoFurry symbol and wordmark'
   return {
@@ -85,24 +80,7 @@ export function websiteMetadata(page: Page) {
       { name: 'keywords', content: [...new Set(keywords)].join(', ') },
       { name: 'publisher', content: 'LibreCosta' },
       { name: 'robots', content: 'index, follow, max-image-preview:large' },
-      { property: 'og:type', content: 'website' },
-      { property: 'og:locale', content: locale === 'zh' ? 'zh_CN' : 'en_US' },
-      { property: 'og:site_name', content: 'GoFurry' },
-      { property: 'og:title', content: title },
-      { property: 'og:description', content: description },
-      { property: 'og:url', content: url },
-      { property: 'og:image', content: image },
-      { property: 'og:image:alt', content: alt },
-      ...(!cover ? [
-        { property: 'og:image:type', content: 'image/png' },
-        { property: 'og:image:width', content: '1200' },
-        { property: 'og:image:height', content: '630' },
-      ] : []),
-      { name: 'twitter:card', content: 'summary_large_image' },
-      { name: 'twitter:title', content: title },
-      { name: 'twitter:description', content: description },
-      { name: 'twitter:image', content: image },
-      { name: 'twitter:image:alt', content: alt },
+      ...socialMetadata(page, alt),
       // HeadContent serializes and escapes the object, including embedded script end tags.
       { 'script:ld+json': structuredData(page, origin + '/') },
     ],

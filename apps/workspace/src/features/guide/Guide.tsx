@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
@@ -7,30 +7,37 @@ import { Tree, type TreeNode } from '../../ui/navigation/Tree'
 import { BookOpenIcon } from '@phosphor-icons/react/dist/csr/BookOpen'
 import type { Navigation } from '../../app/shell/Shell'
 import { follow, navigate } from '../../app/routes/navigation'
-import { guidePath, overviewPath } from '../../app/routes/paths'
+import { overviewPath } from '../../app/routes/paths'
 import { copy, type Locale } from '../../i18n/preferences'
 import { NavItem, NavSeparator } from '../../ui/navigation/SidebarNavigation'
 import { ScrollArea } from '../../ui/components/ScrollArea'
 import { Breadcrumb } from '../../ui/navigation/Breadcrumb'
-import { LoadingState } from '../../ui/feedback/Loading'
-import { EmptyState, ErrorState } from '../../ui/feedback/States'
-import { Button } from '../../ui/actions/Actions'
-import { products, articles, resolveArticle, returnPath } from './registry'
+import { localizedPath } from '@gofurry/browser/locale-path'
+import { Divider } from '../../ui/components/Divider'
+import { SecondaryLink } from '../../ui/actions/Actions'
+import { products, articles, guideTitle, introduction, type Article } from './registry'
+import { returnPath } from './links'
 import { Markdown } from './Markdown'
 import styles from './Guide.module.scss'
 
-const pages = import.meta.glob<string>('./content/*/*/*.md', { query: '?raw', import: 'default' })
-type Article = (typeof articles)[number]
+const pages = import.meta.glob<string>('./content/*/*/*.md', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+})
 function Directory({
   article,
   locale,
   close,
   compact,
   expand,
-}: { article?: Article; locale: Locale } & Parameters<Navigation>[0]) {
+}: { article: Article; locale: Locale } & Parameters<Navigation>[0]) {
   const zh = locale === 'zh'
-  const label = zh ? '使用指南' : 'Guide'
-  const back = returnPath(history.state?.source, article?.product)
+  const label = guideTitle[locale]
+  const [back, setBack] = useState(() => returnPath(null, article.product))
+  useLayoutEffect(() => {
+    setBack(returnPath(history.state?.source, article.product))
+  }, [article])
   const [expanded, setExpanded] = useState(
     () => new Set<string>(products.filter(p => !p.root).map(p => p.id)),
   )
@@ -41,20 +48,20 @@ function Directory({
         id: a.id,
         label: a[locale],
         icon: FileTextIcon,
-        href: a.href,
+        href: localizedPath(a.href, locale),
       }))
     if (product.root) return children
     return [{ id: product.id, label: product[locale], icon: FolderIcon, openIcon: FolderOpenIcon, children }]
   })
   useLayoutEffect(() => {
-    const parent = products.find(p => !p.root && p.id === article?.product)
+    const parent = products.find(p => !p.root && p.id === article.product)
     if (parent) setExpanded(prev => (prev.has(parent.id) ? prev : new Set(prev).add(parent.id)))
   }, [article])
   function activate(id: string) {
     const doc = articles.find(a => a.id === id)
     if (doc) {
       close?.()
-      navigate(doc.href)
+      navigate(localizedPath(doc.href, locale))
     } else {
       const next = new Set(expanded)
       if (!next.delete(id)) next.add(id)
@@ -79,7 +86,7 @@ function Directory({
             embedded
             label={label}
             items={items}
-            current={article?.id}
+            current={article.id}
             expanded={expanded}
             onExpandedChange={setExpanded}
             onActivate={activate}
@@ -91,108 +98,82 @@ function Directory({
 }
 
 function Reader({ locale, article }: { locale: Locale; article: Article }) {
-  const zh = locale === 'zh',
-    title = zh ? '使用指南' : 'Guide'
-  const file = './content/' + locale + '/' + article.id + '.md'
-  const [content, show] = useState<string | null>()
-  const [retry, again] = useState(0)
+  const zh = locale === 'zh'
+  const title = guideTitle[locale]
+  const content = pages['./content/' + locale + '/' + article.id + '.md']
+  if (!content?.trim()) throw new Error('Missing guide content for ' + article.id)
   const viewport = useRef<HTMLDivElement>(null)
   const product = products.find(p => p.id === article.product)!
   const index = articles.indexOf(article)
-  const hash = location.hash
-  useEffect(() => {
-    let current = true
-    void pages[file]()
-      .then(s => {
-        if (current) show(s)
-      })
-      .catch(() => {
-        if (current) show(null)
-      })
-    return () => {
-      current = false
-    }
-  }, [file, retry])
+  const date = new Intl.DateTimeFormat(zh ? 'zh-CN' : 'en-US', {
+    year: 'numeric',
+    month: zh ? 'long' : 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(article.updatedAt))
+  const hash = typeof location === 'undefined' ? '' : location.hash
   useLayoutEffect(() => {
     const area = viewport.current
     if (!area) return
     area.scrollTop = 0
     const target = document.getElementById(hash.slice(1))
     if (target && area.contains(target)) target.scrollIntoView({ block: 'start' })
-  }, [content, hash])
+  }, [article, hash])
   return (
     <ScrollArea className={styles.scroll} label={article[locale]} ref={viewport}>
-      <article className={styles.article}>
-        <Breadcrumb
-          label={title}
-          items={[
-            { id: 'guide', label: title, href: guidePath },
-            ...(!product.root ? [{ id: product.id, label: product[locale] }] : []),
-          ]}
-          onNavigate={(_, href) => navigate(href)}
-        />
-        <h1>{article[locale]}</h1>
-        {content === undefined ? (
-          <LoadingState label={zh ? '正在加载' : 'Loading'} />
-        ) : content === null ? (
-          <ErrorState
-            title={zh ? '无法加载文章' : 'Could not load article'}
-            actions={
-              <Button
-                onClick={() => {
-                  show(undefined)
-                  again(n => n + 1)
-                }}
-              >
-                {zh ? '重试' : 'Retry'}
-              </Button>
-            }
+      <article className={styles.reader}>
+        <div className={styles.info}>
+          <Breadcrumb
+            label={title}
+            items={[
+              { id: 'guide', label: title, href: introduction('workspace', locale) },
+              ...(!product.root ? [{ id: product.id, label: product[locale] }] : []),
+            ]}
+            onNavigate={(_, href) => navigate(href)}
           />
-        ) : content.trim() ? (
-          <>
+          <time dateTime={article.updatedAt}>
+            {zh ? '更新于 ' : 'Updated '}
+            {date}
+          </time>
+        </div>
+        <div className={styles.column}>
+          <h1 className={styles.heading}>{article[locale]}</h1>
+          <div className={styles.markdown}>
             <Markdown text={content} />
-            <nav className={styles.pager} aria-label={zh ? '文章导航' : 'Article navigation'}>
-              {[articles[index - 1], articles[index + 1]].map(
-                (a, i) =>
-                  a && (
-                    <a key={a.id} data-next={!!i} href={a.href} onClick={e => follow(e)}>
-                      <span>{i ? (zh ? '下一篇' : 'Next') : zh ? '上一篇' : 'Previous'}</span>
+          </div>
+          <Divider decorative />
+          <nav className={styles.pager} aria-label={zh ? '文章导航' : 'Article navigation'}>
+            {[articles[index - 1], articles[index + 1]].map(
+              (a, i) =>
+                a && (
+                  <div key={a.id} data-next={!!i}>
+                    <span>{i ? (zh ? '下一篇' : 'Next') : zh ? '上一篇' : 'Previous'}</span>
+                    <SecondaryLink href={localizedPath(a.href, locale)} onClick={e => follow(e)}>
                       {a[locale]}
-                    </a>
-                  ),
-              )}
-            </nav>
-          </>
-        ) : null}
+                    </SecondaryLink>
+                  </div>
+                ),
+            )}
+          </nav>
+        </div>
       </article>
     </ScrollArea>
   )
 }
 
 export default function Guide({
+  article,
   locale,
   page,
 }: {
+  article: Article
   locale: Locale
   page: (nav: Navigation, content: ReactNode) => ReactNode
 }) {
-  const article = resolveArticle(location.pathname)
   return page(
     options => <Directory {...options} locale={locale} article={article} />,
     <main className={styles.main} data-workspace-design="" data-surface="canvas">
-      {article ? (
-        <Reader key={article.id + locale} locale={locale} article={article} />
-      ) : (
-        <EmptyState
-          heading="h1"
-          title={locale === 'zh' ? '找不到这篇文章' : 'Article not found'}
-          actions={
-            <a href={guidePath} onClick={e => follow(e)}>
-              {locale === 'zh' ? '返回使用指南' : 'Back to user guide'}
-            </a>
-          }
-        />
-      )}
+      <Reader key={article.id + locale} locale={locale} article={article} />
     </main>,
   )
 }

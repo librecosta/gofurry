@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { startDocument, startRedirect } from './server/start-document.ts'
-import { isWorkspacePage, workspaceHeaders, workspaceRedirect } from './server/workspace-document.ts'
+import { guideOrigin, isWorkspacePage, missingGuide, resolveArticle, workspaceHeaders, workspaceRedirect } from './server/workspace-document.ts'
 import { request } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { catalogVisitor, devReadClientHeader, isLoopbackHostname, webConfig } from './src/web-config.server.ts'
@@ -51,6 +51,9 @@ export default defineConfig(({ command }) => {
               const url = new URL(req.url, 'http://' + req.headers.host)
               const redirect = startRedirect(url) ?? workspaceRedirect(url)
               if (redirect) { res.writeHead(308, redirect); res.end(); return }
+              if (resolveArticle(url.pathname) || missingGuide(url.pathname)) {
+                return workspace.middlewares(req, res, next)
+              }
               if (url.pathname.startsWith('/workspace/')) {
                 if (isWorkspacePage(url.pathname) || url.pathname === '/workspace/lab/ui/') {
                   const html = await workspace.transformIndexHtml('/workspace/', readFileSync(workspaceRoot + 'index.html', 'utf8'))
@@ -124,7 +127,11 @@ export default defineConfig(({ command }) => {
           ],
           virtual: {
             'virtual:start-html': () => 'export default ' + JSON.stringify(readFileSync(startRoot + 'dist/index.html', 'utf8')),
-            'virtual:workspace-html': () => 'export default ' + JSON.stringify(readFileSync(workspaceRoot + 'dist/index.html', 'utf8')),
+            'virtual:workspace-html': async () => {
+              const { renderGuides } = await import(new URL('../workspace/dist/ssr/prerender.js', import.meta.url).href)
+              const template = readFileSync(workspaceRoot + 'dist/index.html', 'utf8')
+              return 'export default ' + JSON.stringify(template) + ';export const guides = ' + JSON.stringify(renderGuides(guideOrigin))
+            },
           },
           handlers: [
             { route: '', middleware: true, handler: fileURLToPath(new URL('./server/start-handler.ts', import.meta.url)) },

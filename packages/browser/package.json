@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./locale-path": "./locale-path.ts",
+    "./metadata": "./metadata.ts",
     "./external-links": "./external-links.tsx",
     "./external-url": "./external-url.ts",
     "./cookie-notice": "./cookie-notice.tsx",

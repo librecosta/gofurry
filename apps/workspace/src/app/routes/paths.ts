@@ -1,8 +1,9 @@
+import { guideRedirect, resolveArticle } from '../../features/guide/registry.ts'
+
 export const overviewPath = '/workspace/'
 export const trashPath = '/workspace/trash/'
-export const guidePath = '/workspace/guide/'
 export function isGuide(path: string) {
-  return /^\/workspace\/guide\/(?:[a-z0-9-]+\/){0,2}$/.test(path)
+  return !!resolveArticle(path)
 }
 export const galleryPath = '/workspace/gallery/'
 
@@ -39,8 +40,7 @@ export function isWorkspacePage(path: string) {
 export function workspaceRedirect(url: URL) {
   const path = url.pathname
   let target: string | undefined
-  if (isGuide(path + '/')) target = path + '/'
-  else if (/^\/workspace\/(albums(?:\/[a-f0-9-]{36})?|shares)$/.test(path)) target = path + '/'
+  if (/^\/workspace\/(albums(?:\/[a-f0-9-]{36})?|shares)$/.test(path)) target = path + '/'
   else if (path === '/workspace' || path === '/workspace/index.html' || path === overviewPath) {
     target = url.searchParams.has('folder') ? galleryPath : overviewPath
   } else if (path === '/workspace/trash' || path === trashPath + 'index.html') {
@@ -48,9 +48,9 @@ export function workspaceRedirect(url: URL) {
   } else if (path === '/workspace/gallery' || path === '/workspace/gallery/index.html') {
     target = galleryPath
   } else {
-    target = Object.values(settingsPaths).find(
-      item => path === item.slice(0, -1) || path === item + 'index.html',
-    )
+    target =
+      guideRedirect(path) ??
+      Object.values(settingsPaths).find(item => path === item.slice(0, -1) || path === item + 'index.html')
   }
   if (target && target !== path)
     return { Location: target + url.search, 'Cache-Control': 'private, no-store' }

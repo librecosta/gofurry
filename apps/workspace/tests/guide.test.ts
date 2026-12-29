@@ -4,11 +4,13 @@ import test from 'node:test'
 import { qrFilename, shareURL } from '../src/features/collections/shareLink.ts'
 import {
   articles,
+  introduction,
   products,
   resolveArticle,
-  returnPath,
-  guideLink,
+  guideRedirect,
 } from '../src/features/guide/registry.ts'
+import { guideLink, returnPath } from '../src/features/guide/links.ts'
+import { localizedPath } from '@gofurry/browser/locale-path'
 
 test('QR filenames use the identity suffix and preserve whole graphemes within the byte budget', () => {
   const id = '019b4444-4444-7444-8888-000042be3221'
@@ -45,25 +47,50 @@ test('share actions only accept complete credentials and the visitor origin', ()
   assert.equal(shareURL(slug, 'file:///tmp'), undefined)
 })
 
-test('guide registers two distinct empty documents with their own localized routes', () => {
-  assert.deepEqual(articles.map(a => a.id), ['workspace/introduction', 'gallery/introduction'])
+test('guide registers two distinct published documents with their own localized routes', () => {
+  assert.deepEqual(
+    articles.map(a => a.id),
+    ['workspace/introduction', 'gallery/introduction'],
+  )
   assert.equal(resolveArticle('/workspace/guide/gallery/albums/'), undefined)
   assert.equal(resolveArticle('/workspace/guide/gallery/versions/'), undefined)
   assert.equal(new Set(articles.map(a => a.id)).size, articles.length)
   assert.equal(new Set(articles.map(a => a.href)).size, articles.length)
-  for (const product of products) {
-    assert.equal(resolveArticle('/workspace/guide/' + product.id + '/')?.slug, product.intro)
+  assert.deepEqual(
+    products.map(p => [p.id, p.root]),
+    [
+      ['workspace', true],
+      ['gallery', false],
+    ],
+  )
+  for (const locale of ['en', 'zh'] as const) {
+    for (const product of products) {
+      assert.equal(resolveArticle(introduction(product.id, locale))?.slug, product.intro)
+    }
+    assert.equal(guideRedirect(localizedPath('/workspace/guide/', locale)), introduction('workspace', locale))
+  }
+  assert.equal(guideRedirect('/en/workspace/guide/workspace/introduction'), articles[0].href)
+  for (const path of ['gallery/', 'extra/intro/', 'gallery/introduction/more/', 'gallery//', '../gallery/']) {
+    assert.equal(resolveArticle('/workspace/guide/' + path), undefined)
+    assert.equal(guideRedirect('/zh/workspace/guide/' + path), undefined)
   }
   for (const article of articles) {
-    assert.equal(resolveArticle(article.href), article)
+    assert.match(article.slug, /^[a-z0-9-]+$/)
+    assert.equal(article.updatedAt, '2026-12-30')
     for (const lang of ['zh', 'en'] as const) {
       assert.ok(article[lang])
       const text = readFileSync(
         new URL('../src/features/guide/content/' + lang + '/' + article.id + '.md', import.meta.url),
         'utf8',
       )
-      assert.equal(text, '')
-      assert.equal(guideLink(article.href), article.href)
+      assert.ok(article.description[lang])
+      assert.match(text, /^## .+/m)
+      assert.doesNotMatch(text, /^# /m)
+      const path = localizedPath(article.href, lang)
+      assert.equal(resolveArticle(path), article)
+      assert.equal(guideLink(path), path)
+      assert.equal(guideRedirect(path.slice(0, -1)), path)
+      assert.equal(guideRedirect(path), undefined)
     }
   }
 })

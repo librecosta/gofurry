@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 import { follow } from '../../app/routes/navigation'
-import { guideLink } from './registry'
+import { guideLink } from './links'
 import styles from './Guide.module.scss'
 
 // Small authoring subset. Literal text (including HTML) always stays a React text node.

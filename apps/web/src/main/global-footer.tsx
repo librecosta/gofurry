@@ -1,3 +1,4 @@
+import { guideTitle, introduction } from '../../../workspace/src/features/guide/registry'
 import { useRouterState, Link as RouterLink } from '@tanstack/react-router'
 import { communityLinks } from '../community-links'
 import { localizedPath, type Locale } from '../locale-path'
@@ -50,7 +51,11 @@ export function GlobalFooter({ locale }: { locale: Locale }) {
             <InternalLink variant="footer" to={localizedPath(page.path, locale) + (page.path === '/support' && !path.includes('/support') ? '?from=' + encodeURIComponent(path) : '')} activeOptions={{ exact: true }}>
               {page.label[locale]}
             </InternalLink>
-          </li>)}</ul>
+          </li>)}
+            {group.pages.some(page => page.path === '/support') && (
+              <li><Link variant="footer" href={introduction('workspace', locale)}>{guideTitle[locale]}</Link></li>
+            )}
+          </ul>
         </section>)}
       </div>
       <div className={styles.copyright}>

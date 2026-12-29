@@ -146,7 +146,8 @@
   &[aria-busy='true'] {
     cursor: progress;
   }
-  &:enabled:not([aria-disabled='true']) {
+  &:is(a) { text-decoration: none; }
+  &:is(a, :enabled):not([aria-disabled='true']) {
     @media (hover: hover) {
       &:hover {
         @include states.hover;

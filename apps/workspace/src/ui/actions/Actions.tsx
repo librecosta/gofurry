@@ -47,6 +47,14 @@ function useActionProps(
 
 const spinner = <Spinner color="currentColor" />
 
+export function SecondaryLink({ children, ...props }: ComponentPropsWithRef<'a'>) {
+  return (
+    <a {...props} className={styles.action} data-size="md" data-tone="neutral" data-variant="secondary">
+      <span className={styles.label}>{children}</span>
+    </a>
+  )
+}
+
 export function Button({ icon, trailingIcon, children, ...props }: ButtonProps) {
   const button = useActionProps(props)
   const busy = props.loading

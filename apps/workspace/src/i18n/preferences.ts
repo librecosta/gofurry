@@ -47,14 +47,15 @@ export function save(key: string, value: string) {
   try { localStorage.setItem(key, value) } catch { /* Keep the in-memory choice. */ }
 }
 
-export const defaultLanguage = (): Locale => navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
-export function usePreferences(scope: 'app' | 'lab' = 'app') {
+export const defaultLanguage = (): Locale => typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+export function usePreferences(scope: 'app' | 'lab' = 'app', pageLocale?: Locale) {
   const prefix = scope === 'lab' ? 'gofurry.workspace.lab.' : 'gofurry.workspace.'
-  const [locale, setLocale] = useState<Locale>(() => {
+  const [preferred, setLocale] = useState<Locale>(() => {
     const saved = read(prefix + 'locale')
     if (saved === 'en' || saved === 'zh') return saved
     return defaultLanguage()
   })
+  const locale = pageLocale ?? preferred
   const [theme, setTheme] = useState<Theme>(() => {
     const current = read(prefix + 'theme')
     return current === 'light' || current === 'dark' ? current : 'system'

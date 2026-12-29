@@ -3,14 +3,6 @@
   min-block-size: 0;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  a {
-    color: var(--link);
-    text-underline-offset: 3px;
-  }
-  a:focus-visible {
-    outline: 2px solid var(--focus-indicator);
-    outline-offset: 2px;
-  }
 }
 .title {
   font: var(--font-title-sm);
@@ -20,21 +12,47 @@
   min-block-size: 0;
   min-inline-size: 0;
 }
-.article {
-  max-inline-size: 824px;
-  padding: var(--gap-24) clamp(16px, 4vw, 32px) 56px;
-  margin-inline: auto;
+.reader {
+  padding: var(--gap-16) var(--page-padding) var(--gap-32);
   overflow-wrap: anywhere;
-  font-size: 15px;
-  line-height: 1.8;
-  h1 {
-    font: var(--font-title-lg);
-    margin: var(--gap-20) 0 var(--gap-16);
+  @media (max-width: 840px) {
+    padding-inline: var(--gap-12);
+  }
+}
+.info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-4) var(--gap-12);
+  margin-inline-start: calc(-1 * var(--gap-4));
+  > nav {
+    flex: 1 1 216px;
+  }
+  time {
+    margin-inline-start: auto;
+    color: var(--text-secondary);
+    font: var(--font-caption);
+  }
+}
+.column {
+  max-inline-size: 800px;
+}
+.heading {
+  font: var(--font-title-lg);
+  margin: var(--gap-16) 0 var(--gap-12);
+}
+.markdown {
+  margin-block-end: var(--gap-24);
+  font-size: var(--type-14);
+  line-height: 1.75;
+  a {
+    color: var(--link);
+    text-underline-offset: 3px;
   }
   h2,
   h3 {
     font: var(--font-title-md);
-    margin: 32px 0 var(--gap-8);
+    margin: var(--gap-24) 0 var(--gap-8);
     scroll-margin-block-start: 24px;
     a {
       color: inherit;
@@ -50,10 +68,10 @@
   p,
   ul,
   ol {
-    margin: var(--gap-12) 0;
+    margin: 0 0 var(--gap-12);
   }
   li + li {
-    margin-block-start: 6px;
+    margin-block-start: var(--gap-4);
   }
   ul,
   ol {
@@ -79,37 +97,21 @@
     text-align: start;
     border-block-end: 1px solid var(--divider);
     min-inline-size: 7em;
-      overflow-wrap: normal;
+    overflow-wrap: normal;
   }
 }
 .pager {
   display: flex;
   gap: var(--gap-16);
-  margin-block-start: 36px;
-  padding-block-start: var(--gap-16);
-  border-block-start: 1px solid var(--divider);
-  a {
-    font: var(--font-label);
-    max-inline-size: 48%;
-    text-decoration: none;
-    &:hover {
-      text-decoration: underline;
-    }
-  }
-  span {
+  margin-block-start: var(--gap-16);
+  > div > span {
     display: block;
     color: var(--text-secondary);
     font: var(--font-caption);
-    margin-block-end: 4px;
+    margin-block-end: var(--gap-4);
   }
   [data-next='true'] {
     margin-inline-start: auto;
     text-align: end;
-  }
-  @media (max-width: 520px) {
-    flex-direction: column;
-    a {
-      max-inline-size: 100%;
-    }
   }
 }
