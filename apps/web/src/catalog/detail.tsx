@@ -14,13 +14,13 @@ export type CatalogParams = { language?: string; publicId: string; slug?: string
 type DetailPage = PageContext & { state: 'published'; detail: SiteDetail; locale: Locale }
 export type DetailPageData = DetailPage | { state: 'unavailable'; locale: Locale }
 
-export async function loadSiteDetail(params: CatalogParams, pathname: string, search: string): Promise<DetailPageData> {
+export async function loadSiteDetail(params: CatalogParams, pathname: string, search: string, signal?: AbortSignal): Promise<DetailPageData> {
   const { language, publicId } = params
   // TanStack can also match a route as a prefix of a longer unknown path.
   if (!/^\/(?:(?:en|zh)\/)?sites\/[^/]+(?:\/[^/]+)?\/?$/.test(pathname)) throw notFound()
   if ((language !== undefined && language !== 'en' && language !== 'zh') || !isPublicID(publicId)) throw notFound()
   const locale = language ?? defaultLocale()
-  const result = await readSiteDetail({ data: { publicId } })
+  const result = await readSiteDetail({ data: { publicId }, signal })
   if (result.state === 'missing') throw notFound()
   if (result.state === 'unavailable') return { state: 'unavailable', locale }
   const { detail } = result

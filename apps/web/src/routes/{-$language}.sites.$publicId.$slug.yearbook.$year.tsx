@@ -1,8 +1,10 @@
+import { publicPage } from '../main/navigation-cache'
 import { createFileRoute } from '@tanstack/react-router'
 import { loadYearbook, MissingYearbook, yearbookHead, yearbookHeaders, YearbookView } from '../yearbook/page'
 
 export const Route = createFileRoute('/{-$language}/sites/$publicId/$slug/yearbook/$year')({
-  loader: ({ params, location, context }) => loadYearbook(params, location.pathname, location.searchStr),
+  ...publicPage(30, 60),
+  loader: ({ params, location, abortController }) => loadYearbook(params, location.pathname, location.searchStr, abortController.signal),
   head: ({ loaderData }) => yearbookHead(loaderData),
   headers: ({ loaderData }) => yearbookHeaders(loaderData),
   notFoundComponent: MissingYearbook,

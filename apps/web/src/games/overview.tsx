@@ -1,4 +1,5 @@
-import { Link } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
+import { Link, useHydrated } from '@tanstack/react-router'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { StackIcon } from '@phosphor-icons/react/dist/ssr/Stack'
 import { entityPath } from '../catalog/public-path'
@@ -13,7 +14,7 @@ import { GameShowcase } from './game-showcase'
 import { GenreLinks } from './genre-links'
 import { newsArticleID, utcDate } from './profile-data'
 import { SteamRankings } from './steam-rankings'
-import type { Page } from './load'
+import { deliverOverview, type Page } from './load'
 import styles from './overview.module.scss'
 
 const copy = {
@@ -25,13 +26,34 @@ const copy = {
     all: '查看全部', games: '游戏', empty: '暂无可展示的游戏。' },
 }
 
+// The document carries the first delivery for SSR and hydration. A cached route must
+// request a new delivery on each real visit, never during speculative loading.
+function usePromotions(page: Page) {
+  const hydrated = useHydrated()
+  const [delivery, setDelivery] = useState(() => !hydrated && page.state === 'ready'
+    ? { advertising: page.advertising ?? [], showcase: page.showcase ?? [] } : undefined)
+  const { locale } = page
+  const mode = page.state === 'ready' ? page.contentMode : undefined
+  useEffect(() => {
+    if (delivery || !mode) return
+    const controller = new AbortController()
+    void deliverOverview({ data: locale, signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setDelivery(result.mode === mode ? result : { advertising: [], showcase: [] })
+    }).catch(() => {
+      if (!controller.signal.aborted) setDelivery({ advertising: [], showcase: [] })
+    })
+    return () => controller.abort()
+  }, [delivery, locale, mode])
+  return delivery
+}
+
 export function GameOverview({ page, home }: { page: Page; home: Home }) {
   const { locale } = page
   const labels = copy[locale]
   const directory = gamePath('directory', locale)
   const games = { locale }
-  const ads = page.state === 'ready' ? page.advertising ?? [] : []
-  const showcase = page.state === 'ready' ? page.showcase ?? [] : []
+  const delivery = usePromotions(page)
+  const { advertising: ads = [], showcase = [] } = delivery ?? {}
   const all = (criteria: Criteria) => ({ label: labels.all, href: directory + criteriaQuery(criteria), internal: true })
   type CardProps = Parameters<typeof GameCard>[0]
   function lane(title: string, items: Game[], presentation: NonNullable<CardProps['presentation']>, criteria: Criteria) {
@@ -106,6 +128,7 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
         </div>
       </section>}
     </aside>
-    <div className={styles.rankings}><SteamRankings {...games} /></div>
+    {/* Observe the rankings only after the showcase has established the page height. */}
+    {delivery && <div className={styles.rankings}><SteamRankings {...games} /></div>}
   </div>
 }

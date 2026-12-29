@@ -1,6 +1,7 @@
+import { navigationPreferences, type NavigationContext } from '../main/navigation-cache'
 import { RootFailure } from '../page-error'
 import { CookieNotice } from '../cookie-notice'
-import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router'
+import { createRootRouteWithContext, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import mainDocument from '../styles/document.module.scss'
 import { mainAppearanceScript, MainPreferencesProvider, readMainPreferences, usePreferences, type MainContentPreference } from '../preferences'
@@ -13,10 +14,16 @@ import cssUrl from '../styles/global.scss?url'
 import mainCss from '../styles/appearance.scss?url'
 import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
 
-export const Route = createRootRoute({
-  beforeLoad: async ({ location }) => {
+export const Route = createRootRouteWithContext<{ navigation: NavigationContext }>()({
+  beforeLoad: ({ location, context, matches, abortController }) => {
     const path = location.pathname
-    return { path, preferences: await readMainPreferences({ data: path.startsWith('/s/') ? '/s/' : path }) }
+    // Only reuse shell preferences. Private loaders and content reads keep their own checks.
+    if (matches.at(-1)?.routeId.startsWith('/{-$language}/')) {
+      const preferences = navigationPreferences(context.navigation.current?.(), path)
+      if (preferences) return { path, preferences }
+    }
+    return readMainPreferences({ data: path.startsWith('/s/') ? '/s/' : path, signal: abortController.signal })
+      .then(preferences => ({ path, preferences }))
   },
   head: ({ match, matches }) => ({
     meta: [

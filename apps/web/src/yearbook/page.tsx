@@ -21,14 +21,14 @@ import styles from './yearbook.module.scss'
 type Params = { language?: string; publicId: string; slug: string; year: string }
 type Page = { state: 'unavailable'; locale: Locale } | (PageContext & { state: 'available'; snapshot: Snapshot; locale: Locale })
 
-export async function loadYearbook(params: Params, pathname: string, search: string): Promise<Page> {
+export async function loadYearbook(params: Params, pathname: string, search: string, signal?: AbortSignal): Promise<Page> {
   const { language, publicId, year: rawYear } = params
   if (!/^\/(?:(?:en|zh)\/)?sites\/[^/]+\/[^/]+\/yearbook\/[0-9]{4}\/?$/.test(pathname) ||
     (language !== undefined && language !== 'en' && language !== 'zh') || !isPublicID(publicId) ||
     !/^[0-9]{4}$/.test(rawYear) || !validYear(Number(rawYear))) throw notFound()
   const locale = language ?? defaultLocale()
   const year = Number(rawYear)
-  const result = await readYearbook({ data: { id: publicId, year } })
+  const result = await readYearbook({ data: { id: publicId, year }, signal })
   if (result.state === 'missing') throw notFound()
   if (result.state === 'unavailable') return { state: 'unavailable', locale }
   const { snapshot } = result

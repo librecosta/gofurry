@@ -1,9 +1,10 @@
 import { write } from '../account/client'
 import { CurrentAccount, useCurrentAccount } from '../account/current'
-import { regionCookie, storeRegion } from '../games/markets'
+import { currentStore } from './navigation-cache'
+import { useNavigationIntent } from './navigation-intent'
 import { ExternalLinks } from '../external-links'
 import { ExternalLinkDialog } from './ui/external-link-dialog'
-import { useLocation, useMatches, useNavigate } from '@tanstack/react-router'
+import { useLocation, useMatches, useNavigate, useRouter } from '@tanstack/react-router'
 import { ContentAccess, type UnlockRequest } from './content-context'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { mainContentEndpoint } from '../content-preference'
@@ -29,6 +30,8 @@ function refreshContent() {
 }
 
 export function MainSiteShell({ pathname, children }: { pathname: string; children: ReactNode }) {
+  const router = useRouter()
+  useNavigationIntent()
   const preferences = usePreferences()
   const { locale, store = 'auto', contentPreference, contentExpiresAt, renewalExpiresAt } = preferences
   const renewing = Boolean(renewalExpiresAt)
@@ -145,6 +148,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     // Changing tabs does not invalidate the server-confirmed document. A mode
     // change in another tab or leaving the document (including BFCache) does.
     function invalidate() {
+      router.clearCache({ filter: match => !!match.staticData.publicPageRetention })
       verification?.abort()
       confirmedUntil = undefined
       if (contentPreference === 'NSFW') document.documentElement.style.visibility = 'hidden'
@@ -154,8 +158,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     }
     async function syncContent() {
       if (refreshing || changingContent.current) return
-      const region = document.cookie.split(/;\s*/).find(pair => pair.startsWith(regionCookie + '='))
-      if (storeRegion(region?.slice(regionCookie.length + 1)) !== store) {
+      if (currentStore() !== store) {
         refreshContent()
         return
       }
@@ -187,7 +190,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       }
     }
     function onModeChange() {
-      confirmedUntil = undefined
+      invalidate()
       void syncContent()
     }
     function onVisible() {
@@ -210,14 +213,14 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       window.removeEventListener('pageshow', onPageShow)
       window.removeEventListener('pagehide', invalidate)
     }
-  }, [contentExpiresAt, contentPreference, renewalExpiresAt, renewing, store])
+  }, [contentExpiresAt, contentPreference, renewalExpiresAt, renewing, store, router])
 
   return <ExternalLinks locale={locale} dialog={ExternalLinkDialog} privateReferrer={contentPreference === 'NSFW'}>
     <div className={styles.shell}>
       <NavigationProgressBar />
       <GlobalHeader account={account.entry} onLogout={logout} signingOut={signingOut} channel={channel} locale={locale} appearance={preferences.themePreference}
         contentPreference={contentPreference} onLocaleChange={changeLanguage}
-        onAppearanceChange={preferences.setTheme}
+        onAppearanceChange={preferences.setTheme} onStoreChange={() => contentChannel.current?.postMessage(null)}
         onContentPreferenceChange={next => { if (next !== contentPreference) void changeContent({ mode: next }) }}
         onConfirmNSFW={contentExpiresAt ? undefined : button => {
           trigger.current = button

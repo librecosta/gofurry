@@ -21,6 +21,15 @@ type Result = { state: 'unavailable' | 'invalid' | 'missing' } | {
 }
 export type Page = Result & { kind: Kind; locale: Locale; path: string; criteria: Criteria; query: string }
 
+// Only real SPA visits request a delivery. The initial document includes it in the SSR read.
+export const deliverOverview = createServerFn({ method: 'GET' }).validator((locale: Locale) => {
+  if (locale !== 'zh' && locale !== 'en') throw new Error('Invalid overview locale')
+  return locale
+}).handler(async ({ data }) => ({
+  mode: readMainContentPreference(),
+  ...await readOverviewPromotions(getRequest(), data),
+}))
+
 export const readGamePage = createServerFn({ method: 'GET' }).validator((input: Lookup) => {
   if (!input || !['home','directory','collections','members'].includes(input.kind) || !['en','zh'].includes(input.locale) ||
       typeof input.query !== 'string' ||
@@ -42,7 +51,7 @@ export const readGamePage = createServerFn({ method: 'GET' }).validator((input: 
       readGames(input.kind, input.locale, input.kind === 'members' ? { ...criteria, view: criteria.view ?? 'timeline' } : criteria, request.signal, {
         id: input.id, limit: input.kind === 'directory' ? directoryPageSize : undefined,
       }),
-      input.kind === 'home' ? readOverviewPromotions(request, input.locale) : undefined,
+      input.kind === 'home' && !original.pathname.startsWith('/_serverFn/') ? readOverviewPromotions(request, input.locale) : undefined,
     ])
     if (result.state === 'missing') return result
     if (result.state === 'invalid') {

@@ -117,7 +117,7 @@ export default defineConfig(({ command }) => {
       },
       process.env.GOFURRY_UPDATE_NOTICES === '1' && distributionNotices(),
       tanstackStart(),
-      nitro({ preset: 'node-server', plugins: ['./server/plugins/log.ts'],
+      nitro({ preset: 'node-server', plugins: ['./server/plugins/log.ts', './server/plugins/public-cache.ts'],
         ...command === 'build' && {
           publicAssets: [
             { dir: workspaceRoot + 'dist/assets', baseURL: '/workspace/assets', maxAge: 31536000, fallthrough: false },

@@ -14,6 +14,8 @@ const readSearchPage = createServerFn({ method: 'GET' }).validator((input: { q: 
 }).handler(({ data }) => data.q ? searchCatalog(data.q, data.locale, 12, getRequest().signal) : undefined)
 
 export const Route = createFileRoute('/{-$language}/search')({
+  gcTime: 0,
+  preload: false,
   loaderDeps: ({ search }) => search,
   loader: { staleReloadMode: 'blocking', handler: async ({ params, location, context, abortController }) => {
     const { language } = params

@@ -113,9 +113,9 @@ export function ChannelYearbookView({ page }: { page: ChannelYearbookPage }) {
       </section>
     </div>
     {page.channel === 'games' && <Suspense fallback={<Skeleton className={styles.chartSkeleton} />}><GamesYearbookSections key={`${locale}/${page.mode}/${year}`}
-      selection={{ year, locale, mode: page.mode }} report={page.report} /></Suspense>}
+      selection={{ year, locale, mode: page.mode, snapshot: page.report }} report={page.report} /></Suspense>}
     {page.channel === 'sites' && <Suspense fallback={<Skeleton className={styles.chartSkeleton} />}><SitesYearbookSections
-      key={`${locale}/${page.mode}/${year}`} selection={{ year, locale, mode: page.mode }} report={page.report} /></Suspense>}
+      key={`${locale}/${page.mode}/${year}`} selection={{ year, locale, mode: page.mode, snapshot: page.report }} report={page.report} /></Suspense>}
   </article>
 }
 
