@@ -3,7 +3,18 @@ SELECT album_command(sqlc.arg(owner)::uuid,sqlc.arg(payload)::jsonb)::jsonb AS r
 -- name: Shares :one
 SELECT share_command(sqlc.arg(owner)::uuid,sqlc.arg(payload)::jsonb)::jsonb AS result;
 -- name: ShareGate :one
-SELECT id,owner,version,coalesce(password_hash,'')::text AS secret,CASE WHEN share_locked(owner,id,false) OR NOT EXISTS(SELECT FROM account_lifecycle WHERE id=gallery_shares.owner AND state='active' AND close_at IS NULL) THEN 'restricted' ELSE phase END::text AS phase,expires FROM gallery_shares WHERE slug=sqlc.arg(slug)::text;
+-- A public-to-the-link, already synchronized page can be authorized and
+-- projected in one snapshot. Passwords and dirty sources take the second
+-- step only after the Go gate succeeds.
+SELECT id,owner,version,coalesce(password_hash,'')::text AS secret,
+ CASE WHEN share_locked(owner,id,false) OR NOT EXISTS(
+   SELECT FROM account_lifecycle WHERE id=s.owner AND state='active' AND close_at IS NULL)
+   THEN 'restricted' ELSE phase END::text AS phase,expires,
+ CASE WHEN password_hash IS NULL AND (NOT s.sync OR share_synced(s))
+   THEN coalesce(share_projection(s,sqlc.arg(adult)::boolean,sqlc.arg(operation)::text,
+     sqlc.arg(idx)::integer,sqlc.narg(asset)::uuid,sqlc.arg(env)::text),'null'::jsonb)
+ END::jsonb AS projection
+FROM gallery_shares s WHERE slug=sqlc.arg(slug)::text;
 -- name: ShareVisit :one
 SELECT share_visit(sqlc.arg(slug)::text,sqlc.arg(revision)::bigint,sqlc.arg(adult)::boolean,sqlc.arg(operation)::text,
  sqlc.arg(idx)::integer,sqlc.narg(asset)::uuid,sqlc.arg(env)::text)::jsonb AS result;
@@ -23,3 +34,39 @@ UPDATE gallery_shares SET download='view',allow_save=false,strip=true,bulk=false
 
 -- name: DiscardImport :exec
 DELETE FROM share_imports WHERE intent=$1;
+
+-- name: ShareGrantCurrent :one
+-- Revalidate at delivery, after signing or loading any local media. Alias
+-- rotation on confirmation prevents a replacement inheriting an older grant.
+SELECT EXISTS (
+ SELECT FROM gallery_shares s WHERE s.id=sqlc.arg(link)::uuid AND s.version=sqlc.arg(revision)::bigint
+ AND share_available(s) AND (NOT s.sync OR share_synced(s))
+ AND (sqlc.arg(consent)::boolean OR NOT (s.nsfw OR EXISTS(
+   SELECT FROM share_members(s.id) WHERE adult AND NOT hidden)))
+ AND cardinality(sqlc.arg(aliases)::uuid[]) = (
+   SELECT count(*) FROM share_items m JOIN gallery_images i ON i.id=m.image AND i.content_id=m.pinned
+   WHERE m.link=s.id AND m.alias=ANY(sqlc.arg(aliases)::uuid[]) AND m.present AND NOT m.blocked
+   AND i.trash_id IS NULL AND i.pending_since IS NULL AND NOT EXISTS(
+     SELECT FROM share_current d WHERE d.owner=s.owner AND d.scope='content' AND d.digest=i.original_sha256))
+) AS valid;
+
+-- name: ApplyShareStats :execrows
+-- Reject stale replays even after receipt collection. The immutable payload
+-- and the receipt are applied atomically, including after an ambiguous commit.
+WITH batch AS (SELECT sqlc.arg(payload)::jsonb AS body),
+accepted AS (
+ INSERT INTO share_stat_batches(id)
+ SELECT (body->>'id')::uuid FROM batch
+ WHERE to_timestamp((body->>'at')::bigint) BETWEEN clock_timestamp()-interval '1 hour' AND clock_timestamp()+interval '5 minutes'
+ ON CONFLICT DO NOTHING RETURNING id)
+UPDATE gallery_shares s SET visits=s.visits+d.visits, downloads=s.downloads+d.downloads,
+ last_visit=greatest(s.last_visit,to_timestamp(nullif(d.last_ms,0)/1000.0))
+FROM batch b CROSS JOIN LATERAL jsonb_to_recordset(b.body->'rows')
+ AS d(link uuid,visits bigint,downloads bigint,last_ms bigint)
+WHERE s.id=d.link AND s.removed_at IS NULL AND EXISTS(SELECT FROM accepted);
+
+-- name: PruneShareStats :exec
+DELETE FROM share_stat_batches WHERE id IN (
+ SELECT id FROM share_stat_batches WHERE received_at<statement_timestamp()-interval '2 hours'
+ ORDER BY received_at LIMIT 64
+);

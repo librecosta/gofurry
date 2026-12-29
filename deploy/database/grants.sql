@@ -32,6 +32,7 @@ ORDER BY relname
 
 REVOKE INSERT, DELETE ON public.gallery_sweeps, public.gallery_proof_progress FROM gofurry_runtime;
 GRANT UPDATE ON public.gallery_sweeps, public.gallery_proof_progress TO gofurry_runtime;
+REVOKE UPDATE ON public.share_stat_batches FROM gofurry_runtime;
 REVOKE DELETE, UPDATE ON public.share_decisions FROM gofurry_runtime;
 GRANT UPDATE (ended_at, notified_at, expiry_notified_at) ON public.share_decisions TO gofurry_runtime;
 

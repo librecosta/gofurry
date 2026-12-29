@@ -253,12 +253,30 @@ type visit struct {
 	Expires     *time.Time  `json:"expires"`
 }
 
+// A concurrent sync uses NOWAIT. Release the connection before waiting;
+// the next attempt rechecks the link version and the committed generation.
+func readShare(ctx context.Context, q *dbgen.Queries, args dbgen.ShareVisitParams) ([]byte, error) {
+	until := time.Now().Add(2 * time.Second)
+	for delay := 5 * time.Millisecond; ; delay = min(100*time.Millisecond, 2*delay) {
+		raw, err := q.ShareVisit(ctx, args)
+		var pe *pgconn.PgError
+		if !errors.As(err, &pe) || pe.Code != "55P03" || time.Now().Add(delay).After(until) {
+			return raw, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(delay):
+		}
+	}
+}
+
 func (u *Uploader) Guest(ctx context.Context, q *dbgen.Queries, r GuestRequest, adult bool) (any, error) {
 	gate := func(reason string) fiber.Map { return fiber.Map{"gate": reason} }
 	if u == nil || u.box == nil || !r.Valid() {
 		return gate("missing"), nil
 	}
-	l, e := q.ShareGate(ctx, r.Slug)
+	l, e := q.ShareGate(ctx, dbgen.ShareGateParams{Slug: r.Slug, Adult: adult, Operation: r.Action, Idx: r.Page, Asset: r.Asset, Env: u.environment})
 	if errors.Is(e, pgx.ErrNoRows) {
 		return gate("missing"), nil
 	}
@@ -296,9 +314,12 @@ func (u *Uploader) Guest(ctx context.Context, q *dbgen.Queries, r GuestRequest, 
 			proof = u.seal(unlock{r.Slug, l.Version, time.Now().Add(30 * time.Minute).Unix()})
 		}
 	}
-	raw, e := q.ShareVisit(ctx, dbgen.ShareVisitParams{Slug: r.Slug, Revision: l.Version, Adult: adult, Operation: r.Action, Idx: r.Page, Asset: r.Asset, Env: u.environment})
-	if e != nil {
-		return nil, e
+	raw := l.Projection
+	if raw == nil {
+		raw, e = readShare(ctx, q, dbgen.ShareVisitParams{Slug: r.Slug, Revision: l.Version, Adult: adult, Operation: r.Action, Idx: r.Page, Asset: r.Asset, Env: u.environment})
+		if e != nil {
+			return nil, e
+		}
 	}
 	if len(raw) == 0 || string(raw) == "null" {
 		return gate("missing"), nil
@@ -314,8 +335,10 @@ func (u *Uploader) Guest(ctx context.Context, q *dbgen.Queries, r GuestRequest, 
 	if u.dev != nil {
 		endpoint = "/shared-media"
 	}
-	items := []fiber.Map{}
+	items := make([]fiber.Map, 0, len(v.Items))
+	aliases := make([]uuid.UUID, 0, len(v.Items))
 	for _, m := range v.Items {
+		aliases = append(aliases, m.ID)
 		variant := "thumbnail"
 		if r.Action == "preview" {
 			variant = "preview"
@@ -351,6 +374,16 @@ func (u *Uploader) Guest(ctx context.Context, q *dbgen.Queries, r GuestRequest, 
 		target.Item, target.Pinned, target.Adult = &m.ID, &m.Content, adult
 		items = append(items, fiber.Map{"report": u.seal(target), "id": m.ID, "name": m.Name, "path": m.Path, "author": m.Author, "source": m.Source,
 			"animated": m.Resources["original"].Animation != nil, "bytes": size.Bytes, "mime": size.MIME, "width": size.Width, "height": size.Height, "grant": token})
+	}
+	valid, err := q.ShareGrantCurrent(ctx, dbgen.ShareGrantCurrentParams{Link: l.ID, Revision: l.Version, Consent: adult, Aliases: aliases})
+	if err != nil {
+		return nil, err
+	}
+	if !valid {
+		return gate("missing"), nil
+	}
+	if r.Action == "visit" || r.Action == "download" && len(items) > 0 {
+		u.stats.record(ctx, l.ID, r.Action)
 	}
 	return fiber.Map{"report": linkReport, "proof": proof, "endpoint": endpoint, "items": items, "total": v.Total, "identity": v.Identity, "kind": v.Kind, "title": v.Title, "description": v.Description,
 		"download": v.Download, "strip": v.Strip, "save": v.Save, "bulk": v.Bulk}, nil

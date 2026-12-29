@@ -19,6 +19,7 @@ import (
 	citycatalog "github.com/librecosta/gofurry/services/api/internal/cities"
 	"github.com/librecosta/gofurry/services/api/internal/collection"
 	"github.com/librecosta/gofurry/services/api/internal/database"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/geoip"
 	"github.com/librecosta/gofurry/services/api/internal/handlers"
 	"github.com/librecosta/gofurry/services/api/internal/management"
@@ -210,9 +211,12 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		accounts.Support = tickets
 	}
 	routers.RegisterAccounts(s.App, accounts, cfg.Gallery)
+	var guest *gallery.Uploader
 	if cfg.Gallery != nil && galleryStore != nil && cfg.Server.WebReadToken != "" {
 		if u := gallery.NewUploader(cfg.Gallery); u != nil {
 			u.ShareDelivery(galleryStore, cfg.Server.WebReadToken)
+			u.TrackShares(shared, logger)
+			guest = u
 			if accounts != nil {
 				accounts.ReportTarget = u.Report
 			}
@@ -244,6 +248,9 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	}
 	s.App.Hooks().OnListen(func(data fiber.ListenData) error {
 		runCollection.Do(func() {
+			if guest != nil && pool != nil {
+				collectionWG.Go(func() { guest.RunShareStats(collectionCtx, dbgen.New(pool)) })
+			}
 			if accounts != nil {
 				collectionWG.Go(func() { accounts.Run(collectionCtx, logger) })
 				collectionWG.Go(func() { tickets.Run(collectionCtx, logger) })

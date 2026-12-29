@@ -48,7 +48,7 @@ func TestShareHistoryDeadlines(t *testing.T) {
 	act(paused, "forget", 409, "gallery_changed")
 	expire(paused, 2159)
 	paused = act(paused, "edit", 200, "")
-	if gate, e := q.ShareGate(ctx, paused.Slug); e != nil || gate.Phase != "paused" || gate.Expires.Valid {
+	if gate, e := q.ShareGate(ctx, dbgen.ShareGateParams{Slug: paused.Slug, Operation: "page", Env: "development"}); e != nil || gate.Phase != "paused" || gate.Expires.Valid {
 		t.Fatal("resumed without consent", e)
 	}
 	expired := create()
@@ -56,7 +56,7 @@ func TestShareHistoryDeadlines(t *testing.T) {
 	act(expired, "edit", 409, "share_expiry")
 	maintain()
 	check(expired, 1, 0)
-	if _, e := q.ShareGate(ctx, expired.Slug); !errors.Is(e, pgx.ErrNoRows) {
+	if _, e := q.ShareGate(ctx, dbgen.ShareGateParams{Slug: expired.Slug, Operation: "page", Env: "development"}); !errors.Is(e, pgx.ErrNoRows) {
 		t.Fatal("expired grant", e)
 	}
 	expire(expired, 4320)
@@ -66,7 +66,7 @@ func TestShareHistoryDeadlines(t *testing.T) {
 	expire(early, 1)
 	act(early, "forget", 200, "")
 	act(early, "edit", 409, "gallery_changed")
-	if _, e := q.ShareGate(ctx, early.Slug); !errors.Is(e, pgx.ErrNoRows) {
+	if _, e := q.ShareGate(ctx, dbgen.ShareGateParams{Slug: early.Slug, Operation: "page", Env: "development"}); !errors.Is(e, pgx.ErrNoRows) {
 		t.Fatal(e)
 	}
 	maintain()

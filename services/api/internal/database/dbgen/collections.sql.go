@@ -58,6 +58,30 @@ func (q *Queries) Albums(ctx context.Context, arg AlbumsParams) ([]byte, error) 
 	return result, err
 }
 
+const applyShareStats = `-- name: ApplyShareStats :execrows
+WITH batch AS (SELECT $1::jsonb AS body),
+accepted AS (
+ INSERT INTO share_stat_batches(id)
+ SELECT (body->>'id')::uuid FROM batch
+ WHERE to_timestamp((body->>'at')::bigint) BETWEEN clock_timestamp()-interval '1 hour' AND clock_timestamp()+interval '5 minutes'
+ ON CONFLICT DO NOTHING RETURNING id)
+UPDATE gallery_shares s SET visits=s.visits+d.visits, downloads=s.downloads+d.downloads,
+ last_visit=greatest(s.last_visit,to_timestamp(nullif(d.last_ms,0)/1000.0))
+FROM batch b CROSS JOIN LATERAL jsonb_to_recordset(b.body->'rows')
+ AS d(link uuid,visits bigint,downloads bigint,last_ms bigint)
+WHERE s.id=d.link AND s.removed_at IS NULL AND EXISTS(SELECT FROM accepted)
+`
+
+// Reject stale replays even after receipt collection. The immutable payload
+// and the receipt are applied atomically, including after an ambiguous commit.
+func (q *Queries) ApplyShareStats(ctx context.Context, payload []byte) (int64, error) {
+	result, err := q.db.Exec(ctx, applyShareStats, payload)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const attachImport = `-- name: AttachImport :execrows
 INSERT INTO share_imports(intent,link,version,item,pinned,adult)
  SELECT $1::uuid,$2::uuid,$3::bigint,$4::uuid,$5::uuid,$6::boolean
@@ -108,6 +132,18 @@ func (q *Queries) ImportValid(ctx context.Context, intent uuid.UUID) (bool, erro
 	return valid, err
 }
 
+const pruneShareStats = `-- name: PruneShareStats :exec
+DELETE FROM share_stat_batches WHERE id IN (
+ SELECT id FROM share_stat_batches WHERE received_at<statement_timestamp()-interval '2 hours'
+ ORDER BY received_at LIMIT 64
+)
+`
+
+func (q *Queries) PruneShareStats(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, pruneShareStats)
+	return err
+}
+
 const restrictLink = `-- name: RestrictLink :execrows
 UPDATE gallery_shares SET download='view',allow_save=false,strip=true,bulk=false,
  identity_visible=false,names=false,credits=false,paths=false,version=version+1,updated_at=now()
@@ -130,20 +166,48 @@ func (q *Queries) RestrictLink(ctx context.Context, arg RestrictLinkParams) (int
 }
 
 const shareGate = `-- name: ShareGate :one
-SELECT id,owner,version,coalesce(password_hash,'')::text AS secret,CASE WHEN share_locked(owner,id,false) OR NOT EXISTS(SELECT FROM account_lifecycle WHERE id=gallery_shares.owner AND state='active' AND close_at IS NULL) THEN 'restricted' ELSE phase END::text AS phase,expires FROM gallery_shares WHERE slug=$1::text
+SELECT id,owner,version,coalesce(password_hash,'')::text AS secret,
+ CASE WHEN share_locked(owner,id,false) OR NOT EXISTS(
+   SELECT FROM account_lifecycle WHERE id=s.owner AND state='active' AND close_at IS NULL)
+   THEN 'restricted' ELSE phase END::text AS phase,expires,
+ CASE WHEN password_hash IS NULL AND (NOT s.sync OR share_synced(s))
+   THEN coalesce(share_projection(s,$1::boolean,$2::text,
+     $3::integer,$4::uuid,$5::text),'null'::jsonb)
+ END::jsonb AS projection
+FROM gallery_shares s WHERE slug=$6::text
 `
 
-type ShareGateRow struct {
-	ID      uuid.UUID          `json:"id"`
-	Owner   uuid.UUID          `json:"owner"`
-	Version int64              `json:"version"`
-	Secret  string             `json:"secret"`
-	Phase   string             `json:"phase"`
-	Expires pgtype.Timestamptz `json:"expires"`
+type ShareGateParams struct {
+	Adult     bool       `json:"adult"`
+	Operation string     `json:"operation"`
+	Idx       int32      `json:"idx"`
+	Asset     *uuid.UUID `json:"asset"`
+	Env       string     `json:"env"`
+	Slug      string     `json:"slug"`
 }
 
-func (q *Queries) ShareGate(ctx context.Context, slug string) (ShareGateRow, error) {
-	row := q.db.QueryRow(ctx, shareGate, slug)
+type ShareGateRow struct {
+	ID         uuid.UUID          `json:"id"`
+	Owner      uuid.UUID          `json:"owner"`
+	Version    int64              `json:"version"`
+	Secret     string             `json:"secret"`
+	Phase      string             `json:"phase"`
+	Expires    pgtype.Timestamptz `json:"expires"`
+	Projection []byte             `json:"projection"`
+}
+
+// A public-to-the-link, already synchronized page can be authorized and
+// projected in one snapshot. Passwords and dirty sources take the second
+// step only after the Go gate succeeds.
+func (q *Queries) ShareGate(ctx context.Context, arg ShareGateParams) (ShareGateRow, error) {
+	row := q.db.QueryRow(ctx, shareGate,
+		arg.Adult,
+		arg.Operation,
+		arg.Idx,
+		arg.Asset,
+		arg.Env,
+		arg.Slug,
+	)
 	var i ShareGateRow
 	err := row.Scan(
 		&i.ID,
@@ -152,8 +216,44 @@ func (q *Queries) ShareGate(ctx context.Context, slug string) (ShareGateRow, err
 		&i.Secret,
 		&i.Phase,
 		&i.Expires,
+		&i.Projection,
 	)
 	return i, err
+}
+
+const shareGrantCurrent = `-- name: ShareGrantCurrent :one
+SELECT EXISTS (
+ SELECT FROM gallery_shares s WHERE s.id=$1::uuid AND s.version=$2::bigint
+ AND share_available(s) AND (NOT s.sync OR share_synced(s))
+ AND ($3::boolean OR NOT (s.nsfw OR EXISTS(
+   SELECT FROM share_members(s.id) WHERE adult AND NOT hidden)))
+ AND cardinality($4::uuid[]) = (
+   SELECT count(*) FROM share_items m JOIN gallery_images i ON i.id=m.image AND i.content_id=m.pinned
+   WHERE m.link=s.id AND m.alias=ANY($4::uuid[]) AND m.present AND NOT m.blocked
+   AND i.trash_id IS NULL AND i.pending_since IS NULL AND NOT EXISTS(
+     SELECT FROM share_current d WHERE d.owner=s.owner AND d.scope='content' AND d.digest=i.original_sha256))
+) AS valid
+`
+
+type ShareGrantCurrentParams struct {
+	Link     uuid.UUID   `json:"link"`
+	Revision int64       `json:"revision"`
+	Consent  bool        `json:"consent"`
+	Aliases  []uuid.UUID `json:"aliases"`
+}
+
+// Revalidate at delivery, after signing or loading any local media. Alias
+// rotation on confirmation prevents a replacement inheriting an older grant.
+func (q *Queries) ShareGrantCurrent(ctx context.Context, arg ShareGrantCurrentParams) (bool, error) {
+	row := q.db.QueryRow(ctx, shareGrantCurrent,
+		arg.Link,
+		arg.Revision,
+		arg.Consent,
+		arg.Aliases,
+	)
+	var valid bool
+	err := row.Scan(&valid)
+	return valid, err
 }
 
 const shareVisit = `-- name: ShareVisit :one

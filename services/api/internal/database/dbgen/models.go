@@ -155,15 +155,16 @@ type CurrentGameAssetMigration struct {
 }
 
 type GalleryAlbum struct {
-	ID          uuid.UUID          `json:"id"`
-	Owner       uuid.UUID          `json:"owner"`
-	Name        string             `json:"name"`
-	Description string             `json:"description"`
-	Cover       *uuid.UUID         `json:"cover"`
-	Rank        int64              `json:"rank"`
-	Version     int64              `json:"version"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ID            uuid.UUID          `json:"id"`
+	Owner         uuid.UUID          `json:"owner"`
+	Name          string             `json:"name"`
+	Description   string             `json:"description"`
+	Cover         *uuid.UUID         `json:"cover"`
+	Rank          int64              `json:"rank"`
+	Version       int64              `json:"version"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	ShareRevision int64              `json:"share_revision"`
 }
 
 type GalleryCleanup struct {
@@ -178,17 +179,18 @@ type GalleryCleanup struct {
 }
 
 type GalleryFolder struct {
-	ID          uuid.UUID          `json:"id"`
-	UserID      uuid.UUID          `json:"user_id"`
-	ParentID    *uuid.UUID         `json:"parent_id"`
-	Name        string             `json:"name"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
-	SortOrder   int64              `json:"sort_order"`
-	TrashID     *uuid.UUID         `json:"trash_id"`
-	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
-	Origin      []byte             `json:"origin"`
-	RebuiltFrom *uuid.UUID         `json:"rebuilt_from"`
+	ID            uuid.UUID          `json:"id"`
+	UserID        uuid.UUID          `json:"user_id"`
+	ParentID      *uuid.UUID         `json:"parent_id"`
+	Name          string             `json:"name"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	SortOrder     int64              `json:"sort_order"`
+	TrashID       *uuid.UUID         `json:"trash_id"`
+	DeletedAt     pgtype.Timestamptz `json:"deleted_at"`
+	Origin        []byte             `json:"origin"`
+	RebuiltFrom   *uuid.UUID         `json:"rebuilt_from"`
+	ShareRevision int64              `json:"share_revision"`
 }
 
 type GalleryImage struct {
@@ -1076,6 +1078,18 @@ type ShareReport struct {
 	Declared bool        `json:"declared"`
 	Rated    pgtype.Bool `json:"rated"`
 	CaseKey  string      `json:"case_key"`
+}
+
+type ShareStatBatch struct {
+	ID         uuid.UUID          `json:"id"`
+	ReceivedAt pgtype.Timestamptz `json:"received_at"`
+}
+
+type ShareSyncState struct {
+	Link     uuid.UUID `json:"link"`
+	Revision int64     `json:"revision"`
+	Capacity int32     `json:"capacity"`
+	Overflow bool      `json:"overflow"`
 }
 
 type Site struct {

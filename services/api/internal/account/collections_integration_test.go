@@ -221,7 +221,7 @@ func TestShareSyncAndRestore(t *testing.T) {
 	}
 	visit(rotated, 2)
 	a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"edit","id":%q,"version":%d,"options":{"download":"preview","strip":true,"nsfw":false},"password":"updated"}`, rotated.ID, rotated.Version), 200, "")
-	gate, e := dbgen.New(a.pool).ShareGate(t.Context(), rotated.Slug)
+	gate, e := dbgen.New(a.pool).ShareGate(t.Context(), dbgen.ShareGateParams{Slug: rotated.Slug, Operation: "page", Env: "development"})
 	if e != nil || gate.Secret == "" || gate.Secret == "updated" || gate.Version <= rotated.Version {
 		t.Fatal("password reset", e)
 	}

@@ -17,6 +17,7 @@ const (
 )
 
 type Uploader struct {
+	stats       *shareStats
 	box         cipher.AEAD
 	dev         *storage.Store
 	environment string
