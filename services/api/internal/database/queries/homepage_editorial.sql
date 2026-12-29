@@ -45,7 +45,9 @@ ORDER BY wanted.position LIMIT 6;
 
 -- name: PublicHomepageGames :many
 SELECT (game_public_card_summary(g.id,g.public_id,g.slug,g.first_published_at,sqlc.arg(locale)::text)
- || jsonb_build_object('genres',game_taxonomy_genres(g.published_information),'free_distribution',game_free_distribution(g.id)))::jsonb AS card
+ || jsonb_build_object('genres',game_taxonomy_genres(g.published_information),
+    'systems',game_runtime_platforms(g.id),'platforms',game_channel_sources(g.id,false),
+    'free_distribution',game_free_distribution(g.id)))::jsonb AS card
 FROM unnest(sqlc.arg(public_ids)::text[]) WITH ORDINALITY wanted(public_id,position)
 JOIN game_channel_public g ON g.public_id=wanted.public_id
 ORDER BY wanted.position LIMIT 6;

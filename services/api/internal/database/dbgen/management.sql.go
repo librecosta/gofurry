@@ -25,7 +25,7 @@ WITH page AS MATERIALIZED (
 SELECT c.public_id,c.status,c.updated_at,c.name,coalesce(f.slot,'')::text AS featured_slot,
  stats.effective,stats.sfw,stats.nsfw
 FROM page c
-LEFT JOIN game_channel_features f ON f.entity_id=c.id AND f.slot IN ('collection_1','collection_2','collection_3')
+LEFT JOIN game_channel_features f ON f.entity_id=c.id
 CROSS JOIN LATERAL (
  SELECT count(*)::bigint AS effective,count(*) FILTER (WHERE g.content_rating='sfw')::bigint AS sfw,
   count(*) FILTER (WHERE g.content_rating='nsfw')::bigint AS nsfw

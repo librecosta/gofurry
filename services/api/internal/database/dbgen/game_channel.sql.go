@@ -103,7 +103,8 @@ func (q *Queries) EffectivePublishedGameCollectionMembers(ctx context.Context, c
 
 const featuredGameCollections = `-- name: FeaturedGameCollections :many
 SELECT c.public_id,c.slug,c.localizations,c.first_published_at FROM game_channel_features f
-JOIN game_collections c ON c.id=f.entity_id AND c.status='published' WHERE f.slot IN ('collection_1','collection_2','collection_3') ORDER BY f.slot
+JOIN game_collections c ON c.id=f.entity_id AND c.status='published'
+ORDER BY f.slot
 `
 
 type FeaturedGameCollectionsRow struct {
@@ -705,7 +706,7 @@ WITH collections AS MATERIALIZED (
  WHERE status='published' AND (first_published_at IS NULL OR first_published_at<=$2::timestamptz)
 ), visible AS MATERIALIZED (
  -- Use the same publication authority as detail members and game profiles.
- SELECT m.collection_id,m.game_id,m.position,g.public_id,g.first_published_at
+ SELECT m.collection_id,m.game_id,m.position,g.public_id
  FROM collections c JOIN game_collection_effective_members m ON m.collection_id=c.id
  JOIN game_channel_public g ON g.id=m.game_id
  WHERE g.first_published_at IS NULL OR g.first_published_at<=$2::timestamptz
@@ -728,7 +729,8 @@ WITH collections AS MATERIALIZED (
   WHEN 'members_desc' THEN -m.member_count WHEN 'members_asc' THEN m.member_count ELSE 0 END::bigint AS ordering
  FROM matched m
 ), picked AS MATERIALIZED (
- SELECT r.id, r.public_id, r.slug, r.localizations, r.first_published_at, r.member_count, r.name_key, r.bucket, r.ordering FROM ranked r
+ SELECT r.id, r.public_id, r.slug, r.localizations, r.first_published_at, r.member_count, r.name_key, r.bucket, r.ordering,extract(epoch FROM date_trunc('week',$2::timestamptz,'UTC'))::bigint AS week_seed
+ FROM ranked r
  WHERE NOT $5::boolean OR (r.bucket,r.ordering)>($6::integer,$7::bigint)
  OR ((r.bucket,r.ordering)=($6,$7) AND (
   ($1::text='name_desc' AND r.name_key<$8::text COLLATE "C")
@@ -751,8 +753,11 @@ WITH collections AS MATERIALIZED (
  FROM artwork_slots
 ), previews AS (
  SELECT m.collection_id,m.public_id,a.cover,a.portrait,
+ -- Pinned positions come first. Shuffle automatic picks per collection and UTC week.
  row_number() OVER (PARTITION BY m.collection_id ORDER BY m.position NULLS LAST,
-  (a.portrait IS NOT NULL) DESC,m.first_published_at DESC NULLS LAST,m.public_id) AS priority
+  (a.portrait IS NOT NULL) DESC,
+  CASE WHEN m.position IS NULL THEN hashtextextended(p.public_id || ':' || m.public_id,p.week_seed) END,
+  m.public_id) AS priority
  FROM picked p JOIN visible m ON m.collection_id=p.id JOIN artwork a ON a.game_id=m.game_id
  WHERE a.cover IS NOT NULL OR a.portrait IS NOT NULL
 ), distinct_previews AS (
@@ -909,7 +914,7 @@ func (q *Queries) PublicGameCollection(ctx context.Context, publicID string) (Ga
 
 const readGameChannelFeatures = `-- name: ReadGameChannelFeatures :many
 SELECT f.slot,f.revision,coalesce(c.public_id,'')::text AS public_id FROM game_channel_features f
-LEFT JOIN game_collections c ON c.id=f.entity_id AND f.slot IN ('collection_1','collection_2','collection_3')
+LEFT JOIN game_collections c ON c.id=f.entity_id
 ORDER BY f.slot
 `
 

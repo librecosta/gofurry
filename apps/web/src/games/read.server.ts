@@ -8,8 +8,6 @@ import type { ShowcaseSlide } from './game-showcase'
 import type { Delivery } from '../advertising/delivery'
 import { relayOverviewRead } from '../catalog/game-overview-relay.server'
 
-export { editorialLabel, gameCardSummary } from './contracts'
-
 async function readOverviewResource<T>(request: Request, locale: Locale, resource: 'advertising' | 'games/showcase'): Promise<T[]> {
   const url = new URL('/api/v1/' + resource, request.url)
   url.searchParams.set('locale', locale)

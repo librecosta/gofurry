@@ -1,5 +1,5 @@
 import { isPublicID } from '../catalog/public-path'
-import { datedTimelinePhases, editorialCode, publicSlug, undatedTimelinePhases, type Collection, type CollectionList, type CollectionPreviewGame, type CollectionSummary, type Directory, type EditorialLabel, type Game, type GameCardSummary, type GameTimeline, type List, type Summary } from './data'
+import { datedTimelinePhases, editorialCode, publicSlug, undatedTimelinePhases, type Collection, type CollectionList, type CollectionPreviewGame, type CollectionSummary, type Directory, type EditorialLabel, type Game, type GameCardData, type GameTimeline, type List, type Summary } from './data'
 import { publishedMediaURL } from './published-media'
 
 export function record(value: unknown): value is Record<string, unknown> {
@@ -19,14 +19,17 @@ export function editorialLabel(value: unknown): value is EditorialLabel {
     typeof value.name === 'string' && value.name.length > 0
 }
 
-export function gameCardSummary(value: unknown): value is GameCardSummary {
+export function gameCard(value: unknown): value is GameCardData {
   return summary(value) && 'editorial_tags' in value && Array.isArray(value.editorial_tags) &&
-    value.editorial_tags.length <= 3 && value.editorial_tags.every(editorialLabel)
+    value.editorial_tags.length <= 3 && value.editorial_tags.every(editorialLabel) &&
+    'platforms' in value && Array.isArray(value.platforms) &&
+    value.platforms.every(source => record(source) && typeof source.platform_code === 'string') &&
+    'genres' in value && Array.isArray(value.genres) && value.genres.every(code => typeof code === 'string') &&
+    'systems' in value && Array.isArray(value.systems) && value.systems.every(code => typeof code === 'string')
 }
 
 export function game(value: unknown): value is Game {
-  return gameCardSummary(value) && 'platforms' in value && Array.isArray(value.platforms) && 'genres' in value && Array.isArray(value.genres) &&
-    'systems' in value && Array.isArray(value.systems) && 'release_state' in value &&
+  return gameCard(value) && 'release_state' in value &&
     ['released','upcoming','unknown'].some(phase => phase === value.release_state) &&
     (!('timeline' in value) || gameTimeline(value.timeline))
 }

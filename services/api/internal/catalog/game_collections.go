@@ -301,7 +301,7 @@ func (s *Service) GameChannelFeatures(ctx context.Context) ([]dbgen.ReadGameChan
 
 func (s *Service) SetGameChannelFeature(ctx context.Context, slot, id string, rev int64) (int64, error) {
 	switch slot {
-	case "collection_1", "collection_2", "collection_3":
+	case "collection_1", "collection_2", "collection_3", "collection_4", "collection_5":
 	default:
 		return 0, ErrInvalid
 	}

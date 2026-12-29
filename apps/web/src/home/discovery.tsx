@@ -1,14 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
-import { motion, useReducedMotion, type Variants } from 'motion/react'
 import { entityPath } from '../catalog/public-path'
-import { GameCardValue, GameGenres } from '../games/game-card'
-import { displayCopy, gamePath, mediaURL, type EditorialLabel, type GameCardSummary } from '../games/data'
+import { GameCard } from '../games/game-card'
+import { displayCopy, gamePath, type EditorialLabel, type GameCardData } from '../games/data'
 import { text as gamesCopy } from '../games/messages'
 import { localizedPath, type Locale } from '../locale-path'
-import { Metadata, SectionHeader } from '../main/ui/editorial'
-import { MediaFrame } from '../main/ui/media-frame'
+import { SectionHeader } from '../main/ui/editorial'
 import { SiteLogo } from '../navigation/cards'
 import { SiteOperatingBadge } from '../navigation/site-operating'
 import { directoryPath, type Card } from '../navigation/data'
@@ -19,25 +17,17 @@ const copy = {
   en: {
     featuredSites: 'Featured Sites', featuredGames: 'Featured Games',
     exploreSites: 'Explore sites', exploreGames: 'Explore games', interest: 'Explore More', sites: 'Sites',
-    noCover: 'No cover available', coverUnavailable: 'Cover unavailable',
   },
   zh: {
     featuredSites: '精选网站', featuredGames: '精选游戏',
     exploreSites: '探索网站', exploreGames: '探索游戏', interest: '探索更多', sites: '网站',
-    noCover: '暂无封面', coverUnavailable: '封面不可用',
   },
 }
 
-const coverMotion = {
-  rest: { scale: 1, transition: { duration: 0.2, ease: 'easeOut' } },
-  hover: { scale: 1.025, transition: { duration: 0.2, ease: 'easeOut' } },
-} satisfies Variants
-
 type DiscoveryContext = { locale: Locale }
 
-export function FeaturedDiscovery({ locale, sites, games }: DiscoveryContext & { sites: Card[]; games: (GameCardSummary & { genres?: string[] })[] }) {
+export function FeaturedDiscovery({ locale, sites, games }: DiscoveryContext & { sites: Card[]; games: GameCardData[] }) {
   const labels = copy[locale]
-  const reducedMotion = useReducedMotion()
   if (!sites.length && !games.length) return null
 
   return <div className={styles.featured} data-paired={Boolean(sites.length && games.length) || undefined}>
@@ -66,21 +56,9 @@ export function FeaturedDiscovery({ locale, sites, games }: DiscoveryContext & {
       <SectionHeader title={labels.featuredGames} id="featured-games"
         action={{ label: labels.exploreGames, href: gamePath('home', locale), internal: true }} />
       <ul className={styles.gameList} role="list">
-        {games.map(game => {
-          const { name, locale: language } = displayCopy(game, locale)
-          return <motion.li key={game.public_id} initial={false} animate="rest" whileHover={reducedMotion ? undefined : 'hover'}>
-            <Link className={styles.gameLink} to={entityPath('games', game.public_id, game.slug, locale)} preload={false}>
-              <MediaFrame ratio="game" src={mediaURL(game.cover?.thumbnail_url ?? game.cover?.full_url)} alt="" loading="lazy"
-                emptyLabel={labels.noCover} errorLabel={labels.coverUnavailable} imageVariants={coverMotion} />
-              <div className={styles.gameCopy}>
-                <h3 lang={language}>{name}</h3>
-                {game.genres?.length ? <GameGenres game={game} />
-                  : <Metadata items={game.editorial_tags.map(tag => ({ text: tag.name }))} />}
-                <GameCardValue game={game} locale={locale} />
-              </div>
-            </Link>
-          </motion.li>
-        })}
+        {games.map(game => <li key={game.public_id}>
+          <GameCard game={game} locale={locale} />
+        </li>)}
       </ul>
     </section>}
   </div>

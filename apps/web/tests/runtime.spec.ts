@@ -1,4 +1,115 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
+import { mainContentEndpoint } from '../src/content-preference'
+import { setContentMode } from './content-confirmation'
+
+// Headless Chromium keeps every Playwright tab foregrounded.
+async function switchTabs(page: Page) {
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('blur'))
+    for (const hidden of [true, false]) {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: hidden ? 'hidden' : 'visible' })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    Reflect.deleteProperty(document, 'hidden')
+    Reflect.deleteProperty(document, 'visibilityState')
+    window.dispatchEvent(new Event('focus'))
+  })
+}
+
+async function holdContentCheck(page: Page) {
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.route(mainContentEndpoint, async route => {
+    await pending
+    await route.continue()
+  })
+  return release
+}
+
+for (const mode of ['SFW', 'NSFW'] as const) {
+  test('Main stays visible while rechecking ' + mode + ' after tab switches', async ({ page, context, baseURL }) => {
+    if (mode === 'NSFW') await setContentMode(context.request, baseURL!, mode)
+    let documents = 0
+    page.on('request', request => { if (request.isNavigationRequest()) documents++ })
+    await page.goto('/terms')
+    await expect(page.locator('html')).toHaveAttribute('data-content-mode', mode)
+    await page.getByRole('button', { name: 'Got it' }).click()
+    const search = page.locator('header input')
+    await search.fill('Cedar')
+    const y = await page.evaluate(() => { window.scrollTo(0, 600); return window.scrollY })
+    expect(y).toBeGreaterThan(0)
+    const release = await holdContentCheck(page)
+    const checking = page.waitForRequest(mainContentEndpoint)
+    await switchTabs(page)
+    await checking
+    await switchTabs(page)
+    const checked = page.waitForResponse(mainContentEndpoint)
+    try {
+      // Sample before releasing the response. Waiting for visibility would miss the flash.
+      expect(await page.locator('header, header nav, main').evaluateAll(nodes =>
+        nodes.map(node => getComputedStyle(node).visibility))).toEqual(['visible', 'visible', 'visible'])
+    } finally {
+      release()
+    }
+    expect((await checked).status()).toBe(200)
+    expect(await page.evaluate(() => window.scrollY)).toBe(y)
+    await expect(search).toHaveValue('Cedar')
+    await page.keyboard.press('Escape')
+    await page.locator('footer a[href="/privacy"]').first().click()
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('GoFurry Privacy Policy')
+    expect(documents).toBe(1)
+  })
+}
+
+test('Main keeps a current confirmation through a temporary failure and rechecks on return', async ({ page, context, baseURL }) => {
+  await setContentMode(context.request, baseURL!, 'NSFW')
+  await page.goto('/terms')
+  await expect(page.getByRole('button', { name: 'Preferences', exact: true })).toBeEnabled()
+  const header = await page.locator('header').elementHandle()
+  await page.route(mainContentEndpoint, route => route.fulfill({ status: 503 }), { times: 1 })
+  for (const status of [503, 200]) {
+    const checked = page.waitForResponse(mainContentEndpoint)
+    await switchTabs(page)
+    expect((await checked).status()).toBe(status)
+    expect(await header.isVisible()).toBe(true)
+  }
+  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'NSFW')
+})
+
+for (const reason of ['expiry', 'mode change', 'history restore'] as const) {
+  test('Main protects confirmed content immediately on ' + reason, async ({ page, context, baseURL }) => {
+    await setContentMode(context.request, baseURL!, 'NSFW')
+    await page.goto('/terms')
+    await expect(page.getByRole('button', { name: 'Preferences', exact: true })).toBeEnabled()
+    await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'NSFW')
+    const release = await holdContentCheck(page)
+    const checking = page.waitForRequest(mainContentEndpoint)
+    if (reason === 'expiry') {
+      await context.clearCookies({ name: 'gf-nsfw-confirmation' })
+      await page.clock.setFixedTime(Date.now() + 366 * 86_400_000)
+      await switchTabs(page)
+    } else if (reason === 'mode change') {
+      await setContentMode(context.request, baseURL!, 'SFW')
+      await page.evaluate(() => {
+        const channel = new BroadcastChannel('gf-main-content')
+        channel.postMessage(null)
+        channel.close()
+      })
+    } else {
+      await context.clearCookies({ name: 'gf-nsfw-confirmation' })
+      await page.evaluate(() => {
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+      })
+    }
+    await checking
+    expect(await page.locator('main').isVisible()).toBe(false)
+    release()
+    await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
+    await expect(page.locator('main')).toBeVisible()
+  })
+}
 
 test('SSR sends metadata, content and extracted CSS before hydration', async ({ request, browser }) => {
   const response = await request.get('/')
