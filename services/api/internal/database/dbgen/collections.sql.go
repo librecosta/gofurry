@@ -121,6 +121,50 @@ func (q *Queries) DiscardImport(ctx context.Context, intent uuid.UUID) error {
 	return err
 }
 
+const gallerySharedImages = `-- name: GallerySharedImages :many
+WITH candidates AS MATERIALIZED (
+ SELECT m.image,m.link
+ FROM unnest($1::uuid[]) AS page(id)
+ JOIN share_items m ON m.owner=$2::uuid AND m.image=page.id
+ JOIN gallery_images i ON i.id=page.id AND i.user_id=m.owner AND i.content_id=m.pinned
+ WHERE m.present AND NOT m.blocked AND i.trash_id IS NULL AND i.pending_since IS NULL
+   AND NOT EXISTS (SELECT FROM share_current b WHERE b.owner=m.owner
+                   AND b.scope='content' AND b.digest=i.original_sha256)
+), available AS MATERIALIZED (
+ SELECT s.id FROM (SELECT DISTINCT link FROM candidates) links
+ JOIN gallery_shares s ON s.id=links.link AND s.owner=$2
+ WHERE share_available(s) AND share_synced(s)
+)
+SELECT DISTINCT c.image FROM candidates c JOIN available v ON v.id=c.link
+`
+
+type GallerySharedImagesParams struct {
+	Images []uuid.UUID `json:"images"`
+	Owner  uuid.UUID   `json:"owner"`
+}
+
+// The caller has already selected a visible page of confirmed images.
+// Check each candidate link once. Never synchronize a dirty scope on browse.
+func (q *Queries) GallerySharedImages(ctx context.Context, arg GallerySharedImagesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, gallerySharedImages, arg.Images, arg.Owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var image uuid.UUID
+		if err := rows.Scan(&image); err != nil {
+			return nil, err
+		}
+		items = append(items, image)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const importValid = `-- name: ImportValid :one
 SELECT NOT EXISTS(SELECT FROM share_imports WHERE intent=$1 AND NOT share_import_valid(link,version,item,pinned,adult)) AS valid
 `
@@ -142,6 +186,39 @@ DELETE FROM share_stat_batches WHERE id IN (
 func (q *Queries) PruneShareStats(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, pruneShareStats)
 	return err
+}
+
+const reorderAlbums = `-- name: ReorderAlbums :one
+WITH slots AS MATERIALIZED (
+ SELECT id,rank,row_number() OVER (ORDER BY rank,id) AS pos
+ FROM gallery_albums WHERE owner=$1::uuid ORDER BY rank,id LIMIT 501
+), accepted AS (
+ SELECT array_agg(id ORDER BY pos)=$2::uuid[]
+   AND count(*) <= (SELECT p.albums FROM users u JOIN storage_policy p ON p.tier=u.membership_tier
+                     WHERE u.id=$1) AS ok FROM slots
+), moved AS (
+ UPDATE gallery_albums a SET rank=s.rank
+ FROM slots s JOIN unnest($3::uuid[]) WITH ORDINALITY AS wanted(id,pos) ON wanted.pos=s.pos
+ WHERE (SELECT ok FROM accepted) AND a.owner=$1 AND a.id=wanted.id AND a.rank<>s.rank
+ RETURNING a.id
+)
+SELECT coalesce(ok,false)::boolean AS accepted FROM accepted
+`
+
+type ReorderAlbumsParams struct {
+	Owner       uuid.UUID   `json:"owner"`
+	Previous    []uuid.UUID `json:"previous"`
+	Arrangement []uuid.UUID `json:"arrangement"`
+}
+
+// WithUser serializes collection writes for this owner. Compare the full
+// sequence under that lock, then reuse existing rank slots without touching
+// album content versions, timestamps or dynamic sharing revisions.
+func (q *Queries) ReorderAlbums(ctx context.Context, arg ReorderAlbumsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, reorderAlbums, arg.Owner, arg.Previous, arg.Arrangement)
+	var accepted bool
+	err := row.Scan(&accepted)
+	return accepted, err
 }
 
 const restrictLink = `-- name: RestrictLink :execrows

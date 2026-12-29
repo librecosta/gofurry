@@ -76,6 +76,16 @@ func (u *Uploader) Images(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 		}
 		result["members"] = members
 	}
+	shared := make(map[uuid.UUID]bool)
+	if len(ids) > 0 {
+		matches, e := q.GallerySharedImages(ctx, dbgen.GallerySharedImagesParams{Owner: user, Images: ids})
+		if e != nil {
+			return nil, e
+		}
+		for _, id := range matches {
+			shared[id] = true
+		}
+	}
 	tags, err := imageTags(ctx, q, user, ids)
 	if err != nil {
 		return nil, err
@@ -88,7 +98,7 @@ func (u *Uploader) Images(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 			return nil, err
 		}
 		m := resources["original"]
-		images = append(images, fiber.Map{"id": row.ID, "content_id": row.ContentID, "protected": row.Protected, "folder_id": row.FolderID, "original_filename": row.OriginalFilename,
+		images = append(images, fiber.Map{"id": row.ID, "content_id": row.ContentID, "protected": row.Protected, "shared": shared[row.ID], "folder_id": row.FolderID, "original_filename": row.OriginalFilename,
 			"author_name": row.AuthorName, "source_host": row.SourceHost, "tag_ids": tags[row.ID],
 			"animation": m.Animation, "taken_at": row.TakenAt, "camera_local": row.CameraLocal,
 			"mime": m.MIME, "bytes": row.OriginalBytes, "width": m.Width, "height": m.Height, "source_url": row.SourceUrl,

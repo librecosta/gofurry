@@ -2,13 +2,14 @@ import { PrivacyField } from '../gallery/uploads/PrivacyField'
 import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
+import { BookOpenIcon } from '@phosphor-icons/react/dist/csr/BookOpen'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
 import { HardDriveIcon } from '@phosphor-icons/react/dist/csr/HardDrive'
 import { ListIcon } from '@phosphor-icons/react/dist/csr/List'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { follow, overviewPath } from '../../app/routes/navigation'
-import { settingsPaths, type Section } from '../../app/routes/paths'
+import { guidePath, settingsPaths, type Section } from '../../app/routes/paths'
 import { GeneralFields } from '../../app/shell/menus'
 import { useMobile } from '../../app/shell/useMobile'
 import { copy, defaultLanguage, type Locale, type usePreferences } from '../../i18n/preferences'
@@ -33,16 +34,27 @@ import { StorageDetails, type StorageProps } from './StorageDetails'
 import styles from './Settings.module.scss'
 
 type Navigation = { locale: Locale; close?: () => void }
+export function GuideLink({ locale, close, gallery = false }: Navigation & { gallery?: boolean }) {
+  return (
+    <NavItem
+      icon={BookOpenIcon}
+      label={locale === 'zh' ? '使用指南' : 'User guide'}
+      href={guidePath + (gallery ? 'gallery/introduction/' : '')}
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => follow(event, close)}
+    />
+  )
+}
 export function SettingsLink({ locale, close }: Navigation) {
   const mobile = useMobile()
   if (mobile && !close) return null
   return (
     <div className={close ? undefined : styles.link}>
+      <GuideLink locale={locale} close={close} />
       <NavItem
         icon={GearIcon}
         label={copy[locale].settings}
         href={settingsPaths.general}
-        onClick={event => follow(event, close)}
+        onClick={(event: MouseEvent<HTMLAnchorElement>) => follow(event, close)}
       />
     </div>
   )
@@ -226,10 +238,10 @@ export function SettingsPage({
     if (!general) return p.restore()
     preferences.changeLocale(defaultLanguage())
     preferences.changeTheme('system')
-    preferences.changeScrollBehavior('pinned')
+    preferences.changeScrollBehavior('compact')
   }
   const unchanged = general
-    ? locale === defaultLanguage() && theme === 'system' && scrollBehavior === 'pinned'
+    ? locale === defaultLanguage() && theme === 'system' && scrollBehavior === 'compact'
     : p.isDefault
   return (
     <main ref={main} className={styles.main} data-workspace-design="" data-surface="canvas">

@@ -17,6 +17,7 @@ type readURL struct {
 	Expires time.Time `json:"expires_at"`
 }
 type imageResult struct {
+	Shared    bool      `json:"shared"`
 	Content   string    `json:"content_id"`
 	Protected bool      `json:"protected"`
 	Author    string    `json:"author_name"`

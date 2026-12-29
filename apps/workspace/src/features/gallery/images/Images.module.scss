@@ -4,6 +4,7 @@
   align-items: flex-start;
 }
 .tile {
+  container: photo / inline-size;
   position: relative;
   user-select: none;
   border-radius: var(--radius-sm);
@@ -124,6 +125,8 @@
   inset-block-end: var(--gap-4);
   max-inline-size: calc(100% - var(--gap-8));
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--text-primary);
   background: var(--surface);
   font: var(--font-caption);
@@ -158,11 +161,85 @@
 }
 .inAlbum {
   position: absolute;
-  inset-inline-start: var(--gap-8);
+  inset-inline-start: 36px;
   inset-block-start: var(--gap-8);
   background: var(--canvas);
   padding: 2px 5px;
   font-size: 12px;
   border-radius: var(--radius-sm);
   pointer-events: none;
+}
+
+.protected,
+.shared {
+  position: absolute;
+  inset-inline-end: var(--gap-8);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: rgb(16 18 23 / 72%);
+  color: white;
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+.protected {
+  inset-block-start: var(--gap-8);
+  color: #ffcd75;
+}
+.shared {
+  inset-block-end: var(--gap-8);
+}
+.motion:has(~ .shared) {
+  max-inline-size: calc(100% - 38px);
+}
+@container photo (max-width:145px) {
+  .motion button {
+    font-size: 0;
+    gap: 0;
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+  .inAlbum {
+    font-size: 0;
+    width: 16px;
+    padding: 2px;
+    text-align: center;
+  }
+  .inAlbum::before {
+    content: '✓';
+    font-size: 12px;
+  }
+}
+@container photo (max-width:88px) {
+  .inAlbum {
+    inset-inline-start: 5px;
+    inset-block-start: 36px;
+  }
+}
+@container photo (max-width:60px) {
+  .protected,
+  .shared {
+    inset-inline-end: 2px;
+    width: 16px;
+    height: 16px;
+  }
+  .motion:has(~ .shared) {
+    max-inline-size: calc(100% - 22px);
+  }
+}
+@container photo (max-width:42px) {
+  .protected,
+  .shared {
+    display: none;
+  }
+  .motion:has(~ .shared) {
+    max-inline-size: calc(100% - 4px);
+    inset-inline-start: 2px;
+  }
 }

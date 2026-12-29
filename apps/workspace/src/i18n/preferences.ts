@@ -60,7 +60,7 @@ export function usePreferences(scope: 'app' | 'lab' = 'app') {
     return current === 'light' || current === 'dark' ? current : 'system'
   })
   const [scrollBehavior, setScrollBehavior] = useState<ScrollBehavior>(() =>
-    read(prefix + 'scrollBehavior') === 'compact' ? 'compact' : 'pinned',
+    read(prefix + 'scrollBehavior') === 'pinned' ? 'pinned' : 'compact',
   )
   const [collapsed, setCollapsed] = useState(() => read(prefix + 'sidebar') === 'collapsed')
   useLayoutEffect(() => {

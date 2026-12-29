@@ -70,12 +70,59 @@ func TestAlbumShare(t *testing.T) {
 	r.Password = "four"
 	check("adult", false, 0)
 	check("", true, 2)
+	assertShared := func(want bool) {
+		t.Helper()
+		images := a.call(t, "GET", "/images?limit=2", "", 200, "").Images
+		if len(images) == 0 || images[0].Shared != want {
+			t.Fatal("share badge", images, want)
+		}
+	}
+	assertShared(true)
+	a.execStorage(t, "UPDATE gallery_shares SET expires=now()-interval '1 minute' WHERE owner=$1 AND id=$2", uuid.MustParse(link.ID))
+	assertShared(false)
+	a.execStorage(t, "UPDATE gallery_shares SET expires=NULL WHERE owner=$1 AND id=$2", uuid.MustParse(link.ID))
+	assertShared(true)
+	extra := a.call(t, "POST", "/albums", `{"action":"create","name":"Archive"}`, 200, "").ID
+	var unchanged bool
+	reorder := func(prev, next []string, status int, code string) {
+		t.Helper()
+		data, e := json.Marshal(map[string]any{"action": "reorder", "previous": prev, "arrangement": next})
+		if e != nil {
+			t.Fatal(e)
+		}
+		a.call(t, "POST", "/albums", string(data), status, code)
+	}
+	before, after := []string{extra, album}, []string{album, extra}
+	reorder(before, after, 200, "")
+	reorder(before, after, 409, "gallery_changed")
+	reorder(after, []string{extra, extra}, 400, "invalid_request")
+	reorder(after, []string{album}, 400, "invalid_request")
+	foreign := other.call(t, "POST", "/albums", `{"action":"create","name":"Other"}`, 200, "").ID
+	reorder([]string{album, foreign}, []string{foreign, album}, 409, "gallery_changed")
+	another := a.call(t, "POST", "/albums", `{"action":"create","name":"New"}`, 200, "").ID
+	reorder(after, before, 409, "gallery_changed")
+	a.call(t, "POST", "/albums", fmt.Sprintf(`{"action":"delete","id":%q,"version":1}`, another), 200, "")
+	reorder([]string{another, album, extra}, []string{extra, album, another}, 409, "gallery_changed")
+	list := a.call(t, "POST", "/albums", `{"action":"list"}`, 200, "").Albums
+	if len(list) != 2 || list[0].ID != album || list[1].ID != extra {
+		t.Fatal("partial order", list)
+	}
+	if e := a.pool.QueryRow(t.Context(), "SELECT share_synced(s) FROM gallery_shares s WHERE id=$1", uuid.MustParse(link.ID)).Scan(&unchanged); e != nil || !unchanged {
+		t.Fatal("album move invalidated source", e)
+	}
+	if a.call(t, "GET", "/images?album="+album+"&limit=1", "", 200, "").Images[0].ID != second.Image {
+		t.Fatal("member order changed")
+	}
 	a.call(t, "DELETE", "/images/"+first.Image, "", 204, "")
+	assertShared(false)
 	check("", true, 1)
+	assertShared(true)
 	a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"pause","id":%q,"version":%d}`, link.ID, link.Version), 200, "")
 	check("paused", true, 0)
+	assertShared(false)
 	a.call(t, "POST", "/albums", fmt.Sprintf(`{"action":"delete","id":%q,"version":2}`, album), 200, "")
 	check("revoked", true, 0)
+	assertShared(false)
 	a.space(t, 2e9, 2400, 0)
 }
 func TestShareImport(t *testing.T) {

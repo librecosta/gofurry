@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { CompassIcon } from '@phosphor-icons/react/dist/csr/Compass'
 import { HouseIcon } from '@phosphor-icons/react/dist/csr/House'
 import { ListIcon } from '@phosphor-icons/react/dist/csr/List'
@@ -47,6 +47,12 @@ function NavigationDrawer({
   footer?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false)
+    window.addEventListener('popstate', close)
+    return () => window.removeEventListener('popstate', close)
+  }, [open])
   const text = copy[locale]
   return (
     <Drawer
@@ -89,9 +95,17 @@ export function Header({ preferences, account, navigation, navigationFooter }: H
       className={styles.header}
     >
       {isMobile && <NavigationDrawer footer={navigationFooter} locale={locale} navigation={navigation} />}
-      <a className={styles.brand} href={overviewPath} onClick={follow} aria-label={text.brand}>
+      <a
+        className={styles.brand}
+        href={overviewPath}
+        onClick={follow}
+        aria-label={text.brand}
+        title={text.brand}
+      >
         <img alt="" src={symbol} />
-        <strong>{text.workspace}</strong>
+        <strong>
+          GoFurry <span>Workspace</span>
+        </strong>
       </a>
       {!isMobile && <Products locale={locale} />}
       <div className={styles.tools}>{account ?? <Preferences {...preferences} />}</div>

@@ -35,7 +35,7 @@ export async function imagePage({ key, folder, tag, size, cursor, page, includeS
   let data = await read(number, includeStats)
   // A concurrent delete can invalidate a page. Recount once, then jump
   // directly to the last valid page without walking intermediate cursors.
-  if (!signal.aborted && page && !data.images.length && data.total_count == null) {
+  if (!signal.aborted && !includeStats && page && !data.images.length && data.total_count == null) {
     number = 1
     data = await read(number, true)
   }

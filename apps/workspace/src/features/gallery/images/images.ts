@@ -1,11 +1,10 @@
-import { albumID } from '../../../app/routes/paths'
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { AccountError, write } from '@gofurry/account/client'
 import type { ImageLinks } from './ImageLinks'
 import { imagePage, endpoint, type Page } from './imagePage'
 import type { Locale } from '../../../i18n/preferences'
 import type { GalleryState } from '../folders/folders'
-import { settingsSection, galleryPath } from '../../../app/routes/paths'
+import { albumID, isGuide, settingsSection, galleryPath } from '../../../app/routes/paths'
 import { useGalleryPreferences, type GalleryOptions } from '../../../i18n/galleryPreferences'
 import type { Totals } from '../folders/order'
 import { firstVisible, initialPage, requestedPage, writePage, type Destination } from './paging'
@@ -14,6 +13,8 @@ import { initialFilters, useSelection } from '../organize/organize'
 export type Link = { url: string; expires_at: string }
 export type Picture = {
   member?: boolean
+  shared?: boolean
+  position?: { earlier: boolean; later: boolean }
   animation?: import('@gofurry/browser/gallery-image').Motion | null
   taken_at?: string | null
   camera_local?: boolean
@@ -184,6 +185,18 @@ export function useImages(
         needsStats.current = false
         setTotals(result.totals)
       }
+      // Albums always use manual rank. Filtered neighbors may not be adjacent.
+      // Numbered pages omit next_cursor and reuse the scope's exact total.
+      if (album && !filtered && !current && !collect) {
+        const total = (result.totals ?? totals)?.total_count ?? 0
+        const more = paged ? dest * size < total : !!data.next_cursor
+        data.images.forEach((row, i) => {
+          row.position = {
+            earlier: i > 0 || !!target.cursor || dest > 1,
+            later: i + 1 < data.images.length || more,
+          }
+        })
+      }
       if (target.cursor) {
         const seen = new Set(page.images.map(image => image.id))
         const added = data.images.filter(image => !seen.has(image.id))
@@ -288,7 +301,7 @@ export function useImages(
     window.addEventListener('popstate', back)
     return () => window.removeEventListener('popstate', back)
   })
-  // Keep only this session's last view while visiting settings. Only the public
+  // Keep only this session's last view while visiting settings or the guide. Only the public
   // protected-only scope is linked. Keep search terms and signed links in memory.
   const snapshot = useRef<() => BrowseMemory>(undefined)
   useLayoutEffect(() => {
@@ -315,7 +328,7 @@ export function useImages(
   useLayoutEffect(() => {
     memory.current = undefined
     return () => {
-      if (settingsSection(location.pathname)) memory.current = snapshot.current?.()
+      if (settingsSection(location.pathname) || isGuide(location.pathname)) memory.current = snapshot.current?.()
       writing.current?.abort()
     }
   }, [])

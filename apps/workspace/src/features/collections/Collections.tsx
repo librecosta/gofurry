@@ -1,3 +1,4 @@
+import { useAlbumOrder } from './AlbumOrder'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
@@ -152,6 +153,7 @@ type Box =
 function useModel(tag: string, locale: Locale, uid: number, revision: number) {
   const zh = locale === 'zh'
   const [albums, setAlbums] = useState<Album[]>([])
+  const [loading, loadingAlbums] = useState(false)
   const [limit, setLimit] = useState<number>()
   const [box, open] = useState<Box>()
   const [error, fail] = useState('')
@@ -164,6 +166,7 @@ function useModel(tag: string, locale: Locale, uid: number, revision: number) {
   useEffect(() => {
     if (!location.pathname.startsWith(albumsPath) && !picker && !picking() && box?.kind !== 'choose') return
     const c = new AbortController()
+    loadingAlbums(true)
     write<{ albums: Album[]; limit: number }>(tag, 'gallery/albums', 'POST', { action: 'list' }, c.signal)
       .then(r => {
         if (!c.signal.aborted) {
@@ -173,6 +176,9 @@ function useModel(tag: string, locale: Locale, uid: number, revision: number) {
       })
       .catch(() => {
         if (!c.signal.aborted) fail(zh ? '无法读取相册' : 'Could not load albums')
+      })
+      .finally(() => {
+        if (!c.signal.aborted) loadingAlbums(false)
       })
     return () => c.abort()
   }, [tag, revision, change, box?.kind, zh])
@@ -231,6 +237,8 @@ function useModel(tag: string, locale: Locale, uid: number, revision: number) {
     tag,
     zh,
     albums,
+    setAlbums,
+    loading,
     limit,
     box,
     open,
@@ -373,7 +381,7 @@ function AlbumDialog({ box, close }: { box: Exclude<Box, { kind: 'share' }>; clo
   )
 }
 export function AlbumTools({ album: a, detail }: { album: Album; detail?: boolean }) {
-  const { zh, open, apply, share, busy } = useAlbums()
+  const { zh, open, share, busy } = useAlbums()
   const label = zh ? '相册操作' : 'Album actions'
   return (
     <Menu
@@ -393,8 +401,6 @@ export function AlbumTools({ album: a, detail }: { album: Album; detail?: boolea
         label={zh ? '查看已有分享' : 'Existing links'}
         onClick={() => location.assign(sharesPath + '?target=' + a.id)}
       />
-      <MenuItem label={zh ? '相册上移' : 'Move album up'} onClick={() => void apply('up', a)} />
-      <MenuItem label={zh ? '相册下移' : 'Move album down'} onClick={() => void apply('down', a)} />
       <MenuSeparator />
       <MenuItem
         label={zh ? '删除相册' : 'Delete album'}
@@ -405,39 +411,60 @@ export function AlbumTools({ album: a, detail }: { album: Album; detail?: boolea
   )
 }
 export function CollectionHome() {
-  const { zh, open, albums, limit } = useAlbums()
+  return location.pathname === sharesPath ? <Shares /> : <Albums />
+}
+function Albums() {
+  const { zh, open, albums, limit, tag, loading, busy, setAlbums, refresh } = useAlbums()
   const [term, set] = useState('')
-  if (location.pathname === sharesPath) return <Shares />
-  const shown = albums.filter(a => (a.name + ' ' + a.description).toLowerCase().includes(term.toLowerCase()))
+  const order = useAlbumOrder(zh, tag, albums, setAlbums, refresh)
+  const { draft, drag } = order
+  const shown =
+    draft ?? albums.filter(a => (a.name + ' ' + a.description).toLowerCase().includes(term.toLowerCase()))
   return (
     <main data-workspace-design="" data-surface="canvas" className={style.page}>
       <PageHeader
         as="h1"
         title={zh ? '相册' : 'Albums'}
         count={limit && albums.length + ' / ' + limit}
-        className={style.heading}
+        className={draft ? style.sortHeading : style.heading}
         actions={
-          <>
-            <div className={style.search}>
-              <SearchField
-                hideLabel
-                label={zh ? '搜索相册' : 'Search albums'}
-                placeholder={zh ? '搜索相册' : 'Search albums'}
-                clearLabel={zh ? '清除' : 'Clear'}
-                value={term}
-                onValueChange={set}
-              />
-            </div>
-            <Button icon={<PlusIcon />} variant="primary" onClick={() => open({ kind: 'create' })}>
-              {zh ? '新建相册' : 'New album'}
-            </Button>
-          </>
+          draft ? (
+            order.actions
+          ) : (
+            <>
+              <div className={style.search}>
+                <SearchField
+                  hideLabel
+                  label={zh ? '搜索相册' : 'Search albums'}
+                  placeholder={zh ? '搜索相册' : 'Search albums'}
+                  clearLabel={zh ? '清除' : 'Clear'}
+                  value={term}
+                  onValueChange={set}
+                />
+              </div>
+              {albums.length > 1 && order.begin(loading || busy || albums.length > (limit ?? 0))}
+              <Button icon={<PlusIcon />} variant="primary" onClick={() => open({ kind: 'create' })}>
+                {zh ? '新建相册' : 'New album'}
+              </Button>
+            </>
+          )
         }
       />
-      <div className={style.grid}>
-        {shown.map(a => (
-          <article className={style.card} key={a.id}>
-            <a href={albumURL(a.id)} aria-label={a.name} onClick={e => follow(e)} title={a.name}>
+      <div ref={order.grid} className={style.grid} data-ordering={!!draft}>
+        {shown.map((a, i) => (
+          <article
+            className={style.card}
+            key={a.id}
+            data-position={i}
+            data-dragging={drag?.from === i || undefined}
+            data-insert={drag?.to === i ? (drag.from < i ? 'after' : 'before') : undefined}
+          >
+            <a
+              href={draft ? undefined : albumURL(a.id)}
+              aria-label={a.name}
+              onClick={draft ? undefined : e => follow(e)}
+              title={a.name}
+            >
               <Cover id={a.cover} />
               <strong>{a.name}</strong>
               <small>
@@ -452,9 +479,13 @@ export function CollectionHome() {
                 {a.shared && <LinkIcon size={15} aria-label={zh ? '已分享' : 'Shared'} />}
               </small>
             </a>
-            <div className={style.cardMenu}>
-              <AlbumTools album={a} />
-            </div>
+            {draft ? (
+              order.controls(a, i)
+            ) : (
+              <div className={style.cardMenu}>
+                <AlbumTools album={a} />
+              </div>
+            )}
           </article>
         ))}
       </div>
@@ -472,7 +503,15 @@ export function CollectionHome() {
     </main>
   )
 }
-export function PhotoTools({ ids, member }: { ids: string[]; member?: boolean }) {
+export function PhotoTools({
+  ids,
+  member,
+  position,
+}: {
+  ids: string[]
+  member?: boolean
+  position?: { earlier: boolean; later: boolean }
+}) {
   const { zh, open, apply, album, picker, share } = useAlbums()
   if (!ids.length) return null
   return (
@@ -510,14 +549,20 @@ export function PhotoTools({ ids, member }: { ids: string[]; member?: boolean })
                 label={zh ? '设为封面' : 'Set as cover'}
                 onClick={() => void apply('cover', album, ids)}
               />
-              <MenuItem
-                label={zh ? '向前移动' : 'Move earlier'}
-                onClick={() => void apply('up', album, ids)}
-              />
-              <MenuItem
-                label={zh ? '向后移动' : 'Move later'}
-                onClick={() => void apply('down', album, ids)}
-              />
+              {position && (
+                <>
+                  <MenuItem
+                    disabled={!position.earlier}
+                    label={zh ? '向前移动' : 'Move earlier'}
+                    onClick={() => void apply('up', album, ids)}
+                  />
+                  <MenuItem
+                    disabled={!position.later}
+                    label={zh ? '向后移动' : 'Move later'}
+                    onClick={() => void apply('down', album, ids)}
+                  />
+                </>
+              )}
             </>
           )}
           <MenuItem

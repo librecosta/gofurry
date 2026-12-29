@@ -161,6 +161,7 @@ export function Tools({
                 <PhotoTools
                   ids={selection.rows.map(x => x.id)}
                   member={selection.rows.every(x => x.member)}
+                  position={selection.rows[0]?.position}
                 />
                 <MenuItem
                   label={locale === 'zh' ? '下载所选图片' : 'Download selected'}

@@ -48,6 +48,8 @@ func newSlug() string {
 }
 
 type command struct {
+	Previous    []uuid.UUID `json:"previous,omitempty"`
+	Arrangement []uuid.UUID `json:"arrangement,omitempty"`
 	Action      string      `json:"action"`
 	ID          *uuid.UUID  `json:"id"`
 	Version     int64       `json:"version"`
@@ -67,6 +69,24 @@ type command struct {
 	Options     *settings   `json:"options"`
 }
 
+// Only a permutation of the observed list can take its rank slots.
+func albumPermutation(previous, arrangement []uuid.UUID) bool {
+	if len(previous) < 2 || len(previous) > 500 || len(previous) != len(arrangement) {
+		return false
+	}
+	remaining := make(map[uuid.UUID]bool, len(previous))
+	for _, id := range previous {
+		remaining[id] = true
+	}
+	for _, id := range arrangement {
+		if !remaining[id] {
+			return false
+		}
+		delete(remaining, id)
+	}
+	return true
+}
+
 func (u *Uploader) Collections(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {
 	var r command
 	if u == nil || !decodeBody(c, &r, 96000) || len(r.Images) > 2000 || r.Page < 0 || r.Page > 100000 || len(r.Term) > 600 {
@@ -77,6 +97,19 @@ func (u *Uploader) Collections(c fiber.Ctx, ctx context.Context, q *dbgen.Querie
 	if strings.HasSuffix(c.Path(), "/albums") {
 		if r.Password != nil {
 			return nil, invalid
+		}
+		if r.Action == "reorder" {
+			if !albumPermutation(r.Previous, r.Arrangement) {
+				return nil, invalid
+			}
+			ok, e := q.ReorderAlbums(ctx, dbgen.ReorderAlbumsParams{Owner: user, Previous: r.Previous, Arrangement: r.Arrangement})
+			if e != nil {
+				return nil, e
+			}
+			if !ok {
+				return nil, changed
+			}
+			return fiber.Map{"order": r.Arrangement}, nil
 		}
 		b, e := json.Marshal(r)
 		if e != nil {

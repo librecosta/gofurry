@@ -1,8 +1,8 @@
 import { Collections, CollectionHome } from '../collections/Collections'
-import { albumsPath, sharesPath } from '../../app/routes/paths'
 import { ToastProvider } from '../../ui/feedback/Toast'
 import type { BrowseMemory } from './images/images'
-import { settingsSection, trashPath } from '../../app/routes/paths'
+import { GuideLink } from '../settings/Settings'
+import { albumsPath, isGuide, settingsSection, sharesPath, trashPath } from '../../app/routes/paths'
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import type { Navigation } from '../../app/shell/Shell'
@@ -26,7 +26,7 @@ type Props = {
 }
 
 // Keep the queue alive off-route, but retain a browsing snapshot only for
-// the settings round trip. Changing sessions discards both.
+// settings or the guide. Changing sessions discards both.
 export default function GallerySession({
   active,
   onStorageChange,
@@ -35,19 +35,25 @@ export default function GallerySession({
   const memory = useRef<BrowseMemory>(undefined)
   useEffect(() => {
     if (active) return
-    if (!settingsSection(location.pathname) || settingsSection(location.pathname) === 'data') {
+    if (
+      !isGuide(location.pathname) &&
+      (!settingsSection(location.pathname) || settingsSection(location.pathname) === 'data')
+    ) {
       memory.current = undefined
       return
     }
     const snapshot = memory.current
     if (!snapshot) return
-    const timer = setTimeout(() => {
-      if (memory.current === snapshot) {
-        snapshot.page = undefined
-        snapshot.totals = undefined
-        snapshot.picked = new Set()
-      }
-    }, Math.max(0, 60000 - (performance.now() - snapshot.saved)))
+    const timer = setTimeout(
+      () => {
+        if (memory.current === snapshot) {
+          snapshot.page = undefined
+          snapshot.totals = undefined
+          snapshot.picked = new Set()
+        }
+      },
+      Math.max(0, 60000 - (performance.now() - snapshot.saved)),
+    )
     return () => clearTimeout(timer)
   })
   const queue = useUploads({
@@ -156,7 +162,12 @@ function GalleryPage({
           />
         ),
         drag.peek,
-        <Storage queue={queue} locale={locale} />,
+        <>
+          <div data-guide-link="">
+            <GuideLink gallery locale={locale} />
+          </div>
+          <Storage queue={queue} locale={locale} />
+        </>,
       )}
       {drag.overlay}
     </DragContext.Provider>

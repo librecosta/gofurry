@@ -17,6 +17,7 @@ import { useRoute } from './routes/navigation'
 import { SettingsPage, Categories, SettingsLink } from '../features/settings/Settings'
 import { GalleryPreferences, useDeviceGallery } from '../i18n/galleryPreferences'
 
+const Guide = lazy(() => import('../features/guide/Guide'))
 const Trash = lazy(() => import('../features/resources/Trash'))
 // Start the code fetch alongside the account check. Mount exactly one signed
 // shell, without delaying its data effects behind a Suspense fallback.
@@ -143,6 +144,16 @@ function Session({
         </Shell>
       ) : (
         <>
+          {route === 'guide' && (
+            <Suspense
+              fallback={page(
+                () => null,
+                <LoadingState centered label={locale === 'zh' ? '正在加载指南' : 'Loading guide'} />,
+              )}
+            >
+              <Guide locale={locale} changeLocale={preferences.changeLocale} page={page} />
+            </Suspense>
+          )}
           {section &&
             account.self?.authenticated &&
             page(

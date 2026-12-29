@@ -23,6 +23,7 @@ import { EmptyState, ErrorState } from '../../ui/feedback/States'
 import { useToast } from '../../ui/feedback/Toast'
 import { Tooltip } from '../../ui/floating/Tooltip'
 import { useEffect, useState } from 'react'
+import { qrFilename, shareURL } from './shareLink'
 import { QRCodeCanvas } from 'qrcode.react'
 import { write } from '@gofurry/account/client'
 import { Dialog } from '../../ui/floating/Dialog'
@@ -51,7 +52,7 @@ type Options = {
   expires: string | null
 }
 import { Decisions, type Notice } from './Decisions'
-type Result = { slug: string; expires: string | null }
+type Result = { id: string; slug?: string | null; expires: string | null }
 export type LinkRecord = Source &
   Options &
   Result & {
@@ -113,8 +114,7 @@ const names = {
 const text = (z: boolean, id: string) =>
   names[id as keyof typeof names]?.[z ? 0 : 1] ??
   (z ? '操作失败，请刷新重试。' : 'Could not complete. Reload and retry.')
-const href = (s: Result) => location.origin + '/s/' + s.slug
-const expiry = (z: boolean, s: Result) =>
+const expiry = (z: boolean, s: Pick<Result, 'expires'>) =>
   s.expires
     ? new Date(s.expires).toLocaleString(z ? 'zh-CN' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })
     : z
@@ -147,17 +147,24 @@ function Copies({
   const { zh: z } = useAlbums()
   const copy = useCopyText(z)
   const ref = useRef<HTMLCanvasElement>(null)
-  const url = href(link)
+  const url = shareURL(link.slug)
   function download() {
+    if (!url || !ref.current) return
     const a = document.createElement('a')
     a.href = ref.current!.toDataURL('image/png')
-    a.download = 'GoFurry.png'
+    a.download = qrFilename(password ? title.split(password).join('') : title, link.id, z)
     a.click()
   }
   return (
     <div className={css.form}>
       <strong className={css.qrTitle}>{title}</strong>
-      {active && (
+      {active && !url && (
+        <div role="alert">
+          <p>{z ? '无法读取分享链接，请重新加载后再试。' : 'Share link unavailable. Reload to try again.'}</p>
+          <Button onClick={() => location.reload()}>{z ? '重新加载' : 'Reload'}</Button>
+        </div>
+      )}
+      {active && url && (
         <>
           <QRCodeCanvas
             ref={ref}
@@ -196,7 +203,7 @@ function Copies({
       <small className={css.qrTitle}>
         {link.expires ? (z ? '有效期至 ' : 'Expires ') + expiry(z, link) : expiry(z, link)}
       </small>
-      {active && (
+      {active && url && (
         <div className={css.qrButtons}>
           <Button icon={<DownloadSimpleIcon />} onClick={download}>
             {z ? '保存二维码' : 'Save QR code'}
@@ -271,7 +278,15 @@ export function Sharing({
   ) => <Checkbox label={label} checked={d[key]} onCheckedChange={v => field({ [key]: v })} />
   const list = (values: string[], labels: string[]) => values.map((value, i) => ({ value, label: labels[i] }))
   const paused = p?.phase === 'paused' || p?.status === 'paused'
-  const label = p?.recover_until ? text(z, 'extend') : p ? (z ? '更新分享' : 'Update link') : z ? '创建分享' : 'Create link'
+  const label = p?.recover_until
+    ? text(z, 'extend')
+    : p
+      ? z
+        ? '更新分享'
+        : 'Update link'
+      : z
+        ? '创建分享'
+        : 'Create link'
   async function submit() {
     if (busy) return
     setBusy(true)
@@ -692,6 +707,7 @@ export function Shares() {
               rows.notices?.some(n => n.scope === 'suspend') ||
               l.notices?.some(n => n.scope === 'share') ||
               (!!l.limited && l.total - l.blocked <= l.limited),
+            url = shareURL(l.slug),
             active = l.status === 'active' && !restricted,
             paused = l.status === 'paused',
             name = l.title || text(z, l.kind)
@@ -703,7 +719,7 @@ export function Shares() {
           const copyLink = z ? '复制链接' : 'Copy link',
             more = (z ? '分享操作' : 'Link actions') + ' · ' + name
           const count = l.total + (z ? ' 张' : l.total === 1 ? ' photo' : ' photos')
-          const time = (value: string) => expiry(z, { slug: l.slug, expires: value })
+          const time = (value: string) => expiry(z, { expires: value })
           const history = l.status === 'expired' || l.status === 'revoked'
           const ended = history && !l.recover_until
           const deadline = l.recover_until && (z ? '可恢复至 ' : 'Recover by ') + time(l.recover_until)
@@ -777,7 +793,11 @@ export function Shares() {
                 )}
                 {active && (
                   <Tooltip label={copyLink}>
-                    <IconButton aria-label={copyLink} onClick={() => void copyToClipboard(href(l))}>
+                    <IconButton
+                      aria-label={copyLink}
+                      disabled={!url}
+                      onClick={() => url && void copyToClipboard(url)}
+                    >
                       <CopyIcon />
                     </IconButton>
                   </Tooltip>
@@ -795,7 +815,8 @@ export function Shares() {
                       <MenuItem
                         icon={<ArrowSquareOutIcon />}
                         label={z ? '查看分享' : 'Open visitor page'}
-                        onClick={() => window.open(href(l), '_blank', 'noopener,noreferrer')}
+                        disabled={!url}
+                        onClick={() => url && window.open(url, '_blank', 'noopener,noreferrer')}
                       />
                     )}
                     {active && (

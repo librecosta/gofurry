@@ -67,6 +67,9 @@ type spaceResult struct {
 }
 
 type intentResult struct {
+	Albums []struct {
+		ID string `json:"id"`
+	} `json:"albums"`
 	Slug       string `json:"slug"`
 	Version    int64  `json:"version"`
 	Thumbnails map[string]struct {

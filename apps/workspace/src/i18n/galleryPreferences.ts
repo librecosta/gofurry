@@ -25,7 +25,7 @@ const choices = {
 } as const
 export type GalleryOptions = { [K in keyof typeof choices]: (typeof choices)[K][number] }
 const defaults: GalleryOptions = {
-  browseMode: 'continuous',
+  browseMode: 'pagination',
   pageSize: 48,
   view: 'grid',
   thumbnailSize: 'medium',

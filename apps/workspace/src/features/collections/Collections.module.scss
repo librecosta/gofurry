@@ -362,6 +362,8 @@
   }
 }
 .qrTitle {
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
   justify-self: center;
   text-align: center;
 }
@@ -384,4 +386,75 @@
   display: grid;
   gap: var(--gap-12);
   grid-template-columns: repeat(auto-fit, minmax(min(162px, 100%), 1fr));
+}
+
+.sortHeading {
+  position: sticky;
+  inset-block-start: -8px;
+  z-index: 2;
+  background: var(--canvas);
+  margin-block-end: var(--gap-8);
+  flex-wrap: wrap;
+  > div:last-child {
+    flex-wrap: wrap;
+  }
+  [role='alert'] {
+    font: var(--font-body);
+  }
+}
+.handles {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+  .handle {
+    margin-inline-end: auto;
+    touch-action: none;
+    cursor: grab;
+    &:active {
+      cursor: grabbing;
+    }
+  }
+}
+.grid[data-ordering='true'] {
+  user-select: none;
+  .card {
+    scroll-margin-block: 90px;
+    strong {
+      margin-inline-end: 0;
+    }
+    small {
+      display: none;
+    }
+    > a {
+      pointer-events: none;
+    }
+    &[data-dragging] {
+      opacity: 0.55;
+    }
+    &[data-insert]::before {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      width: 3px;
+      border-radius: var(--radius-full);
+      background: var(--focus-indicator);
+    }
+    &[data-insert='before']::before {
+      inset-inline-start: -6px;
+    }
+    &[data-insert='after']::before {
+      inset-inline-end: -6px;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      > a {
+        transition: transform var(--motion-fast) var(--ease-out);
+      }
+      &[data-insert='before'] > a {
+        transform: translateX(4px);
+      }
+      &[data-insert='after'] > a {
+        transform: translateX(-4px);
+      }
+    }
+  }
 }

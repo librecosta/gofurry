@@ -3,8 +3,13 @@ import { readFileSync } from 'node:fs'
 
 const edge = 'https://edge-dev.gofurry.com/v1/gallery/'
 const body = readFileSync('../../services/edge/tests/images/still.png')
-type Browsing = { motion?: boolean; photo?: boolean; size?: number; url?: string; manual?: boolean }
+type Browsing = { motion?: boolean; photo?: boolean; size?: number; url?: string; manual?: boolean; defaults?: boolean }
 async function setup(page: Page, count = 3, varied = false, browse?: Browsing) {
+  // Cursor and long-scroll fixtures explicitly opt in on the first visit.
+  if (!browse?.size && !browse?.defaults) await page.addInitScript(() => {
+    const key = 'gofurry.workspace.gallery.browseMode'
+    if (!localStorage.getItem(key)) localStorage.setItem(key, 'continuous')
+  })
   const manual = browse?.manual
   // These cases explicitly exercise the manual cursor fallback on engines
   // without IntersectionObserver. Normal observer delivery is tested below.
@@ -28,6 +33,7 @@ async function setup(page: Page, count = 3, varied = false, browse?: Browsing) {
     id: String(i),
     content_id: 'content-' + i,
     protected: false,
+    shared: i === 1,
     original_filename: varied && i === 3 ? '夜・猫'.repeat(70) + '.final.png' : 'Lake ' + i + '.png',
     folder_id: null as null | string,
     width: varied ? [2560, 32, 80, 64, 64, 80, 16384, 1][i % 8] : 64,
@@ -683,6 +689,7 @@ test('the gallery fits the shell and switches sticky bands without repeating a q
   page.on('request', req => {
     if (new URL(req.url()).pathname.endsWith('/gallery/images')) reads.push(req.url())
   })
+  await page.addInitScript(() => localStorage.setItem('gofurry.workspace.scrollBehavior', 'pinned'))
   await setup(page, 60)
   const main = page.getByRole('main')
   const title = main.getByRole('heading', { name: 'All images' })
@@ -1697,6 +1704,8 @@ test('protection follows the image through its menu, filter, inspector and bulk 
   await lake.click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Protect', exact: true }).click()
   await expect(page.getByText('Protected 1 image', { exact: true })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Protected', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('img', { name: 'In an active share' })).toHaveCount(1)
   await lake.press('Shift+F10')
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).press('Enter')
   await expect(page.getByRole('alertdialog')).toContainText('Includes protected images')
@@ -1714,6 +1723,7 @@ test('protection follows the image through its menu, filter, inspector and bulk 
   await button(page, 'Batch actions').click()
   await page.getByRole('menuitem', { name: 'Protect', exact: true }).press('Enter')
   await expect(page.getByText('Protected 2 images', { exact: true })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Protected', exact: true })).toHaveCount(2)
 })
 
 test('private motion plays a single original on request and restores the cover', async ({ page }) => {
@@ -1996,6 +2006,8 @@ test('a range spans unmounted rows, survives resizing and ends at the last loade
   }
   await region.evaluate(el => el.scrollTop = el.scrollHeight)
   await expect(first).toHaveCount(0)
+  const shared = page.getByRole('img', { name: 'In an active share' })
+  await expect(shared).toHaveCount(0)
   const last = button(page, 'Lake 287.png')
   await last.click({ modifiers: ['Shift'] })
   await expect(page.getByText('288 selected')).toBeVisible()
@@ -2005,9 +2017,31 @@ test('a range spans unmounted rows, survives resizing and ends at the last loade
   await expect(last).toHaveAttribute('aria-pressed', 'true')
   await region.evaluate(el => el.scrollTop = 0)
   await expect(first).toHaveAttribute('aria-pressed', 'true')
+  await expect(shared).toHaveCount(1)
   await first.click()
   await expect(page.getByText('287 selected')).toBeVisible()
   expect(queries).toHaveLength(6)
   await page.keyboard.press('Escape')
   await expect(button(page, 'Select')).toBeVisible()
+})
+
+test('default numbered albums can move across page boundaries without a cursor', async ({ page }) => {
+  const id = crypto.randomUUID()
+  const album = { id, name: 'Seasons', total: 97, version: 1, updated_at: new Date().toISOString() }
+  await page.route('**/gallery/albums', r => r.fulfill({ json: { albums: [album], limit: 20 } }))
+  const { queries } = await setup(page, 97, false, { defaults: true, url: '/workspace/albums/' + id + '/' })
+  await expect(page.locator('main')).toHaveAttribute('data-scrolling-mode', 'compact')
+  const earlier = page.getByRole('menuitem', { name: 'Move earlier' })
+  const later = page.getByRole('menuitem', { name: 'Move later' })
+  for (const [n, index] of [47, 95, 96].entries()) {
+    if (n) await button(page, 'Next page').click()
+    await page.locator('main [role=region]').first().evaluate(el => el.scrollTop = el.scrollHeight)
+    await button(page, 'Lake ' + index + '.png').click({ button: 'right' })
+    await expect(earlier).toBeEnabled()
+    if (index === 96) await expect(later).toBeDisabled()
+    else await expect(later).toBeEnabled()
+    await page.keyboard.press('Escape')
+  }
+  expect(queries.map(q => q.get('page'))).toEqual(['1', '2', '3'])
+  expect(queries.filter(q => q.has('include_stats'))).toHaveLength(1)
 })

@@ -1,6 +1,7 @@
 import { PhotoTools } from '../../collections/Collections'
 import { albumID } from '../../../app/routes/paths'
 import { Motion, motionFormat } from './Motion'
+import { LinkIcon } from '@phosphor-icons/react/dist/csr/Link'
 import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
 import { retention } from '../protection'
 import { memo, useState, type MouseEvent, type PointerEvent, type RefObject, type ContextType } from 'react'
@@ -27,7 +28,7 @@ export function ImageCommands({
   return (
     <>
       <MenuItem label={organizeText[locale].edit} onClick={() => ops.command('edit', image)} />
-      <PhotoTools ids={[image.id]} member={image.member} />
+      <PhotoTools ids={[image.id]} member={image.member} position={image.position} />
       <MenuItem label={i.editTags} onClick={() => ops.command('editTags', image)} />
       <MenuItem
         icon={<ShieldIcon />}
@@ -128,6 +129,8 @@ export const ImageItem = memo(function ImageItem({
       }
     />
   )
+  const protectedLabel = locale === 'zh' ? '优先保留' : 'Protected'
+  const sharedLabel = locale === 'zh' ? '已关联有效分享' : 'In an active share'
   const picture = (
     <SignedImage
       collection={reader}
@@ -174,6 +177,8 @@ export const ImageItem = memo(function ImageItem({
       <ListItem
         title={name}
         description={
+          (image.protected ? protectedLabel + ' · ' : '') +
+          (image.shared ? sharedLabel + ' · ' : '') +
           (image.member ? (locale === 'zh' ? '已加入 · ' : 'In album · ') : '') +
           (image.animation ? motionFormat(image, locale) + ' · ' : '') +
           new Date(image.created_at).toLocaleString(locale)
@@ -211,6 +216,16 @@ export const ImageItem = memo(function ImageItem({
         }
       />
       {motion}
+      {image.protected && (
+        <span className={styles.protected} role="img" title={protectedLabel} aria-label={protectedLabel}>
+          <ShieldIcon weight="fill" />
+        </span>
+      )}
+      {image.shared && (
+        <span className={styles.shared} role="img" title={sharedLabel} aria-label={sharedLabel}>
+          <LinkIcon weight="bold" />
+        </span>
+      )}
       {image.member && <span className={styles.inAlbum}>{locale === 'zh' ? '已加入' : 'In album'}</span>}
       {mark}
     </>

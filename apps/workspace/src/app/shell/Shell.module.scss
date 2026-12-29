@@ -29,12 +29,19 @@
   inline-size: var(--column);
   padding-inline: var(--page-padding);
   border-inline-end: var(--shell-rule) solid var(--divider);
-  gap: var(--gap-10);
+  gap: var(--gap-8);
   strong {
-    font: var(--font-title-sm);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    span {
+      font-size: 15px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
   }
   img {
-    inline-size: 28px;
+    inline-size: 24px;
   }
   &:focus-visible {
     outline-offset: -4px;
@@ -107,4 +114,20 @@
 
 .sidebar[data-compact='true'] [data-capacity] {
   display: none;
+}
+
+[data-guide-link] {
+  inline-size: 100%;
+  display: grid;
+}
+.column [data-guide-link] {
+  padding-inline: var(--gap-12);
+}
+.column[data-collapsed='true'] [data-guide-link] {
+  padding: 0;
+}
+@media (max-width: 359px) {
+  .brand span {
+    display: none;
+  }
 }
