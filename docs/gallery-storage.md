@@ -150,6 +150,8 @@ Retry checks the intent first. Successful receipts stay in memory while the fail
 
 ## Private reads
 
+Album and link management request visible cover thumbnails with `POST /api/v1/gallery/images/thumbnails`. The body contains `images` with 1–48 distinct image UUIDs. The private, session-bound read returns `thumbnails` keyed by image UUID. Missing, foreign, trashed, pending and unconfirmed content is omitted. The response only grants inline thumbnails, with the same lifetime and origin checks as the private gallery.
+
 [The API](../services/api/internal/gallery/images.go) checks the active session, owner and confirmed storage provenance. [Edge](../services/edge/src/read.ts) accepts GET or HEAD at `/v1/gallery/{content_id}/{variant}?token=…`. The bearer token uses the environment's Gallery key and the same MAC encoding as uploads over this ASCII payload.
 
 ```text

@@ -173,6 +173,29 @@ export function Tree(props: TreeProps) {
     event.preventDefault()
   }
 
+  // Keep tree semantics and all keyboard targets available. Instantiate
+  // expensive floating controls only near the scrollport in large trees.
+  const defer = visible.size > 64 && typeof IntersectionObserver !== 'undefined'
+  const [near, setNear] = useState(new Set<string>())
+  useLayoutEffect(() => {
+    if (!defer) return
+    const observer = new IntersectionObserver(
+      entries => {
+        setNear(before => {
+          const next = new Set(before)
+          for (const e of entries) {
+            const id = (e.target as HTMLElement).dataset.treeId!
+            if (e.isIntersecting) next.add(id)
+            else next.delete(id)
+          }
+          return next
+        })
+      },
+      { rootMargin: '200px' },
+    )
+    for (const row of rows.current.values()) if (row.parentElement) observer.observe(row.parentElement)
+    return () => observer.disconnect()
+  }, [defer, visible])
   function renderItems(entries: Entry[], offset = 0): ReactNode {
     return entries.map((entry, index) => {
       const { item, children, level } = entry
@@ -189,7 +212,10 @@ export function Tree(props: TreeProps) {
           current={current === id}
           selection={props.selection}
           tabbable={stop === id}
-          actions={item.disabled ? undefined : props.actions?.(item)}
+          deferred={defer && !!props.actions && !item.disabled}
+          actions={
+            item.disabled || (defer && stop !== id && !near.has(id)) ? undefined : props.actions?.(item)
+          }
           ref={row => {
             if (!row) return
             rows.current.set(id, row)
@@ -269,6 +295,7 @@ export type TreeItemProps = {
   current: boolean
   selection?: boolean
   tabbable: boolean
+  deferred?: boolean
   actions?: Actions
   ref?: Ref<HTMLDivElement>
   onFocus: (target: HTMLElement) => void
@@ -288,6 +315,7 @@ export function TreeItem({
   current,
   selection,
   tabbable,
+  deferred,
   actions: commands,
   ref,
   onFocus,
@@ -422,6 +450,12 @@ export function TreeItem({
             >
               {actions.children}
             </Menu>
+          </>
+        ) : deferred ? (
+          <>
+            <ContextMenu label={label} trigger={content}>
+              {null}
+            </ContextMenu>
           </>
         ) : reason ? (
           <Tooltip label={clipped ? label + ' · ' + reason : reason} side="right">

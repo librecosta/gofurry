@@ -12,14 +12,99 @@ import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { useRef, useEffect, useLayoutEffect, useState } from 'react'
 import { Button, IconButton } from '../ui/actions'
 import { Skeleton } from '../ui/feedback'
-import { justify } from '../../../../workspace/src/features/gallery/images/layout'
+import { useRows } from '../../../../workspace/src/features/gallery/images/useRows'
 import { useZoom } from '../../../../workspace/src/features/gallery/images/useZoom'
 import { media, fetchPicture, label, type Photo, type Data, type Load } from './access'
 import css from '../Shared.module.scss'
 
+// Reuse only thumbnail bytes already delivered to this grid, never a preview,
+// authorization result or download. A new visit creates new Photo objects.
+function thumbnailReader() {
+  const entries = new Map<Photo, { blob: Blob; expires: number }>()
+  const listeners = new Map<Element, (visible: boolean) => void>()
+  let bytes = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let observer: IntersectionObserver | undefined
+  const pending = new Set<Element>()
+  let scheduled: ReturnType<typeof setTimeout> | undefined
+  function deliver() {
+    scheduled = undefined
+    for (const node of pending) listeners.get(node)?.(true)
+    pending.clear()
+  }
+  function prune() {
+    clearTimeout(timer)
+    for (const [key, entry] of entries) {
+      const remaining = entry.expires - performance.now()
+      if (remaining > 0 && bytes <= 8 * 1024 * 1024 && entries.size <= 48) {
+        timer = setTimeout(prune, remaining)
+        break
+      }
+      bytes -= entry.blob.size
+      entries.delete(key)
+    }
+  }
+  function clear() {
+    clearTimeout(timer)
+    entries.clear()
+    bytes = 0
+  }
+  return {
+    clear,
+    watch(node: Element, change: (on: boolean) => void) {
+      observer ??= new IntersectionObserver(
+        events => {
+          for (const { target, isIntersecting } of events) {
+            if (isIntersecting) pending.add(target)
+            else {
+              pending.delete(target)
+              listeners.get(target)?.(false)
+            }
+          }
+          // Give a fast fling time to pass over intermediate rows. Never
+          // postpone the initial viewport or restart an existing deadline.
+          if (!window.scrollY) {
+            clearTimeout(scheduled)
+            deliver()
+          } else if (pending.size) scheduled ??= setTimeout(deliver, 60)
+        },
+        { rootMargin: '100px' },
+      )
+      listeners.set(node, change)
+      observer.observe(node)
+      return () => {
+        listeners.delete(node)
+        observer?.unobserve(node)
+        pending.delete(node)
+        if (!listeners.size) {
+          clearTimeout(scheduled)
+          scheduled = undefined
+          observer?.disconnect()
+        }
+      }
+    },
+    async read(data: Data, p: Photo, load: Load, signal: AbortSignal) {
+      const cached = entries.get(p)
+      if (cached && cached.expires > performance.now()) return cached.blob
+      const { blob } = await media(data, p.grant, signal).catch(error => {
+        signal.throwIfAborted()
+        if (!(error instanceof Error) || error.message !== 'expired_grant') throw error
+        return fetchPicture(load, p, 'thumbnail', signal)
+      })
+      signal.throwIfAborted()
+      bytes += blob.size - (entries.get(p)?.blob.size ?? 0)
+      entries.delete(p)
+      entries.set(p, { blob, expires: performance.now() + 10000 })
+      prune()
+      return blob
+    },
+  }
+}
+
 type Props = { data: Data; z: boolean; load: Load }
 function Picture({
   photo: p,
+  reader,
   data,
   load,
   large = false,
@@ -27,6 +112,7 @@ function Picture({
   z,
   ready,
 }: {
+  reader?: ReturnType<typeof thumbnailReader>
   photo: Photo
   load: Load
   data: Data
@@ -46,11 +132,11 @@ function Picture({
     fail('')
     async function read(signal: AbortSignal) {
       try {
-        const response = large
-          ? await fetchPicture(load, p, play ? 'download' : 'preview', signal)
-          : await media(data, p.grant, signal).catch(() => fetchPicture(load, p, 'thumbnail', signal))
+        const blob = reader
+          ? await reader.read(data, p, load, signal)
+          : (await fetchPicture(load, p, play ? 'download' : 'preview', signal)).blob
         if (!signal.aborted) {
-          url = URL.createObjectURL(response.blob)
+          url = URL.createObjectURL(blob)
           set(url)
         }
       } catch (e) {
@@ -63,26 +149,23 @@ function Picture({
       if (url) URL.revokeObjectURL(url)
       url = ''
     }
-    const io = new IntersectionObserver(
-      entries => {
-        if (entries.some(e => e.isIntersecting)) {
-          if (!controller) {
-            controller = new AbortController()
-            void read(controller.signal)
-          }
-        } else if (!large) {
-          release()
-          set('')
-        }
-      },
-      { rootMargin: '240px' },
-    )
-    io.observe(ref.current!)
-    return () => {
-      release()
-      io.disconnect()
+    function visible(on: boolean) {
+      if (on && !controller) {
+        controller = new AbortController()
+        fail('')
+        void read(controller.signal)
+      } else if (!on) {
+        release()
+        set('')
+      }
     }
-  }, [p.id, play, large, attempt])
+    const stop = reader?.watch(ref.current!, visible)
+    if (!reader) visible(true)
+    return () => {
+      stop?.()
+      release()
+    }
+  }, [p, play, large, attempt, reader])
   return (
     <span ref={ref} className={css.image}>
       {url ? (
@@ -136,44 +219,67 @@ export function PhotoGrid({
     return () => observer.disconnect()
   }, [])
   const gap = width < 600 ? 6 : 10
-  const slots = justify(data.items, width, Math.max(128, Math.min(228, width * 0.24)), gap)
+  const [reader] = useState(thumbnailReader)
+  useEffect(() => {
+    window.addEventListener('pagehide', reader.clear)
+    return () => {
+      window.removeEventListener('pagehide', reader.clear)
+      reader.clear()
+    }
+  }, [reader])
+  const target = Math.max(128, Math.min(228, width * 0.24))
+  const layout = useRows(data.items, width, target, gap, { caption: 30 })
   const marked = new Set(selected)
   return (
-    <div ref={grid} className={css.grid} style={{ gap }} data-selecting={selecting || undefined}>
-      {!!width &&
-        data.items.map((p, n) => {
-          const picked = marked.has(p.id)
-          const name = p.name || (z ? '图片 ' : 'Image ') + (n + 1)
-          const caption = [...p.path, p.name].filter(Boolean).join(' / ')
-          return (
-            <article key={p.id} style={{ width: slots[n].width }} data-marked={picked || undefined}>
-              <div style={{ height: slots[n].height }} className={css.tile}>
-                <Picture photo={p} data={data} load={load} z={z} />
-                <button
-                  type="button"
-                  className={css.photo}
-                  data-photo={n}
-                  aria-label={name}
-                  aria-pressed={selecting ? picked : undefined}
-                  onClick={e =>
-                    selecting || ((e.ctrlKey || e.metaKey) && choose) ? choose?.(p.id) : open(n)
-                  }
-                />
-                {choose && (
-                  <IconButton
-                    className={css.pick}
-                    aria-label={(picked ? (z ? '取消选择 ' : 'Deselect ') : z ? '选择 ' : 'Select ') + name}
-                    selected={picked}
-                    onClick={() => choose(p.id)}
-                  >
-                    {picked ? <CheckIcon weight="bold" /> : <CircleIcon />}
-                  </IconButton>
-                )}
-              </div>
-              {caption && <small title={caption}>{caption}</small>}
-            </article>
-          )
-        })}
+    <div ref={grid}>
+      <div
+        ref={layout.host}
+        className={css.grid}
+        style={{ ...layout.style, gap }}
+        data-loaded={data.items.length}
+        data-selecting={selecting || undefined}
+      >
+        {!!width &&
+          layout.rows.flatMap(row =>
+            row.widths.map((width, i) => {
+              const n = row.start + i,
+                p = data.items[n]
+              const picked = marked.has(p.id)
+              const name = p.name || (z ? '图片 ' : 'Image ') + (n + 1)
+              const caption = [...p.path, p.name].filter(Boolean).join(' / ')
+              return (
+                <article key={p.id} style={{ width }} data-marked={picked || undefined}>
+                  <div style={{ height: row.height }} className={css.tile}>
+                    <Picture reader={reader} photo={p} data={data} load={load} z={z} />
+                    <button
+                      type="button"
+                      className={css.photo}
+                      data-photo={n}
+                      aria-label={name}
+                      aria-pressed={selecting ? picked : undefined}
+                      onClick={e =>
+                        selecting || ((e.ctrlKey || e.metaKey) && choose) ? choose?.(p.id) : open(n)
+                      }
+                    />
+                    {choose && (
+                      <IconButton
+                        className={css.pick}
+                        aria-label={
+                          (picked ? (z ? '取消选择 ' : 'Deselect ') : z ? '选择 ' : 'Select ') + name
+                        }
+                        selected={picked}
+                        onClick={() => choose(p.id)}
+                      >
+                        {picked ? <CheckIcon weight="bold" /> : <CircleIcon />}
+                      </IconButton>
+                    )}
+                  </div>
+                  <small title={caption}>{caption}</small>
+                </article>
+              )
+            }),
+          )}
+      </div>
     </div>
   )
 }

@@ -1,7 +1,6 @@
 @use '../../../ui/choices/media-selection';
 .photos {
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
 }
 .tile {

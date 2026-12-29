@@ -156,3 +156,28 @@ func TestGalleryImageDelete(t *testing.T) {
 	a.publish(t, "a", "")
 	a.space(t, 2_000_000_000, 2400, 0)
 }
+
+func TestGalleryCoverScope(t *testing.T) {
+	a := newStorageTest(t)
+	other := a
+	other.id = uuid.NewV7()
+	other.handle = galleryLogin(t, a.Service, other.id)
+	one, two, foreign := a.publish(t, "a", ""), a.publish(t, "b", ""), other.publish(t, "c", "")
+	const endpoint = "/images/thumbnails"
+	batch := fmt.Sprintf(`{"images":[%q,%q,%q]}`, one.Image, two.Image, foreign.Image)
+	links := a.call(t, "POST", endpoint, batch, 200, "").Thumbnails
+	if len(links) != 2 || !strings.Contains(links[one.Image].URL, "/thumbnail?") || links[two.Image].URL == "" {
+		t.Fatal("cover isolation")
+	}
+	a.call(t, "DELETE", "/images/"+two.Image, "", 204, "")
+	links = a.call(t, "POST", endpoint, batch, 200, "").Thumbnails
+	if len(links) != 1 || links[one.Image].URL == "" {
+		t.Fatal("trash exposed")
+	}
+	a.call(t, "POST", endpoint, fmt.Sprintf(`{"images":[%q,%q]}`, one.Image, one.Image), 400, "invalid_request")
+	ids := make([]string, 49)
+	for i := range ids {
+		ids[i] = uuid.NewV7().String()
+	}
+	a.call(t, "POST", endpoint, `{"images":["`+strings.Join(ids, `","`)+`"]}`, 400, "invalid_request")
+}

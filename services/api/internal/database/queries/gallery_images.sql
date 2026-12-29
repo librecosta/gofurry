@@ -3,6 +3,11 @@ SELECT i.* FROM gallery_images i
 JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id = i.user_id AND u.state = 'confirmed'
 WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id = $1 AND i.id = $2 AND u.environment = $3;
 
+-- name: GalleryCoverImages :many
+SELECT i.* FROM gallery_images i
+JOIN gallery_uploads u ON u.content_id=i.content_id AND u.image_id=i.id AND u.user_id=i.user_id AND u.state='confirmed'
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$1 AND u.environment=$2 AND i.id=ANY(sqlc.arg(images)::uuid[]);
+
 -- name: GalleryTargets :many
 SELECT i.id,i.updated_at FROM gallery_images i
 JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'

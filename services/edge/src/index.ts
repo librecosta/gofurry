@@ -84,6 +84,9 @@ export default {
           .some(h => !['authorization', 'content-type'].includes(h.trim().toLowerCase()))
       )
         return fail(403, 'invalid_preflight')
+      // Cache only the method/header permission. Every actual request still
+      // validates the caller's Origin and its own short-lived grant.
+      if (sharing || isGallery) headers.set('Access-Control-Max-Age', '60')
       headers.set('Access-Control-Allow-Methods', method)
       headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type')
       return new Response(null, { status: 204, headers })

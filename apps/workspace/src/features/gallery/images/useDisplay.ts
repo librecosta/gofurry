@@ -72,16 +72,5 @@ export function useAnchor(
     if (rect.top < area.getBoundingClientRect().bottom)
       saved.current = { id: row.dataset.photo!, top: rect.top }
   }
-  useLayoutEffect(() => {
-    const anchor = saved.current,
-      area = viewport.current
-    saved.current = null
-    if (!area || !anchor || !tools.current) return
-    const row = area.querySelector<HTMLElement>('[data-photo="' + CSS.escape(anchor.id) + '"]')
-    if (!row) return
-    const box = row.getBoundingClientRect()
-    const target = Math.max(anchor.top, tools.current.getBoundingClientRect().bottom - box.height + 20)
-    area.scrollTop += box.top - target
-  })
-  return capture
+  return { capture, saved }
 }

@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useMemo, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { AccountError, request, write } from '@gofurry/account/client'
-import type { GalleryState } from '../folders/folders'
 import type { Picture } from '../images/images'
 import type { Locale } from '../../../i18n/preferences'
 import { imageText } from '../images/image-text'
@@ -17,7 +16,7 @@ export const initialFilters = {
 }
 export type Filters = typeof initialFilters
 
-export function useLibrary(gallery: GalleryState) {
+export function useLibrary(gallery: { tag?: string; sessionChanged: (reason: unknown) => boolean }) {
   const [tags, setTags] = useState<Tag[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const controller = useRef<AbortController | null>(null)
@@ -77,10 +76,10 @@ export function useSelection(images: Picture[], resume?: { selecting: boolean; p
   const [active, setActive] = useState(resume?.selecting ?? false)
   const [picked, setPicked] = useState(resume?.picked ?? new Set<string>())
   const anchor = useRef<string | undefined>(undefined)
-  const rows = images.filter(row => picked.has(row.id))
+  const rows = useMemo(() => (picked.size ? images.filter(row => picked.has(row.id)) : []), [images, picked])
   useEffect(() => {
     if (rows.length !== picked.size) setPicked(new Set(rows.map(row => row.id)))
-    if (!images.some(row => row.id === anchor.current)) anchor.current = undefined
+    if (anchor.current && !images.some(row => row.id === anchor.current)) anchor.current = undefined
   }, [images])
   function reset(on = false) {
     setActive(on)
@@ -98,7 +97,7 @@ export function useSelection(images: Picture[], resume?: { selecting: boolean; p
     }
     setActive(true)
     const next = new Set(picked)
-    const start = images.findIndex(row => row.id === anchor.current)
+    const start = e.shiftKey ? images.findIndex(row => row.id === anchor.current) : -1
     if (e.shiftKey && start !== -1) {
       const end = images.findIndex(row => row.id === id)
       for (const item of images.slice(Math.min(start, end), Math.max(start, end) + 1)) next.add(item.id)

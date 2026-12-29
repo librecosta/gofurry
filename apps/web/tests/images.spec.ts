@@ -267,6 +267,7 @@ test('mobile grid defers distant thumbnails and exposes image details', async ({
   await expect(button(page, 'Download original')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   await button(page, 'Close preview').click()
+  await page.getByRole('region',{name:'Private gallery'}).evaluate(el=>el.scrollTop=el.scrollHeight)
   await button(page, 'Lake 59.png').scrollIntoViewIfNeeded()
   await expect.poll(() => reads.some(v => v.includes('/59/thumbnail'))).toBe(true)
 })
@@ -484,7 +485,8 @@ test('range and touch selection send one atomic batch, preserve across pages, cl
 test('do not truncate more than 100 loaded selections', async ({ page }) => {
   await setup(page, 101, false, { manual: true })
   await button(page, 'Load more').click()
-  await expect(page.locator('button[data-photo]')).toHaveCount(101)
+  await expect(page.locator('[data-results]')).toHaveAttribute('data-loaded', '101')
+  await page.getByRole('region',{name:'Private gallery'}).evaluate(el=>el.scrollTop=0)
   await button(page, 'Select').click()
   await loaded(page).click()
   await expect(page.getByText('101 selected')).toBeVisible()
@@ -559,12 +561,14 @@ test('desktop gallery scroll loads distant images without moving the header or f
   const before = await toggle.boundingBox()
   expect(reads.length).toBeLessThan(30)
   const next = button(page, 'Lake 40.png')
+  await page.getByRole('region',{name:'Private gallery'}).evaluate(el=>el.scrollTop=el.scrollHeight*.53)
   await next.evaluate(el => {
     const viewport = el.closest('[role="region"]')!
     viewport.scrollTop += el.getBoundingClientRect().top - viewport.getBoundingClientRect().bottom - 100
   })
   await expect(next).not.toBeInViewport()
   await expect.poll(() => reads.some(v => v.includes('/40/thumbnail'))).toBe(true)
+  await page.getByRole('region',{name:'Private gallery'}).evaluate(el=>el.scrollTop=el.scrollHeight)
   await button(page, 'Lake 59.png').scrollIntoViewIfNeeded()
   await expect.poll(() => reads.some(v => v.includes('/59/thumbnail'))).toBe(true)
   expect(
@@ -738,6 +742,7 @@ test('the gallery fits the shell and switches sticky bands without repeating a q
   })
   await expect.poll(() => title.evaluate(el => el.getBoundingClientRect().top)).toBe(firstY)
   await page.setViewportSize({ width: 960, height: 250 })
+  await page.getByRole('region',{name:'Private gallery'}).evaluate(el=>el.scrollTop=el.scrollHeight)
   await button(page, 'Lake 59.png').scrollIntoViewIfNeeded()
   await expect(button(page, 'Lake 59.png')).toBeInViewport()
   expect(reads).toHaveLength(1)
@@ -942,6 +947,7 @@ test('photo grid, persistent list geometry and device settings preserve a visibl
   await expect.poll(height).toBeGreaterThan(normal)
   await page.keyboard.press('Escape')
   await expect(button(page, 'Thumbnail size')).toBeFocused()
+  await region.evaluate(el=>el.scrollTop=el.scrollHeight/2)
   await button(page, 'Lake 32.png').evaluate(el => el.scrollIntoView({ block: 'center' }))
   const visible = async () =>
     page
@@ -950,14 +956,17 @@ test('photo grid, persistent list geometry and device settings preserve a visibl
   const first = await visible()
   expect(Number(first)).toBeGreaterThan(0)
   await button(page, 'List view').click()
-  await expect(page.locator('[data-results] li')).toHaveCount(60)
+  await expect(page.locator('[data-results]')).toHaveAttribute('data-loaded','60')
+  expect(await page.locator('[data-results] li').count()).toBeLessThan(60)
   await expect(page.locator('[data-photo="' + first + '"]')).toBeInViewport()
   await expect(button(page, 'Thumbnail size')).toHaveCount(0)
-  await expect(page.locator('[data-results] [role=checkbox]')).toHaveCount(60)
+  await expect(page.locator('[data-results] [role=checkbox]')).toHaveCount(await page.locator('[data-results] li').count())
   for (const width of [1440, 960, 390]) {
     await page.setViewportSize({ width, height: 740 })
+    const seen=new Set<string>()
     for (const offset of [0, 510, 1050, 1600, 2100, 2700]) {
       await region.evaluate((el, y) => (el.scrollTop = y), offset)
+      await expect(region.locator('[data-photo="'+Math.floor(offset/54)+'"]')).toBeAttached()
       await expect
         .poll(() =>
           region.locator('[data-photo]').evaluateAll(
@@ -971,26 +980,27 @@ test('photo grid, persistent list geometry and device settings preserve a visibl
           ),
         )
         .toBe(0)
+      for(const id of await region.locator('[data-photo]:has(img)').evaluateAll(els=>els.map(el=>el.getAttribute('data-photo')!)))seen.add(id)
+      const bad = await page.locator('[data-results] img').evaluateAll(
+        nodes =>
+          nodes.filter(el => {
+            const b = el.getBoundingClientRect(),
+              r = el.closest('li')!.getBoundingClientRect()
+            return (
+              b.width !== 36 ||
+              b.height !== 36 ||
+              b.y < r.y ||
+              b.bottom >= r.bottom ||
+              Math.abs(b.top + b.bottom - r.top - r.bottom) > 1 ||
+              r.height !== 52 ||
+              getComputedStyle(el).objectFit !== 'cover' ||
+              getComputedStyle(el).borderRadius !== '4px'
+            )
+          }).length,
+      )
+      expect(bad).toBe(0)
     }
-    await expect(page.locator('[data-results] img')).toHaveCount(60)
-    const bad = await page.locator('[data-results] img').evaluateAll(
-      nodes =>
-        nodes.filter(el => {
-          const b = el.getBoundingClientRect(),
-            r = el.closest('li')!.getBoundingClientRect()
-          return (
-            b.width !== 36 ||
-            b.height !== 36 ||
-            b.y < r.y ||
-            b.bottom >= r.bottom ||
-            Math.abs(b.top + b.bottom - r.top - r.bottom) > 1 ||
-            r.height !== 52 ||
-            getComputedStyle(el).objectFit !== 'cover' ||
-            getComputedStyle(el).borderRadius !== '4px'
-          )
-        }).length,
-    )
-    expect(bad).toBe(0)
+    expect(seen.size).toBe(60)
     expect(await region.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
   }
   await page.setViewportSize({ width: 1440, height: 740 })
@@ -1460,7 +1470,7 @@ test('automatic cursor append is local, recoverable and never adds to an existin
   await page.setViewportSize({ width: 960, height: 600 })
   const { queries, access } = await setup(page, 115, false, {})
   const viewport = page.getByRole('region', { name: 'Private gallery' })
-  await expect(page.locator('[data-photo]')).toHaveCount(48)
+  await expect(page.locator('[data-results]')).toHaveAttribute('data-loaded', '48')
   await button(page, 'Select').click()
   await loaded(page).click()
   let attempt = 0
@@ -1477,12 +1487,12 @@ test('automatic cursor append is local, recoverable and never adds to an existin
   await expect(page.getByText('Could not load more items')).toBeVisible()
   await bottom()
   await button(page, 'Retry').click()
-  await expect(page.locator('[data-photo]')).toHaveCount(96)
+  await expect(page.locator('[data-results]')).toHaveAttribute('data-loaded', '96')
   expect(attempt).toBe(2)
   await expect(page.getByText('48 selected')).toBeVisible()
   expect(await viewport.evaluate(el => el.scrollTop)).toBeGreaterThan(1000)
   await bottom()
-  await expect(page.locator('[data-photo]')).toHaveCount(115)
+  await expect(page.locator('[data-results]')).toHaveAttribute('data-loaded', '115')
   await expect(page.locator('[data-load-edge]')).toHaveCount(0)
   expect(queries.map(q => q.get('cursor'))).toEqual([null, '48', '96'])
   expect(queries.every(q => q.get('limit') === '48' && !q.has('page'))).toBe(true)
@@ -1504,7 +1514,8 @@ test('a settings round trip keeps the gallery scope and maps the visible image i
   await view.evaluate(el => {
     el.scrollTop = el.scrollHeight
   })
-  await expect(button(page, 'Lake 70.png')).toBeVisible()
+  await expect(page.locator('[data-results]')).toHaveAttribute('data-loaded','96')
+  await view.evaluate(el=>el.scrollTop=el.scrollHeight*.72)
   await button(page, 'Lake 70.png').scrollIntoViewIfNeeded()
   await button(page, 'User menu').click()
   await page.getByRole('menuitem', { name: 'Workspace settings' }).click()
@@ -1649,7 +1660,7 @@ test('cursor work is cancelled on a new scope and a late response cannot replace
   expect(calls).toBe(1)
   await page.getByRole('searchbox').clear()
   await expect(page.locator('main header')).toContainText('117 images')
-  await expect(page.locator('[data-photo]')).toHaveCount(48)
+  await expect(page.locator('[data-results]')).toHaveAttribute('data-loaded', '48')
   expect(queries.at(-1)?.get('include_stats')).toBe('true')
 })
 
@@ -1662,12 +1673,14 @@ test('continuous list releases distant thumbnails and renews expired access on r
   await expect(first.locator('img')).toBeVisible()
   for (let i = 10; i <= 140; i += 10) {
     const row = item(i)
+    await page.locator('[data-results]').evaluate((el,n)=>el.closest('[role=region]')!.scrollTop=n*54,i)
     await row.scrollIntoViewIfNeeded()
     await expect(row.locator('[data-image-state=ready]')).toBeVisible()
   }
   await expect(first.locator('img')).toHaveCount(0)
   expect(queries.map(q => q.get('cursor'))).toEqual([null, '48', '96'])
   await page.clock.setFixedTime(new Date(Date.now() + 600000))
+  await page.locator('[data-results]').evaluate(el=>el.closest('[role=region]')!.scrollTop=0)
   await first.scrollIntoViewIfNeeded()
   await expect(first.locator('[data-image-state=ready]')).toBeVisible()
   expect(access.filter(key => key === '0/thumbnail')).toHaveLength(2)
@@ -1968,4 +1981,33 @@ test('batch ZIP renews expired authorization and resumes an interrupted image wi
   await button(page, 'Download this part again').click()
   expect(readFileSync(await (await retry).path())).toEqual(zip)
   expect(calls).toBe(4)
+})
+
+test('a range spans unmounted rows, survives resizing and ends at the last loaded item', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const { queries } = await setup(page, 288, false, {})
+  const region = page.getByRole('region', { name: 'Private gallery' })
+  const results = region.locator('[data-results]')
+  const first = button(page, 'Lake 0.png')
+  await first.click({ modifiers: ['Control'] })
+  for (const n of [96, 144, 192, 240, 288]) {
+    await region.evaluate(el => el.scrollTop = el.scrollHeight)
+    await expect(results).toHaveAttribute('data-loaded', String(n))
+  }
+  await region.evaluate(el => el.scrollTop = el.scrollHeight)
+  await expect(first).toHaveCount(0)
+  const last = button(page, 'Lake 287.png')
+  await last.click({ modifiers: ['Shift'] })
+  await expect(page.getByText('288 selected')).toBeVisible()
+  await expect(loaded(page)).toBeChecked()
+  expect(await results.locator('[data-photo]').count()).toBeLessThan(96)
+  await page.setViewportSize({ width: 960, height: 720 })
+  await expect(last).toHaveAttribute('aria-pressed', 'true')
+  await region.evaluate(el => el.scrollTop = 0)
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+  await first.click()
+  await expect(page.getByText('287 selected')).toBeVisible()
+  expect(queries).toHaveLength(6)
+  await page.keyboard.press('Escape')
+  await expect(button(page, 'Select')).toBeVisible()
 })

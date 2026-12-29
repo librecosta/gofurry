@@ -714,7 +714,7 @@ export function Shares() {
             : expiry(z, l)
           return (
             <article key={l.id} className={css.row} role="listitem">
-              <Cover id={l.cover} tag={tag} />
+              <Cover id={l.cover} />
               <div className={css.name}>
                 <strong title={name}>{name}</strong>
                 <small>
@@ -892,7 +892,7 @@ export function Shares() {
               {!modal.items.length && <p>{z ? '暂无可用图片' : 'No available photos'}</p>}
               {modal.items.map(m => (
                 <div key={m.alias} className={css.line}>
-                  <Cover tag={tag} id={m.image} />
+                  <Cover id={m.image} />
                   <section>{m.name}</section>
                   {!rows?.notices?.length &&
                     !modal.link.notices?.some(n => n.scope === 'share') &&

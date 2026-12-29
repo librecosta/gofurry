@@ -34,5 +34,8 @@ export function firstVisible(area: HTMLElement | null) {
     if (rows[mid].getBoundingClientRect().bottom <= top) low = mid + 1
     else high = mid
   }
-  return Math.min(low, Math.max(0, rows.length - 1))
+  return (
+    Number(area.querySelector<HTMLElement>('[data-results]')?.dataset.start ?? 0) +
+    Math.min(low, Math.max(0, rows.length - 1))
+  )
 }

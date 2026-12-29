@@ -63,6 +63,7 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	app.Delete(tags+"/:id", private, s.WithGalleryChange(gallery.Tags))
 
 	const images = "/api/v1/gallery/images"
+	app.Post(images+"/thumbnails", private, s.WithRead(uploader.Thumbnails))
 	app.Get(images+"/options", private, s.WithRead(uploader.Options))
 	app.Post(images+"/protection", private, s.WithGalleryChange(uploader.Protect))
 	app.Post(images+"/lifecycle", private, s.WithUser(uploader.Lifecycle))

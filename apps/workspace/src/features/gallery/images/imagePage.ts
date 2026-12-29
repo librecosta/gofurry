@@ -3,7 +3,7 @@ import type { Totals } from '../folders/order'
 import type { Picture } from './images'
 
 export const endpoint = 'gallery/images'
-export type Page = { members?: string[]; images: Picture[]; next_cursor: string | null }
+export type Page = { appendedAt?: number; members?: string[]; images: Picture[]; next_cursor: string | null }
 type Query = {
   key: string
   folder: string | null

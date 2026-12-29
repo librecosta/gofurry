@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { justify } from '../src/features/gallery/images/layout.ts'
+import { arrange, justify, rowAt, rowContaining, visibleRows } from '../src/features/gallery/images/layout.ts'
 
 test('justified rows fit the viewport, including a panorama beside a tall strip', () => {
   const photos = Array.from({ length: 90 }, (_, i) => ({
@@ -25,4 +25,41 @@ test('justified rows fit the viewport, including a panorama beside a tall strip'
     }
   }
   assert.deepEqual(justify([{ width: 3, height: 2 }], 1900, 190, 8), [{ width: 285, height: 190 }])
+})
+
+test('cursor appends reflow the open row only and invalidate geometry after resizing', () => {
+  const photos = Array.from({ length: 141 }, (_, n) => ({ width: (n % 7) + 1, height: (n % 5) + 1 }))
+  const none = arrange([], 960, 180, 8)
+  assert.equal(none.height, 0)
+  assert.deepEqual(visibleRows(none, 0, 700), { start: 0, end: 0 })
+  for (const end of [1, 3, 48, 96, 140]) {
+    const before = arrange(photos.slice(0, end), 960, 180, 8)
+    const appended = arrange(photos, 960, 180, 8, before)
+    assert.deepEqual(appended, arrange(photos, 960, 180, 8))
+    if (before.rows.length > 1) assert.equal(appended.rows[0], before.rows[0])
+    assert.deepEqual(arrange(photos, 380, 130, 6, before), arrange(photos, 380, 130, 6))
+    for (const [n, row] of appended.rows.entries()) {
+      assert.equal(rowAt(appended.rows, row.top), n)
+      assert.equal(rowAt(appended.rows, row.top + row.height), n + 1)
+      assert.equal(rowContaining(appended.rows, row.start + row.widths.length - 1), row)
+    }
+    const last = appended.rows.at(-1)!
+    assert.equal(last.height + last.top, appended.height)
+  }
+})
+
+test('a deep scroll selects a bounded contiguous window including both edges', () => {
+  const layout = arrange(
+    Array.from({ length: 10000 }, () => ({ width: 1, height: 1 })),
+    1000,
+    180,
+    8,
+  )
+  for (const y of [0, 800, layout.height / 2, layout.height - 800]) {
+    const { start, end } = visibleRows(layout, y, 800)
+    const last = layout.rows[end - 1]
+    assert.ok(layout.rows[start].top <= y)
+    assert.ok(last.top + last.height >= y + 800)
+    assert.ok(end - start < 18)
+  }
 })

@@ -114,6 +114,44 @@ function put(
 // Scoped to one signed shell. Only the running jobs can hold decoded derivatives.
 export class UploadQueue {
   completed = 0
+  published = 0
+  private folders = new Map<string | null, number>()
+  private pendingFolders = new Set<string | null>()
+  private allFolders = false
+  private fallback = 0
+  // Keep a bounded stamp per recently affected destination. Replacements,
+  // moves and overflow invalidate every scope conservatively.
+  revisionFor(folder: string | null) {
+    if (!folder) return this.published
+    const stamp = this.folders.get(folder === 'root' ? null : folder) ?? this.fallback
+    return stamp
+  }
+  private confirmed(job: Job, global = false) {
+    this.completed++
+    if (global || job.base || this.pendingFolders.size >= 64) this.allFolders = true
+    else this.pendingFolders.add(job.folder)
+  }
+  private refreshTimer?: ReturnType<typeof setTimeout>
+  // Progress is immediate. Reconcile reservations and confirmed changes together,
+  // at most once per interval during a batch, and unconditionally at its end.
+  private reconcile() {
+    if (this.session.signal.aborted) return
+    const flush = () => {
+      clearTimeout(this.refreshTimer)
+      this.refreshTimer = undefined
+      this.published = this.completed
+      if (this.allFolders || this.folders.size + this.pendingFolders.size > 64) {
+        this.folders.clear()
+        this.fallback = this.published
+      } else for (const folder of this.pendingFolders) this.folders.set(folder, this.published)
+      this.pendingFolders.clear()
+      this.allFolders = false
+      this.update()
+      void this.refresh()
+    }
+    if (!this.running && !this.jobs.some(j => j.state === 'queued')) flush()
+    else this.refreshTimer ??= setTimeout(flush, 4000)
+  }
   jobs: Job[] = []
   storage?: Storage
   storageFailed = false
@@ -160,12 +198,15 @@ export class UploadQueue {
     if (!this.session.signal.aborted) this.change()
   }
   stop() {
+    clearTimeout(this.refreshTimer)
     this.session.abort()
     for (const job of this.jobs) {
       job.controller.abort()
       this.release(job)
     }
     this.jobs = []
+    this.folders.clear()
+    this.pendingFolders.clear()
     this.replaced.clear()
     this.storage = undefined
   }
@@ -228,8 +269,8 @@ export class UploadQueue {
     )
     if (!this.session.signal.aborted) {
       job.folder = folder
-      this.completed++
-      this.update()
+      this.confirmed(job, true)
+      this.reconcile()
     }
   }
   private async associate(job: Job, id: string) {
@@ -250,7 +291,7 @@ export class UploadQueue {
   private finish(job: Job) {
     if (job.base) this.replaced.add(job.base.id)
     job.state = 'completed'
-    this.completed++
+    this.confirmed(job)
   }
   private release(job: Job) {
     job.cleaning = false
@@ -274,7 +315,7 @@ export class UploadQueue {
     }
     job.intent = undefined
     job.receipts = {}
-    void this.refresh()
+    this.reconcile()
   }
   async cancel(job: Job) {
     job.state = 'cancelled'
@@ -406,7 +447,7 @@ export class UploadQueue {
           if (data.status === 'duplicate') {
             if (!data.location || data.location === 'gallery') {
               await this.associate(job, data.image_id)
-              if (job.destination?.album) this.completed++
+              if (job.destination?.album) this.confirmed(job, true)
             }
             job.location = data.location
             job.existing = data.image_id
@@ -417,7 +458,7 @@ export class UploadQueue {
           }
           job.intent = data
           job.hashes = hashes
-          void this.refresh()
+          this.reconcile()
         }
         job.state = 'uploading'
         const total = variants.reduce((n, v) => n + assets[v].blob.size, 0)
@@ -484,15 +525,15 @@ export class UploadQueue {
           ['privacy_unsupported', 'image_memory', 'heic_unavailable', 'original_failed'].includes(e.message))
           ? e.message
           : job.state === 'processing'
-            ? 'invalid_image'
-            : 'failed'
+          ? 'invalid_image'
+          : 'failed'
       job.state = 'failed'
     } finally {
       settled?.()
       if (processing) this.processing = false
       this.running--
       if (!this.session.signal.aborted) {
-        void this.refresh()
+        this.reconcile()
         this.pump()
       }
     }

@@ -123,7 +123,7 @@ function useBands(view: Viewport) {
   const header = useRef<HTMLDivElement>(null)
   const tools = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
-  const capture = useAnchor(view, tools)
+  const { capture, saved } = useAnchor(view, tools)
   const lastWidth = useRef(0)
   const [area, setArea] = useState(0)
   useLayoutEffect(() => {
@@ -148,7 +148,7 @@ function useBands(view: Viewport) {
     observer.observe(tools.current!)
     return () => observer.disconnect()
   }, [view])
-  return { header, tools, width, content, area, capture }
+  return { header, tools, width, content, area, capture, saved }
 }
 
 function Resources({
@@ -162,12 +162,12 @@ function Resources({
   view,
   display: d,
 }: Props & { display: Display; links: ImageLinks; upload: ReactElement; view: Viewport }) {
-  const { header, tools, width, content, area, capture } = useBands(view)
+  const { header, tools, width, content, area, capture, saved } = useBands(view)
   const { change } = useAlbums()
   const collection = useImages(
     gallery,
     links,
-    (queue?.completed ?? 0) + change,
+    (queue?.revisionFor(albumID() || picking() ? null : gallery.current) ?? 0) + change,
     () => void queue?.refresh(),
     {
       memory,
@@ -334,6 +334,7 @@ function Resources({
             ops={ops}
             viewport={view}
             width={area}
+            anchor={saved}
             upload={upload}
             inspect={image => {
               if (collection.selection.active) setTarget(image.id)
@@ -348,7 +349,7 @@ function Resources({
       <Properties
         {...props}
         display={d}
-        target={page.images.find(row => row.id === target)}
+        target={target ? page.images.find(row => row.id === target) : undefined}
         clear={() => setTarget(undefined)}
       />
       {gallery.action && !('place' in gallery.action) && (
@@ -394,7 +395,10 @@ function LibraryBrowser({ scrollBehavior, ...props }: Props & { scrollBehavior: 
   const entry = useUploadEntry(gallery, locale, queue)
   const view = useRef<HTMLDivElement>(null)
   const text = galleryText[locale]
-  const ready = gallery.loaded && (gallery.current === null || gallery.current === root || gallery.folder)
+  const ready =
+    gallery.current === null
+      ? gallery.loaded || (gallery.initial && !gallery.failed)
+      : gallery.loaded && (gallery.current === root || gallery.folder)
   return (
     <>
       <main

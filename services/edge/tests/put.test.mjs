@@ -431,3 +431,25 @@ test('gallery receipts attest bytes and structure, not raster decoding', async (
   assert.equal((await preview.send()).status, 200)
   assert.equal((await grant(header, 'webp', 63, 64, 'preview').send()).status, 422)
 })
+
+test('preflight reuse never authorizes a private media request', async () => {
+  for (const [path, method] of [['/v1/shared', 'POST'], ['/v1/uploads/gallery', 'PUT']]) {
+    const endpoint = new URL(path, url).href
+    const preflight = (Origin, requested = 'authorization,content-type') =>
+      runtime.dispatchFetch(endpoint, {
+        method: 'OPTIONS',
+        headers: { Origin, 'Access-Control-Request-Method': method, 'Access-Control-Request-Headers': requested },
+      })
+    const ok = await preflight(origin)
+    assert.equal(ok.status, 204)
+    assert.equal(ok.headers.get('Access-Control-Max-Age'), '60')
+    assert.equal(ok.headers.get('Access-Control-Allow-Origin'), origin)
+    assert.equal(ok.headers.get('Access-Control-Allow-Credentials'), null)
+    assert.equal(ok.headers.get('Vary'), 'Origin')
+    assert.equal((await preflight('https://other.example.org')).status, 403)
+    assert.equal((await preflight(origin, 'authorization,x-other')).status, 403)
+    const denied = await runtime.dispatchFetch(endpoint, { method, headers: { Origin: origin } })
+    assert.equal(denied.status, method === 'PUT' ? 401 : 403)
+    assert.match(denied.headers.get('Cache-Control'), /no-store/)
+  }
+})

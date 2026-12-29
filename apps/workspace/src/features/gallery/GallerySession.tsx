@@ -13,7 +13,7 @@ import { DragContext, useGalleryDrag } from './Drag'
 import { Gallery } from './gallery'
 import { Library } from './folders/Library'
 import { Storage } from './uploads/Storage'
-import { sessionError, useGallery } from './folders/folders'
+import { sessionError, useGallery, type GalleryState } from './folders/folders'
 import { useUploads } from './uploads/uploads'
 
 type Props = {
@@ -34,8 +34,21 @@ export default function GallerySession({
 }: Props & { active: boolean; onStorageChange: (id: string) => void }) {
   const memory = useRef<BrowseMemory>(undefined)
   useEffect(() => {
-    if (!active && (!settingsSection(location.pathname) || settingsSection(location.pathname) === 'data'))
+    if (active) return
+    if (!settingsSection(location.pathname) || settingsSection(location.pathname) === 'data') {
       memory.current = undefined
+      return
+    }
+    const snapshot = memory.current
+    if (!snapshot) return
+    const timer = setTimeout(() => {
+      if (memory.current === snapshot) {
+        snapshot.page = undefined
+        snapshot.totals = undefined
+        snapshot.picked = new Set()
+      }
+    }, Math.max(0, 60000 - (performance.now() - snapshot.saved)))
+    return () => clearTimeout(timer)
   })
   const queue = useUploads({
     tag: props.tag,
@@ -63,38 +76,57 @@ export default function GallerySession({
           usage.uploaded_files,
           usage.pending_files,
           usage.limit_bytes,
-          queue.completed,
+          queue.published,
         ].join('/'),
       )
-  }, [usage, queue?.completed, onStorageChange])
+  }, [usage, queue?.published, onStorageChange])
   return active ? (
     <ToastProvider
       label={props.locale === 'zh' ? '图库通知' : 'Gallery notifications'}
       closeLabel={props.locale === 'zh' ? '关闭' : 'Close'}
     >
-      <Collections
-        key={location.pathname}
-        tag={props.tag}
-        uid={props.uid}
-        locale={props.locale}
-        revision={queue?.completed ?? 0}
-      >
-        <GalleryPage {...props} memory={memory} queue={queue} />
-      </Collections>
+      <Active {...props} memory={memory} queue={queue} />
     </ToastProvider>
   ) : null
 }
 
+type ActiveProps = Props & {
+  queue: ReturnType<typeof useUploads>
+  memory: RefObject<BrowseMemory | undefined>
+}
+
+// A fresh collection boundary resets editors on navigation. The folder tree
+// belongs to the signed workspace, not to an individual album or share.
+function Active({ queue, memory, ...props }: ActiveProps) {
+  const gallery = useGallery(props.tag, props.refresh, props.locale)
+  const last = useRef(queue?.published ?? 0)
+  useEffect(() => {
+    if (queue && queue.published !== last.current) {
+      last.current = queue.published
+      gallery.refreshUsage()
+    }
+  }, [queue?.published])
+  return (
+    <Collections
+      key={location.pathname}
+      tag={props.tag}
+      uid={props.uid}
+      locale={props.locale}
+      revision={queue?.published ?? 0}
+    >
+      <GalleryPage gallery={gallery} {...props} memory={memory} queue={queue} />
+    </Collections>
+  )
+}
+
 function GalleryPage({
-  tag,
-  refresh,
+  gallery,
   locale,
   page,
   queue,
   memory,
   scrollBehavior,
-}: Props & { queue: ReturnType<typeof useUploads>; memory: RefObject<BrowseMemory | undefined> }) {
-  const gallery = useGallery(tag, refresh, locale)
+}: ActiveProps & { gallery: GalleryState }) {
   const drag = useGalleryDrag(gallery, locale)
   return (
     <DragContext.Provider value={drag.context}>

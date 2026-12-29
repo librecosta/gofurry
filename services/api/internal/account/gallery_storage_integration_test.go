@@ -45,6 +45,7 @@ func newStorageTest(t *testing.T) storageTest {
 	app.Post("/api/v1/gallery/tags", s.Private, s.WithGalleryChange(gallery.Tags))
 	app.Patch("/api/v1/gallery/tags/:id", s.Private, s.WithGalleryChange(gallery.Tags))
 	app.Delete("/api/v1/gallery/tags/:id", s.Private, s.WithGalleryChange(gallery.Tags))
+	app.Post("/api/v1/gallery/images/thumbnails", s.Private, s.WithRead(u.Thumbnails))
 	app.Get("/api/v1/gallery/images/options", s.Private, s.WithRead(u.Options))
 	app.Post("/api/v1/gallery/images/protection", s.Private, s.WithGalleryChange(u.Protect))
 	app.Post("/api/v1/gallery/images/lifecycle", s.Private, s.WithUser(u.Lifecycle))

@@ -12,6 +12,59 @@ import (
 	"uuid"
 )
 
+const galleryCoverImages = `-- name: GalleryCoverImages :many
+SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host, i.content_id, i.protected, i.taken_at, i.camera_local, i.trash_id, i.deleted_at, i.origin, i.pending_since FROM gallery_images i
+JOIN gallery_uploads u ON u.content_id=i.content_id AND u.image_id=i.id AND u.user_id=i.user_id AND u.state='confirmed'
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$1 AND u.environment=$2 AND i.id=ANY($3::uuid[])
+`
+
+type GalleryCoverImagesParams struct {
+	UserID      uuid.UUID   `json:"user_id"`
+	Environment string      `json:"environment"`
+	Images      []uuid.UUID `json:"images"`
+}
+
+func (q *Queries) GalleryCoverImages(ctx context.Context, arg GalleryCoverImagesParams) ([]GalleryImage, error) {
+	rows, err := q.db.Query(ctx, galleryCoverImages, arg.UserID, arg.Environment, arg.Images)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GalleryImage{}
+	for rows.Next() {
+		var i GalleryImage
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.FolderID,
+			&i.OriginalFilename,
+			&i.SourceUrl,
+			&i.Resources,
+			&i.OriginalSha256,
+			&i.OriginalBytes,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AuthorName,
+			&i.SourceHost,
+			&i.ContentID,
+			&i.Protected,
+			&i.TakenAt,
+			&i.CameraLocal,
+			&i.TrashID,
+			&i.DeletedAt,
+			&i.Origin,
+			&i.PendingSince,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const galleryTargets = `-- name: GalleryTargets :many
 SELECT i.id,i.updated_at FROM gallery_images i
 JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'

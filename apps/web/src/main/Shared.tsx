@@ -26,6 +26,9 @@ import { GuestBar, AccessState, login } from './shared/GuestShell'
 import { PhotoViewer, PhotoGrid } from './shared/Photos'
 import css from './Shared.module.scss'
 export function Shared({ slug }: { slug: string }) {
+  return <Visit key={slug} slug={slug} />
+}
+function Visit({ slug }: { slug: string }) {
   const [report, setReport] = useState<{ target: string; image: boolean }>(),
     [linkTarget, setLink] = useState('')
   const [z, setZh] = useState(false)
@@ -266,12 +269,19 @@ export function Shared({ slug }: { slug: string }) {
     if (index >= 0 || !returnTo.current) return
     const { index: n, y } = returnTo.current
     returnTo.current = null
-    const frame = requestAnimationFrame(() => {
-      window.scrollTo({ top: y, behavior: 'instant' })
+    let attempts = 0
+    let frame = 0
+    function restoreTile() {
+      if (!attempts) window.scrollTo({ top: y, behavior: 'instant' })
       const tile = document.querySelector<HTMLButtonElement>('[data-photo="' + n + '"]')
+      if (!tile && attempts++ < 5) {
+        frame = requestAnimationFrame(restoreTile)
+        return
+      }
       tile?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
       tile?.focus({ preventScroll: true })
-    })
+    }
+    frame = requestAnimationFrame(restoreTile)
     return () => cancelAnimationFrame(frame)
   }, [index])
   function endSelection() {

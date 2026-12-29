@@ -1247,13 +1247,15 @@ test('visitor selection covers later pages and single view never exposes private
   await page.route('**/shared-media', r => r.fulfill({ path: '../../services/edge/tests/images/still.png' }))
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/s/' + 'a'.repeat(52))
-  await expect(page.locator('[data-photo]')).toHaveCount(36)
+  await expect(page.locator('[data-loaded]')).toHaveAttribute('data-loaded','36')
+  expect(await page.locator('[data-photo]').count()).toBeLessThan(36)
   await expect(page.getByRole('checkbox')).toHaveCount(0)
   await button(page, 'Select').click()
   await expect(button(page, 'Download selected')).toBeDisabled()
   await button(page, 'Select all').click()
   await expect(page.getByText('Selected 41 / 41')).toBeVisible()
   await button(page, 'Deselect all').click()
+  await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight))
   await page.locator('[data-photo="40"]').click()
   await expect(page.locator('[data-photo="40"]')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('[data-photo="39"]')).toHaveAttribute('aria-pressed', 'false')
@@ -1458,4 +1460,64 @@ test('expired links expose the recovery window and delete only their history', a
   await expect(actions('Walk')).toBeVisible()
   await expect(actions('Bay')).toBeVisible()
   expect(writes).toEqual(['forget'])
+})
+
+test('album covers coalesce visible IDs, omit unavailable covers and reuse the signed tree', async ({ page }) => {
+  await page.route(me, r => r.fulfill({ json: profile }))
+  await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+  let trees = 0
+  await page.route('**/gallery/folders', r => {
+    trees++
+    return r.fulfill({ json: { folders: [] } })
+  })
+  const albums = Array.from({length: 8}, (_, n) => ({
+    id: crypto.randomUUID(), cover: String(n % 2), name: 'Trip ' + n, version: 1, total: 1,
+    updated_at: new Date().toISOString(),
+  }))
+  await page.route('**/gallery/albums', r => r.fulfill({ json: { albums, limit: 24 } }))
+  const groups: string[][] = []
+  await page.route('**/gallery/images/thumbnails', r => {
+    expect(r.request().headers()['x-gofurry-session']).toBe(profile.session_tag)
+    groups.push(r.request().postDataJSON().images)
+    return r.fulfill({ json: { thumbnails: { 0: { url: '/cover.png' } } } })
+  })
+  await page.route('**/cover.png', r => r.fulfill({path:'../../services/edge/tests/images/still.png'}))
+  await page.route('**/gallery/shares', r => r.fulfill({json:{links:[],used:0,limit:20}}))
+  await page.goto('/workspace/albums/')
+  await expect(page.locator('main img[src="/cover.png"]')).toHaveCount(4)
+  expect(groups).toEqual([['0','1']])
+  await page.getByRole('link', {name:'Shared links',exact:true}).click()
+  await expect(page).toHaveURL(/shares\/$/)
+  await page.goBack()
+  await expect(page.locator('main img[src="/cover.png"]')).toHaveCount(4)
+  expect(trees).toBe(1)
+  expect(groups).toHaveLength(2)
+})
+
+test('returning to nearby thumbnails reuses bytes without replaying visits or original grants', async ({page}) => {
+  const items = Array.from({ length: 18 }, (_, i) => ({
+    id: String(i), name: 'Hill '+i, width: 180, height: 120, path: null, grant: 'photo'+i, mime: 'image/png',
+  }))
+  const actions:string[] = []
+  let first=0
+  await page.route(me, r => r.fulfill({ json: {authenticated:false} }))
+  await page.route('**/shared-access',r=>{
+    const {action}=r.request().postDataJSON()
+    actions.push(action)
+    return r.fulfill({json:{items,total:items.length,download:'view',title:'Hills',endpoint:'/shared-media'}})
+  })
+  await page.route('**/shared-media',r=>{
+    if(r.request().headers().authorization==='Bearer photo0')first++
+    return r.fulfill({path:'../../services/edge/tests/images/still.png'})
+  })
+  await page.setViewportSize({width:360,height:650})
+  await page.goto('/s/'+'d'.repeat(52))
+  const cover=page.locator('article').filter({has:button(page,'Hill 0')}).locator('img')
+  await expect(cover).toBeVisible()
+  await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight))
+  await expect(cover).toHaveCount(0)
+  await page.evaluate(()=>window.scrollTo(0,0))
+  await expect(cover).toBeVisible()
+  expect(first).toBe(1)
+  expect(actions).toEqual(['visit'])
 })

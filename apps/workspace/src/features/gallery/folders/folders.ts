@@ -1,3 +1,4 @@
+import { useLibrary } from '../organize/organize'
 import { useProtection } from '../protection'
 import type { Locale } from '../../../i18n/preferences'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -45,6 +46,7 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
   const [rows, setRows] = useState<Folder[]>()
   const [usage, setUsage] = useState<ReturnType<typeof folderUsage>>()
   const [dirty, markDirty] = useState(0)
+  const [initial, setInitial] = useState(true)
   const [failed, setFailed] = useState(false)
   const [missing, setMissing] = useState(false)
   const [current, setCurrent] = useState(selection)
@@ -62,7 +64,8 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
 
   function navigate(id: string | null, replace = false) {
     if (location.pathname !== galleryPath) {
-      location.assign(path(id))
+      history.pushState(null, '', path(id))
+      window.dispatchEvent(new PopStateEvent('popstate'))
       return
     }
     if (replace) history.replaceState(null, '', path(id))
@@ -108,6 +111,7 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
         },
       )
       if (!controller.signal.aborted) {
+        setInitial(false)
         // Count updates must not invalidate the tree under an active drag.
         setRows(previous =>
           previous &&
@@ -239,6 +243,7 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
   const protection = useProtection(tag, locale, sessionChanged)
   return {
     ...protection,
+    library: useLibrary({ tag, sessionChanged }),
     tag,
     usage,
     afterRemoval(folder: Folder, undo: boolean) {
@@ -258,6 +263,7 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
     navigate,
     expanded,
     setExpanded,
+    initial,
     loaded: !!rows,
     failed,
     missing,

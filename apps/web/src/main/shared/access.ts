@@ -161,9 +161,11 @@ export async function media(data: Data, grant: string, signal?: AbortSignal) {
     redirect: 'error',
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
-    cache: 'no-store',
+    // POST responses remain private, no-store at Edge. Request cache
+    // bypass also bypasses the browser’s independent preflight cache.
   })
   if (response.status === 429) throw new DownloadLimit(response)
+  if (response.status === 401 || response.status === 403) throw Error('expired_grant')
   if (!response.ok) throw Error(response.status === 422 ? 'privacy' : 'error')
   return { blob: await response.blob(), receipt: response.headers.get('X-Import-Receipt') }
 }

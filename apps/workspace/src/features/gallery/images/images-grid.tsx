@@ -3,7 +3,7 @@ import { type ReactElement, type RefObject, useRef, useMemo, useLayoutEffect, us
 import { DragContext } from '../Drag'
 import { List } from '../../../ui/display/List'
 import { thumbScale } from '../../../ui/components/ThumbnailSize'
-import { justify } from './layout'
+import { useRows } from './useRows'
 import type { Display } from './useDisplay'
 import type { Operations } from '../organize/Operations'
 import { ImageItem } from './ImageItem'
@@ -70,6 +70,7 @@ function Empty({ collection, locale, upload }: Props) {
 
 export function Images(
   props: Props & {
+    anchor: RefObject<{ id: string; top: number } | null>
     viewport: RefObject<HTMLDivElement | null>
     display: Display
     ops: Operations
@@ -105,19 +106,15 @@ export function Images(
   // Appending at the end leaves the captured drag source intact.
   useLayoutEffect(() => cancel, [cancel, page.images[0], selection.picked, display.view])
   const gap = width < 440 ? 6 : 8
-  const slots = useMemo(
-    () =>
-      display.view === 'grid'
-        ? justify(
-            page.images,
-            Math.max(1, Math.floor(width)),
-            Math.min(190, width * 0.36) * thumbScale[display.size],
-            gap,
-          )
-        : [],
-    [width, display.view, display.size, page.images, gap],
+  const grid = display.view === 'grid'
+  const layout = useRows(
+    page.images,
+    Math.floor(width),
+    grid ? Math.min(190, width * 0.36) * thumbScale[display.size] : 0,
+    gap,
+    { viewport: props.viewport, anchor: props.anchor, appendedAt: page.appendedAt, paged: collection.paged },
   )
-  const items = page.images.map((image, n) => {
+  function render(image: Picture, slot?: { width: number; height: number }) {
     const selected = selection.picked.has(image.id)
     const item = (
       <ImageItem
@@ -126,21 +123,21 @@ export function Images(
         locale={locale}
         image={image}
         actions={actions}
-        grid={!!slots[n]}
+        grid={grid}
         selected={selected}
         selecting={selection.active}
         current={collection.active?.id === image.id}
         downloading={ops.downloading}
       />
     )
-    return slots[n] ? (
-      <div key={image.id} className={styles.tile} style={slots[n]} data-selected={selected || undefined}>
+    return slot ? (
+      <div key={image.id} className={styles.tile} style={slot} data-selected={selected || undefined}>
         {item}
       </div>
     ) : (
       item
     )
-  })
+  }
   return (
     <>
       {!page.images.length &&
@@ -157,14 +154,33 @@ export function Images(
           <Empty {...props} />
         ))}
       {page.images.length > 0 && width > 0 && (
-        <div data-results="" data-selecting={selection.active || undefined}>
-          {display.view === 'grid' ? (
-            <div className={styles.photos} style={{ gap, width: Math.floor(width) }}>
-              {items}
-            </div>
+        <div
+          ref={layout.host}
+          style={layout.style}
+          data-start={layout.start}
+          data-loaded={page.images.length}
+          data-results=""
+          data-selecting={selection.active || undefined}
+        >
+          {grid ? (
+            layout.rows.map(row => (
+              <div
+                key={row.start}
+                className={styles.photos}
+                style={{
+                  gap,
+                  width: Math.floor(width),
+                  marginBlockEnd: row.start + row.widths.length < layout.end ? gap : 0,
+                }}
+              >
+                {row.widths.map((width, n) =>
+                  render(page.images[row.start + n], { width, height: row.height }),
+                )}
+              </div>
+            ))
           ) : (
             <List size="lg" aria-label={galleryText[locale].all}>
-              {items}
+              {page.images.slice(layout.start, layout.end).map(image => render(image))}
             </List>
           )}
         </div>

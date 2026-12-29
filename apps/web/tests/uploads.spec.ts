@@ -290,6 +290,8 @@ test('an active upload outlives the gallery view but never the login', async ({ 
   await select(page).setInputFiles(file('still.png'))
   await confirmUpload(page, 1)
   await expect(page.getByRole('progressbar')).toBeVisible()
+  // The processing progress bar can appear before the reservation is sent.
+  await expect.poll(() => f.requests.length).toBe(1)
   for (const name of ['Collapse sidebar', 'Expand sidebar']) {
     await page.getByRole('button', { name }).click()
     await expect(page.getByRole('progressbar')).toBeVisible()
@@ -920,4 +922,23 @@ test('gallery browser rejects a WebP header without decodable pixels before requ
   await expect(page.getByRole('button', { name: 'Upload (0)', exact: true })).toBeDisabled()
   expect(requests).toHaveLength(0)
   expect(transfers).toHaveLength(0)
+})
+
+test('a burst of confirmed uploads reconciles storage and visible totals together', async ({ page }) => {
+  const reads = new Map<string, number>()
+  page.on('request', req => {
+    const name = new URL(req.url()).pathname.split('/').pop()!
+    if (req.method() === 'GET') reads.set(name, (reads.get(name) ?? 0) + 1)
+  })
+  const f = await fixture(page)
+  const names = ['still.png', 'still.webp', 'exif6.jpg', 'exif2.jpg', 'square.png', 'thin.png']
+  await select(page).setInputFiles(names.map(file))
+  await confirmUpload(page, names.length)
+  await expect.poll(() => f.transfers.length).toBe(3 * names.length)
+  await expect(page.locator('main header').filter({hasText:'Winter'})).toContainText('6 images')
+  for (const kind of ['storage', 'folders', 'images']) {
+    expect(reads.get(kind)).toBeGreaterThan(1)
+    expect(reads.get(kind)).toBeLessThan(names.length)
+  }
+  expect(reads.get('tags')).toBe(1)
 })

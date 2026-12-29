@@ -150,3 +150,31 @@ func (u *Uploader) Image(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	}
 	return u.readLink(row, variant, mode, resources[variant], issueTime(), rand.Text()), nil
 }
+
+// Thumbnails signs only live covers in this account. Unavailable or foreign
+// IDs have no entry, so one deleted image cannot break a whole viewport.
+func (u *Uploader) Thumbnails(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {
+	if u == nil {
+		return nil, unavailable
+	}
+	var req struct {
+		Images []uuid.UUID `json:"images"`
+	}
+	if !decodeBody(c, &req, 4096) || len(req.Images) == 0 || len(req.Images) > 48 || !uniqueIDs(req.Images) {
+		return nil, invalid
+	}
+	rows, err := q.GalleryCoverImages(ctx, dbgen.GalleryCoverImagesParams{UserID: user, Environment: u.environment, Images: req.Images})
+	if err != nil {
+		return nil, err
+	}
+	links := make(map[string]link, len(rows))
+	issued := issueTime()
+	for _, row := range rows {
+		var resources map[string]resource
+		if err = json.Unmarshal(row.Resources, &resources); err != nil {
+			return nil, err
+		}
+		links[row.ID.String()] = u.readLink(row, "thumbnail", "inline", resources["thumbnail"], issued, rand.Text())
+	}
+	return fiber.Map{"thumbnails": links}, nil
+}

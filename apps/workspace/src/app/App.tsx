@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useCurrentAccount } from '@gofurry/account'
 import { accountText, entryLabel, type AccountEntry, type AccountState } from '@gofurry/account/profile'
 import { CookieNotice } from '@gofurry/browser/cookie-notice'
@@ -18,7 +18,28 @@ import { SettingsPage, Categories, SettingsLink } from '../features/settings/Set
 import { GalleryPreferences, useDeviceGallery } from '../i18n/galleryPreferences'
 
 const Trash = lazy(() => import('../features/resources/Trash'))
-const GallerySession = lazy(() => import('../features/gallery/GallerySession'))
+// Start the code fetch alongside the account check. Mount exactly one signed
+// shell, without delaying its data effects behind a Suspense fallback.
+function useGalleryModule(visited: boolean) {
+  const [module, setModule] = useState<typeof import('../features/gallery/GallerySession')>()
+  const [failed, fail] = useState(false)
+  useEffect(() => {
+    if (!visited) return
+    let alive = true
+    void import('../features/gallery/GallerySession').then(
+      m => {
+        if (alive) setModule(m)
+      },
+      () => {
+        if (alive) fail(true)
+      },
+    )
+    return () => {
+      alive = false
+    }
+  }, [visited])
+  return { GallerySession: module?.default, failed }
+}
 
 function Gate({
   state,
@@ -59,8 +80,8 @@ function Gate({
               state.kind === 'guest'
                 ? text.guestHint
                 : state.kind === 'recover'
-                  ? text.recoveryHint
-                  : undefined
+                ? text.recoveryHint
+                : undefined
             }
             actions={action}
           />
@@ -99,6 +120,7 @@ function Session({
 }) {
   const { locale } = preferences
   const { page: route, section, visited } = useRoute()
+  const { GallerySession, failed } = useGalleryModule(visited)
   const gallery = route === 'gallery'
   const [storageRevision, onStorageChange] = useState('')
   const menu = useAccountMenu({ account, preferences, href })
@@ -157,23 +179,9 @@ function Session({
               false,
               <SettingsLink locale={locale} />,
             )}
-          {visited && account.self?.authenticated && (
-            <Suspense
-              fallback={
-                gallery ? (
-                  <Shell preferences={preferences} account={menu}>
-                    <main
-                      className={styles.pending}
-                      data-workspace-design=""
-                      data-surface="canvas"
-                      aria-busy="true"
-                    >
-                      <LoadingState centered label={copy[locale].privateGallery} />
-                    </main>
-                  </Shell>
-                ) : null
-              }
-            >
+          {visited &&
+            account.self?.authenticated &&
+            (GallerySession ? (
               <GallerySession
                 uid={account.self.uid}
                 tag={account.self.session_tag}
@@ -184,8 +192,20 @@ function Session({
                 scrollBehavior={preferences.scrollBehavior}
                 page={page}
               />
-            </Suspense>
-          )}
+            ) : gallery ? (
+              <main
+                className={styles.pending}
+                data-workspace-design=""
+                data-surface="canvas"
+                aria-busy={!failed}
+              >
+                {failed ? (
+                  <Button onClick={() => location.reload()}>{locale === 'zh' ? '重新加载' : 'Reload'}</Button>
+                ) : (
+                  <LoadingState centered label={copy[locale].privateGallery} />
+                )}
+              </main>
+            ) : null)}
         </>
       )}
       <CookieNotice locale={locale} product="workspace" />

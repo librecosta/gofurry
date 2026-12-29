@@ -9,8 +9,8 @@ import { Tooltip } from '../../ui/floating/Tooltip'
 import { EmptyState } from '../../ui/feedback/States'
 import { LoadingState } from '../../ui/feedback/Loading'
 import { useToast } from '../../ui/feedback/Toast'
-import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react'
-import { request, write } from '@gofurry/account/client'
+import { createContext, useContext, useMemo, useState, useEffect, useRef, type ReactNode } from 'react'
+import { write } from '@gofurry/account/client'
 import { BookOpenIcon } from '@phosphor-icons/react/dist/csr/BookOpen'
 import { LinkIcon } from '@phosphor-icons/react/dist/csr/Link'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
@@ -58,35 +58,91 @@ export function CollectionNav({ locale }: { locale: Locale }) {
     </>
   )
 }
-export function Cover({ id, tag }: { id?: string; tag: string }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [url, set] = useState('')
-  useEffect(() => {
-    set('')
-    if (!id) return
-    const c = new AbortController()
-    const io = new IntersectionObserver(entries => {
-      if (entries.some(e => e.isIntersecting)) {
-        io.disconnect()
-        void request<{ url: string }>('gallery/images/' + id + '/access?variant=thumbnail', {
-          headers: { 'X-GoFurry-Session': tag },
-          signal: c.signal,
-        })
-          .then(x => {
-            if (!c.signal.aborted) set(x.url)
-          })
-          .catch(() => {})
-      }
-    })
-    io.observe(ref.current!)
-    return () => {
-      c.abort()
-      io.disconnect()
+// One observer per signed collection view. Batch only intersecting covers,
+// discard grants on unmount and cancel a batch when its last consumer leaves.
+function coverReader(tag: string) {
+  type Consumer = { id: string; show: (url: string) => void; release?: () => void }
+  const consumers = new Map<Element, Consumer>()
+  const waiting = new Set<Consumer>()
+  let frame = 0
+  function flush() {
+    frame = 0
+    const groups = new Map<string, Consumer[]>()
+    for (const item of waiting) {
+      if (!groups.has(item.id) && groups.size === 48) break
+      const list = groups.get(item.id) ?? []
+      list.push(item)
+      groups.set(item.id, list)
+      waiting.delete(item)
     }
-  }, [tag, id])
+    if (waiting.size) frame = requestAnimationFrame(flush)
+    const controller = new AbortController()
+    const active = new Set([...groups.values()].flat())
+    for (const item of active)
+      item.release = () => {
+        active.delete(item)
+        if (!active.size) controller.abort()
+      }
+    void write<{ thumbnails: Record<string, { url: string }> }>(
+      tag,
+      'gallery/images/thumbnails',
+      'POST',
+      { images: [...groups.keys()] },
+      controller.signal,
+    )
+      .then(({ thumbnails }) => {
+        for (const item of active) item.show(thumbnails[item.id]?.url ?? '')
+      })
+      .catch(() => {})
+      .finally(() => {
+        for (const item of active) item.release = undefined
+      })
+  }
+  let observer: IntersectionObserver | undefined
+  function observe(entries: IntersectionObserverEntry[]) {
+    for (const e of entries) {
+      const item = consumers.get(e.target)
+      if (!item || !e.isIntersecting) continue
+      observer?.unobserve(e.target)
+      waiting.add(item)
+    }
+    if (waiting.size && !frame) frame = requestAnimationFrame(flush)
+  }
+  return (node: Element, item: Consumer) => {
+    consumers.set(node, item)
+    if (typeof IntersectionObserver === 'undefined') {
+      waiting.add(item)
+      if (!frame) frame = requestAnimationFrame(flush)
+    } else {
+      observer ??= new IntersectionObserver(observe)
+      observer.observe(node)
+    }
+    return () => {
+      observer?.unobserve(node)
+      consumers.delete(node)
+      waiting.delete(item)
+      item.release?.()
+      if (!consumers.size) {
+        observer?.disconnect()
+        cancelAnimationFrame(frame)
+        frame = 0
+      }
+    }
+  }
+}
+
+export function Cover({ id }: { id?: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const { covers } = useAlbums()
+  const [source, set] = useState<{ id: string; url: string; reader: typeof covers }>()
+  useEffect(() => {
+    if (!id) return
+    return covers(ref.current!, { id, show: url => set({ id, url, reader: covers }) })
+  }, [covers, id])
+  const url = source?.reader === covers && source.id === id ? source.url : undefined
   return (
     <div ref={ref} className={style.cover}>
-      {url ? <img src={url} alt="" onError={() => set('')} /> : <ImagesSquareIcon size={30} />}
+      {url ? <img src={url} alt="" onError={() => set(undefined)} /> : <ImagesSquareIcon size={30} />}
     </div>
   )
 }
@@ -162,8 +218,8 @@ function useModel(tag: string, locale: Locale, uid: number, revision: number) {
             ? '已达到相册上限'
             : 'Album limit reached'
           : zh
-            ? '未完成，请检查名称或刷新后重试。'
-            : 'Check the album name or reload and retry.',
+          ? '未完成，请检查名称或刷新后重试。'
+          : 'Check the album name or reload and retry.',
       )
     } finally {
       setBusy(false)
@@ -171,6 +227,7 @@ function useModel(tag: string, locale: Locale, uid: number, revision: number) {
   }
   const share = (source: Source, link?: LinkRecord) => open({ kind: 'share', source, link })
   return {
+    covers: useMemo(() => coverReader(tag), [tag, revision, change]),
     tag,
     zh,
     albums,
@@ -238,16 +295,16 @@ function AlbumDialog({ box, close }: { box: Exclude<Box, { kind: 'share' }>; clo
       ? '删除相册'
       : 'Delete album'
     : add
-      ? zh
-        ? '加入相册'
-        : 'Add to album'
-      : box.album
-        ? zh
-          ? '编辑相册'
-          : 'Edit album'
-        : zh
-          ? '新建相册'
-          : 'New album'
+    ? zh
+      ? '加入相册'
+      : 'Add to album'
+    : box.album
+    ? zh
+      ? '编辑相册'
+      : 'Edit album'
+    : zh
+    ? '新建相册'
+    : 'New album'
   return (
     <Dialog
       open
@@ -348,7 +405,7 @@ export function AlbumTools({ album: a, detail }: { album: Album; detail?: boolea
   )
 }
 export function CollectionHome() {
-  const { tag, zh, open, albums, limit } = useAlbums()
+  const { zh, open, albums, limit } = useAlbums()
   const [term, set] = useState('')
   if (location.pathname === sharesPath) return <Shares />
   const shown = albums.filter(a => (a.name + ' ' + a.description).toLowerCase().includes(term.toLowerCase()))
@@ -381,7 +438,7 @@ export function CollectionHome() {
         {shown.map(a => (
           <article className={style.card} key={a.id}>
             <a href={albumURL(a.id)} aria-label={a.name} onClick={e => follow(e)} title={a.name}>
-              <Cover id={a.cover} tag={tag} />
+              <Cover id={a.cover} />
               <strong>{a.name}</strong>
               <small>
                 {a.total} {zh ? '张' : a.total === 1 ? 'photo' : 'photos'}
@@ -439,8 +496,8 @@ export function PhotoTools({ ids, member }: { ids: string[]; member?: boolean })
                 : 'In album'
               : (zh ? '加入 ' : 'Add to ') + picker.name
             : zh
-              ? '加入相册'
-              : 'Add to album'
+            ? '加入相册'
+            : 'Add to album'
         }
         disabled={!!picker && member}
         onClick={() => (picker ? void apply('add', picker, ids) : open({ kind: 'choose', images: ids }))}

@@ -113,6 +113,12 @@
 .form [role='alert'] {
   color: var(--danger-text);
 }
+// Row padding already accounts for offscreen content. Native anchoring on
+// either the moving window or its load-more button would scroll a second time.
+.grid,
+.tail {
+  overflow-anchor: none;
+}
 .grid {
   display: flex;
   flex-wrap: wrap;
@@ -127,6 +133,8 @@
     text-overflow: ellipsis;
     overflow: hidden;
     padding-block: 5px;
+    line-height:20px;
+    min-height:30px;
   }
 }
 .tile {

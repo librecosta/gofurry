@@ -9,7 +9,7 @@ import { settingsSection, galleryPath } from '../../../app/routes/paths'
 import { useGalleryPreferences, type GalleryOptions } from '../../../i18n/galleryPreferences'
 import type { Totals } from '../folders/order'
 import { firstVisible, initialPage, requestedPage, writePage, type Destination } from './paging'
-import { initialFilters, useLibrary, useSelection } from '../organize/organize'
+import { initialFilters, useSelection } from '../organize/organize'
 
 export type Link = { url: string; expires_at: string }
 export type Picture = {
@@ -39,6 +39,8 @@ type SavedMetadata = Pick<
   'id' | 'author_name' | 'source_url' | 'source_host' | 'tag_ids' | 'updated_at'
 >
 export type BrowseMemory = {
+  collection: string
+  saved: number
   folder: string | null
   term: string
   filters: typeof initialFilters
@@ -76,14 +78,19 @@ export function useImages(
   const { tag, current } = gallery
   const sort = prefs.imageSort
   const protectedOnly = () => new URLSearchParams(location.search).get('protected') === 'true'
+  const collectionKey =
+    location.pathname + '?collect=' + (new URLSearchParams(location.search).get('collect') ?? '')
   const [resume, release] = useState(() =>
-    memory.current?.folder === current && !!memory.current.filters.protected === protectedOnly()
+    memory.current?.collection === collectionKey &&
+    memory.current.folder === current &&
+    !!memory.current.filters.protected === protectedOnly()
       ? memory.current
       : undefined,
   )
   const [start] = useState(() => initialPage(paged, size, requestedPage(), resume, sort))
   const restored =
     resume?.revision === revision &&
+    performance.now() - resume.saved < 60000 &&
     resume.sort === sort &&
     resume.number === start &&
     resume.size === (paged ? size : 0)
@@ -91,7 +98,7 @@ export function useImages(
       : undefined
   const [number, setNumber] = useState(start)
   const [page, setPage] = useState(restored?.page ?? empty)
-  const library = useLibrary(gallery)
+  const { library } = gallery
   const selection = useSelection(page.images, restored?.page ? restored : undefined)
   const [term, setTerm] = useState(resume?.term ?? '')
   const [filters, applyFilters] = useState(
@@ -119,12 +126,12 @@ export function useImages(
   const queryKey = params.toString()
   const [selected, show] = useState<string>()
   const [activeID, activate] = useState<string | undefined>(restored?.active)
-  const active = page.images.find(row => row.id === activeID)
+  const active = activeID ? page.images.find(row => row.id === activeID) : undefined
   const [loading, setLoading] = useState(!restored?.page)
   const [failed, setFailed] = useState(false)
   const [notice, setNotice] = useState<'unavailable' | 'moved'>()
   const [totals, setTotals] = useState<Totals | undefined>(
-    resume?.revision === revision ? resume.totals : undefined,
+    resume?.revision === revision && performance.now() - resume.saved < 60000 ? resume.totals : undefined,
   )
   const pending = useRef<AbortController | null>(null)
   const writing = useRef<AbortController | null>(null)
@@ -133,7 +140,7 @@ export function useImages(
   const [refreshCount, invalidate] = useState(0)
   const refreshID = refreshCount + gallery.protectionRevision
   const previous = useRef({ queryKey, scope, term: term.trim(), revision, refreshID })
-  const index = page.images.findIndex(image => image.id === selected)
+  const index = selected ? page.images.findIndex(image => image.id === selected) : -1
   const pageCount = Math.ceil((totals?.total_count ?? 0) / size)
   function select(id?: string) {
     if (last.current.step) {
@@ -181,7 +188,7 @@ export function useImages(
         const seen = new Set(page.images.map(image => image.id))
         const added = data.images.filter(image => !seen.has(image.id))
         const next = data.next_cursor !== target.cursor && added.length ? data.next_cursor : null
-        setPage({ images: [...page.images, ...added], next_cursor: next })
+        setPage({ appendedAt: page.images.length, images: [...page.images, ...added], next_cursor: next })
         if (target.step && added.length) show(added[0].id)
       } else {
         if (paged) writePage(dest, !!target.push && dest !== number)
@@ -229,7 +236,6 @@ export function useImages(
     if (before.scope !== scope) setTotals(undefined)
     if (uploaded) {
       for (const id of queue?.takeReplaced() ?? []) links.forget(id)
-      gallery.refreshUsage()
     }
     if (changed) {
       setPage(empty)
@@ -288,6 +294,8 @@ export function useImages(
   useLayoutEffect(() => {
     const area = viewport.current
     snapshot.current = () => ({
+      collection: collectionKey,
+      saved: performance.now(),
       folder: current,
       term,
       filters,
@@ -460,8 +468,8 @@ export function useImages(
       failed
         ? load(last.current, !last.current.cursor && needsStats.current)
         : page.next_cursor
-          ? load({ cursor: page.next_cursor }, false)
-          : undefined,
+        ? load({ cursor: page.next_cursor }, false)
+        : undefined,
     notice,
     index,
     active,
