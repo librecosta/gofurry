@@ -1,0 +1,35 @@
+name: Publish GoFurry images
+description: Build, smoke-test, push and verify one API and Web revision
+inputs:
+  dependencies-token:
+    description: Read-only access to the private Identity SDK
+    required: true
+  registry-token:
+    description: Repository token with GHCR package write access
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Select OCI version
+      shell: bash
+      run: bash .github/scripts/release-image.sh version
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: services/api/go.mod
+        cache-dependency-path: services/api/go.sum
+    - name: Download the private Identity SDK
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.dependencies-token }}
+      run: bash .github/scripts/identity-module.sh
+    - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+      with:
+        version: '3.55.0'
+    - name: Build and run the Web/API pair
+      shell: bash
+      run: task check:docker check:containers
+    - name: Publish and verify the Web/API pair
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.registry-token }}
+      run: bash .github/scripts/release-image.sh publish gofurry-api gofurry-web

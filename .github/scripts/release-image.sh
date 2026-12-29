@@ -49,8 +49,7 @@ verify_release() {
     grep -Fxq job:release <<< "$proof" || continue
     grep -Fxq 'Migrate and verify account, gallery and Redis' <<< "$proof" || continue
     grep -Fxq job:database <<< "$proof" || continue
-    grep -Fxq 'Workspace upload and gallery deletion' <<< "$proof" || continue
-    grep -Fxq 'Guest media and download authorization' <<< "$proof" || continue
+    grep -Fxq 'Verify catalog server contracts' <<< "$proof" || continue
     grep -Fxq job:collection <<< "$proof" || continue
     echo "Verified Release PR #$pr, run $id, base $base, source $head, tree $(git rev-parse "$head^{tree}")"
     return
@@ -60,6 +59,11 @@ verify_release() {
 }
 
 version() {
+  [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || { echo 'Unexpected checkout revision.' >&2; return 1; }
+  if [[ "$GITHUB_REF" == refs/heads/develop ]]; then
+    printf 'RELEASE_VERSION=sha-%s\n' "$GITHUB_SHA" >> "$GITHUB_ENV"
+    return
+  fi
   local tags
   tags=$(git tag --points-at HEAD | sed -nE '/^v[0-9]+\.[0-9]+\.[0-9]+(-[[:alnum:].-]+)?$/p')
   if [[ "$tags" == *$'\n'* ]]; then
@@ -76,11 +80,12 @@ current_master() {
 }
 
 publish() {
-  if [[ "$GITHUB_REF" != refs/heads/master || "$GITHUB_EVENT_NAME" != push && "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
-    echo 'Only trusted master events can publish.' >&2
-    return 1
-  fi
-  if ! current_master; then
+  case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+    push:refs/heads/master|workflow_dispatch:refs/heads/master|workflow_dispatch:refs/heads/develop) ;;
+    *) echo 'Unsupported publish event or ref.' >&2; return 1 ;;
+  esac
+  [[ "$GITHUB_REPOSITORY" == librecosta/gofurry && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || return 1
+  if [[ "$GITHUB_EVENT_NAME" == push ]] && ! current_master; then
     echo 'Superseded master run. The current release will publish its own images.'
     return
   fi
@@ -112,6 +117,12 @@ publish() {
     printf 'Verified registry pull %s %s\n' "$tag" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
     references+=("$digest")
   done
+  # A dispatch publishes the selected immutable revision even if the branch moves.
+  # Only the current master can promote mutable production tags.
+  if [[ "$GITHUB_REF" == refs/heads/develop ]]; then
+    echo 'Verified develop SHA pair. Production tags unchanged.' >> "$GITHUB_STEP_SUMMARY"
+    return
+  fi
   if ! current_master; then
     echo 'Superseded master run. SHA tags are available; current master will promote its own images.'
     return

@@ -4,11 +4,14 @@ import (
 	"context"
 	"crypto/rand"
 	"flag"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 )
 
 var redisConfig = flag.String("d1-config", "", "Explicit development YAML for opt-in Redis checks")
@@ -82,10 +85,20 @@ func TestRedisConfigSingleYAML(t *testing.T) {
 	}
 	client := NewRedis(&RedisConfig{Address: "127.0.0.1:1"})
 	defer client.Close()
-	start := time.Now()
-	_, hit, available := RedisRead(context.Background(), client, "test")
-	if hit || available || time.Since(start) > time.Second {
-		t.Fatal("Redis outage is unbounded")
+	opts := client.Options()
+	if !opts.ContextTimeoutEnabled || opts.MaxRetries != 0 || opts.DialTimeout != 400*time.Millisecond ||
+		opts.ReadTimeout != 200*time.Millisecond || opts.WriteTimeout != 200*time.Millisecond || opts.PoolTimeout != 200*time.Millisecond {
+		t.Fatal("Redis transport budgets changed")
+	}
+	// Inject a failed dial instead of assuming a specific loopback port is closed.
+	offline := &Redis{Client: redis.NewClient(&redis.Options{
+		Dialer:     func(context.Context, string, string) (net.Conn, error) { return nil, net.ErrClosed },
+		MaxRetries: -1,
+	})}
+	defer offline.Close()
+	_, hit, available := RedisRead(t.Context(), offline, "test")
+	if hit || available {
+		t.Fatal("Redis outage reported success")
 	}
 }
 

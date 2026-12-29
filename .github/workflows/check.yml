@@ -39,18 +39,7 @@ jobs:
         name: Download the private Identity SDK
         env:
           GH_TOKEN: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.LIBRECOSTA_DEPENDENCIES_READ || '' }}
-          GIT_CONFIG_COUNT: '1'
-          GIT_CONFIG_KEY_0: credential.https://github.com.helper
-          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::Set LIBRECOSTA_DEPENDENCIES_READ for read-only access to librecosta/identity-go"
-            exit 1
-          fi
-          git ls-remote --exit-code https://github.com/librecosta/identity-go.git HEAD >/dev/null
-          go -C services/api mod download -json github.com/librecosta/identity-go |
-            jq -er 'select(.Path == "github.com/librecosta/identity-go" and .Version == "v0.1.2" and .Sum and (has("Replace") | not)) | "\(.Path)@\(.Version)"'
-          git diff --exit-code -- services/api/go.mod services/api/go.sum
+        run: bash .github/scripts/identity-module.sh
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
           version: '3.55.0'
@@ -128,20 +117,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - if: steps.pr.outputs.checked != 'true'
         run: task check:fast
-      - run: pnpm --filter @gofurry/web exec playwright install --with-deps chromium
       - if: steps.pr.outputs.checked != 'true'
         run: task sql:check
       - run: pnpm --filter @gofurry/web build
-      - run: task check:catalog
-      - name: Core browser journeys
-        run: pnpm --filter @gofurry/web exec playwright test compatibility.spec.ts runtime.spec.ts governance.spec.ts start-search-catalog.spec.ts --grep 'browser baseline|metadata|health|production excludes|default and the URL|cannot expand public destinations'
-
-      - name: Workspace upload and gallery deletion
-        run: |
-          pnpm --filter @gofurry/web exec playwright test uploads.spec.ts --grep 'process real stills'
-          pnpm --filter @gofurry/web exec playwright test images.spec.ts --grep 'move from all images, filter folder and delete'
-      - name: Guest media and download authorization
-        run: pnpm --filter @gofurry/web exec playwright test workspace.spec.ts --grep 'returning to nearby thumbnails|guest ZIPs retain'
+      - name: Verify catalog server contracts
+        run: node scripts/check-catalog.mjs --server-only
 
   collection:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'
@@ -216,19 +196,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/release-image.sh verify-release
-      - name: Select OCI version
-        run: bash .github/scripts/release-image.sh version
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/publish-images
         with:
-          go-version-file: services/api/go.mod
-          cache-dependency-path: services/api/go.sum
-      - *identity-module
-      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
-        with:
-          version: '3.55.0'
-      - name: Build and run the Web/API pair
-        run: task check:docker check:containers
-      - name: Publish and verify the Web/API pair
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/release-image.sh publish gofurry-api gofurry-web
+          dependencies-token: ${{ secrets.LIBRECOSTA_DEPENDENCIES_READ }}
+          registry-token: ${{ github.token }}

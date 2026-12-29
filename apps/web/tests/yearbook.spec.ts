@@ -89,12 +89,10 @@ test('channel yearbook uses a temporary current-year redirect, localized reports
 })
 
 test('Games Yearbook loads bounded releases, discoveries, players and official articles', async ({ browser }) => {
-  test.setTimeout(90_000)
   const now = new Date()
   const year = now.getUTCFullYear()
   const releaseYear = new Date(now.getTime() - 10 * 86400000).getUTCFullYear()
   const context = await browser.newContext({ viewport: { width: 390, height: 780 }, colorScheme: 'dark', reducedMotion: 'reduce' })
-  context.setDefaultTimeout(10_000)
   await context.route('https://**', route => route.abort())
   try {
     const page = await context.newPage()

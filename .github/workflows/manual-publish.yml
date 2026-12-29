@@ -1,0 +1,38 @@
+name: Manual Publish
+run-name: Publish ${{ github.ref_name }} at ${{ github.sha }}
+
+# The native "Use workflow from" selector pins both checkout and GITHUB_SHA.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  GOPRIVATE: github.com/librecosta/identity-go
+  GOWORK: 'off'
+
+jobs:
+  publish:
+    if: github.repository == 'librecosta/gofurry'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: ${{ github.ref == 'refs/heads/master' && 'production-publish' || 'development-publish' }}
+      cancel-in-progress: false
+    steps:
+      - name: Require a supported branch
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/master|refs/heads/develop) ;;
+            *) echo "::error::Select master or develop"; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/publish-images
+        with:
+          dependencies-token: ${{ secrets.LIBRECOSTA_DEPENDENCIES_READ }}
+          registry-token: ${{ github.token }}

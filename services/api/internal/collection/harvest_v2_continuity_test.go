@@ -192,15 +192,20 @@ func testMembershipContinuity(t *testing.T, pool *pgxpool.Pool) {
 	count(1, `SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND cursor='head' AND position=106 AND history_target=0`)
 
 	// No Admin calls. Hold the history run open while a price arrives just
-	// after the first read. A consumer using only its minute timer misses it.
+	// after the first read. Keep the idle poll outside the test's lifetime.
 	web, err := dbgen.New(pool).GetHarvestV2ResultSync(ctx, "web")
 	check(err)
 	var reads atomic.Int32
+	checkpoint := make(chan string, 1)
 	stream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		page := v2ResultPage{Entries: []v2Result{}, Cursor: web.Cursor, Position: web.Position, MemberVersion: web.MemberVersion}
 		if strings.HasSuffix(r.URL.Path, "/steam") {
 			page.Cursor, page.Position, page.MemberVersion, page.CollectionActive = "head", 106, 12, true
-			if reads.Add(1) > 1 {
+			n := reads.Add(1)
+			if n == 3 {
+				checkpoint <- r.URL.Query().Get("after")
+			}
+			if n > 1 {
 				page.Cursor, page.Position = "next", 107
 				if r.URL.Query().Get("after") == "head" {
 					page.Entries = facts(106, observed.Add(3*time.Minute), false)[1:2]
@@ -211,26 +216,26 @@ func testMembershipContinuity(t *testing.T, pool *pgxpool.Pool) {
 	}))
 	defer stream.Close()
 	background, stop := context.WithCancel(ctx)
-	consumer := NewV2Consumer(pool, V2ConsumerConfig{URL: stream.URL, PageSize: 3, PollInterval: time.Minute})
+	consumer := NewV2Consumer(pool, V2ConsumerConfig{URL: stream.URL, PageSize: 3, PollInterval: 24 * time.Hour})
 	defer consumer.Close()
 	finished := make(chan struct{})
 	go func() {
 		defer close(finished)
-		consumer.Run(background, func(f *ResultFailure) { t.Errorf("background sync: %v", f) })
+		consumer.Run(background, func(f *ResultFailure) {
+			t.Errorf("background sync: %v", f)
+			stop()
+		})
 	}()
 	defer func() { stop(); <-finished }()
-	start := time.Now()
-	for {
-		state, err := dbgen.New(pool).GetHarvestV2ResultSync(ctx, "steam")
-		check(err)
-		if state.Position == 107 {
-			break
+	// The third request must resume from the committed price, independent of runner speed.
+	select {
+	case cursor := <-checkpoint:
+		if cursor != "next" {
+			t.Fatalf("consumer resumed from %q before committing the price", cursor)
 		}
-		if time.Since(start) > 8*time.Second {
-			t.Fatal("waiting for the whole request before consuming the price")
-		}
-		time.Sleep(50 * time.Millisecond)
+	case <-finished:
+		t.Fatal("consumer stopped before committing the price")
 	}
+	count(1, `SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND position=107`)
 	count(3, `SELECT count(*) FROM game_price_observations p JOIN game_sources s ON s.id=p.game_source_id WHERE s.external_key='777777'`)
-	t.Logf("price visible with history still open after %s (idle poll 1m)", time.Since(start))
 }

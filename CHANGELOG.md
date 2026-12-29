@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reuse safe Main route data and preload likely destinations. Allow edge caching for anonymous static responses.
+- Add manual SHA image publication for master and develop. Run browser regressions independently of release validation.
+
 - Follow active Steam requests in the background, merge newly registered sources and report progress after local results commit.
 
 - Ship GoFurry Start at `/start/` with a standalone desktop, search and clock layouts, customizable materials, a unified widget bar and a folder launcher. Keep public bookmark redirects.
