@@ -15,6 +15,7 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
@@ -22,6 +23,56 @@ import (
 )
 
 var configFile = flag.String("account-config", "", "explicit migrated loopback gofurry_account_test YAML")
+
+var maintenanceFile = flag.String("account-maintenance-config", "", "isolated migrator for fixture DDL and backdating decisions only")
+
+func maintenance(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	runtime, err := platform.LoadConfig(*configFile)
+	if err != nil || runtime.Database == nil {
+		t.Fatal("missing account test configuration")
+	}
+	cfg, err := platform.LoadConfig(*maintenanceFile)
+	db := cfg.Database
+	if err != nil || db == nil || db.User != "gofurry_migrator" || db.Name != "gofurry_account_test" || db.Name != runtime.Database.Name || db.Host != runtime.Database.Host || db.Port != runtime.Database.Port || !net.ParseIP(db.Host).IsLoopback() {
+		t.Fatal("requires matching isolated account maintenance configuration")
+	}
+	pool, err := database.Open(t.Context(), *db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+func TestAccountDependencies(t *testing.T) {
+	s := fixture(t)
+	ctx := t.Context()
+	var ok bool
+	if err := s.pool.QueryRow(ctx, `SELECT current_database()='gofurry_account_test' AND current_user='gofurry_runtime'
+ AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolbypassrls
+ AND NOT has_database_privilege(current_database(),'CREATE')
+ AND NOT has_column_privilege('share_decisions','until_at','UPDATE')
+ AND has_column_privilege('share_decisions','ended_at','UPDATE')
+ AND has_function_privilege('retire_gallery_batch(uuid)','EXECUTE')
+ AND NOT has_table_privilege('storage_repairs','DELETE')
+ AND NOT has_table_privilege('goose_db_version','UPDATE')
+ FROM pg_roles WHERE rolname=current_user`).Scan(&ok); err != nil || !ok {
+		t.Fatal("expected restricted runtime grants", err)
+	}
+	cfg, err := platform.LoadConfig(*configFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := platform.NewRedis(cfg.Redis)
+	if client == nil {
+		t.Fatal("Redis required")
+	}
+	defer func() { _ = client.Close() }()
+	if client.Ping(ctx).Err() != nil || client.Eval(ctx, "return 1", nil).Val() != int64(1) {
+		t.Fatal("isolated Redis with Lua required")
+	}
+}
 
 func fixture(t *testing.T) *Service {
 	t.Helper()

@@ -11,9 +11,9 @@ import (
 // Exercise the real previous schema in a rollback-only namespace of the
 // disposable integration database, including jobs whose profile is gone.
 func TestStorageUpgrade(t *testing.T) {
-	a := fixture(t)
+	pool := maintenance(t)
 	ctx := t.Context()
-	tx, err := a.pool.Begin(ctx)
+	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,6 +8,7 @@ import (
 	"net"
 	"regexp"
 	"strings"
+	"uuid"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -55,13 +56,40 @@ func oneAttempt(o *s3.Options) { o.RetryMaxAttempts = 1 }
 var galleryScope = regexp.MustCompile("^gallery/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/([0-9a-f-]{36}/(original|thumbnail|preview)[.][a-z]+)?$")
 
 func (s *Store) validGalleryScope(key string) bool {
-	return (s.bucket == "gofurry-user-private-dev" || s.bucket == "gofurry-user-private") && galleryScope.MatchString(key)
+	return s.privateBucket() && galleryScope.MatchString(key)
 }
 
 func (s *Store) CheckGallery(ctx context.Context, key string) Observation {
 	if !s.validGalleryScope(key) || strings.HasSuffix(key, "/") {
 		return Observation{Status: "configuration"}
 	}
+	return s.observe(ctx, key)
+}
+
+// Recovery inventory is an explicit operator action, never a guest or user probe.
+func (s *Store) ListRecovery(ctx context.Context, prefix, cursor string, limit int32) Listing {
+	if (prefix != "support/" && prefix != "gallery/") || !s.privateBucket() || limit < 1 || limit > 500 {
+		return Listing{Status: "configuration"}
+	}
+	return s.listPrefix(ctx, prefix, cursor, limit)
+}
+func (s *Store) privateBucket() bool {
+	return s.bucket == "gofurry-user-private-dev" || s.bucket == "gofurry-user-private"
+}
+func (s *Store) CheckRecovery(ctx context.Context, key string) Observation {
+	if id, ok := strings.CutPrefix(key, "support/"); ok {
+		uid, e := uuid.Parse(id)
+		if e != nil || uid.String() != id || uid == uuid.Nil() || !s.privateBucket() {
+			return Observation{Status: "configuration"}
+		}
+		return s.observe(ctx, key)
+	}
+	if strings.Contains(key, "..") {
+		return Observation{Status: "configuration"}
+	}
+	return s.CheckGallery(ctx, key)
+}
+func (s *Store) observe(ctx context.Context, key string) Observation {
 	res, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: &s.bucket, Key: &key, ChecksumMode: types.ChecksumModeEnabled}, oneAttempt)
 	if err != nil {
 		return Observation{Status: probeError(err)}
@@ -84,6 +112,9 @@ func (s *Store) ListGallery(ctx context.Context, prefix, cursor string, limit in
 	if !s.validGalleryScope(prefix) || limit < 1 || limit > 500 {
 		return Listing{Status: "configuration"}
 	}
+	return s.listPrefix(ctx, prefix, cursor, limit)
+}
+func (s *Store) listPrefix(ctx context.Context, prefix, cursor string, limit int32) Listing {
 	input := &s3.ListObjectsV2Input{Bucket: &s.bucket, Prefix: &prefix, MaxKeys: &limit}
 	if cursor != "" {
 		input.ContinuationToken = &cursor

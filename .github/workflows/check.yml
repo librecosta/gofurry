@@ -55,9 +55,44 @@ jobs:
         with:
           version: '3.55.0'
       - run: pnpm install --frozen-lockfile
+      - run: bash .github/scripts/release-proof-test.sh
       - run: task check:fast
+      - run: task sql:check
+
+  database:
+    if: github.ref == 'refs/heads/develop' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        env:
+          POSTGRES_PASSWORD: release-fixture
+        ports:
+          - 127.0.0.1:5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:8.12.2-trixie@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
+        ports:
+          - 127.0.0.1:6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+      - *identity-module
+      - name: Migrate and verify account, gallery and Redis
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          REDIS_CONTAINER: ${{ job.services.redis.id }}
+        run: bash .github/scripts/account-check.sh
 
   release:
+    needs: database
     permissions:
       actions: read
       contents: read
@@ -94,11 +129,19 @@ jobs:
       - if: steps.pr.outputs.checked != 'true'
         run: task check:fast
       - run: pnpm --filter @gofurry/web exec playwright install --with-deps chromium
-      - run: task sql:check
+      - if: steps.pr.outputs.checked != 'true'
+        run: task sql:check
       - run: pnpm --filter @gofurry/web build
       - run: task check:catalog
       - name: Core browser journeys
         run: pnpm --filter @gofurry/web exec playwright test compatibility.spec.ts runtime.spec.ts governance.spec.ts start-search-catalog.spec.ts --grep 'browser baseline|metadata|health|production excludes|default and the URL|cannot expand public destinations'
+
+      - name: Workspace upload and gallery deletion
+        run: |
+          pnpm --filter @gofurry/web exec playwright test uploads.spec.ts --grep 'process real stills'
+          pnpm --filter @gofurry/web exec playwright test images.spec.ts --grep 'move from all images, filter folder and delete'
+      - name: Guest media and download authorization
+        run: pnpm --filter @gofurry/web exec playwright test workspace.spec.ts --grep 'returning to nearby thumbnails|guest ZIPs retain'
 
   collection:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'

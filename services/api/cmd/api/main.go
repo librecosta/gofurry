@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -19,8 +21,27 @@ func newCommand() *cobra.Command {
 	var cfg platform.Config
 	cmd := &cobra.Command{
 		Use: "api", Short: "GoFurry API", SilenceUsage: true, SilenceErrors: true,
-		Args:              cobra.NoArgs,
-		PersistentPreRunE: func(*cobra.Command, []string) (err error) { cfg, err = platform.LoadConfig(path); return err },
+		Args: cobra.NoArgs,
+		PersistentPreRunE: func(c *cobra.Command, _ []string) (err error) {
+			cfg, err = platform.LoadConfig(path)
+			if err != nil {
+				return err
+			}
+			if cfg.Database != nil && strings.HasPrefix(cfg.Database.Name, "gofurry_restore_") {
+				// These commands never construct server.New or start listener hooks.
+				switch c.Name() {
+				case "migrate", "object-check", "maintenance-status", "cleanup-status":
+					return nil
+				case "storage-check":
+					apply, _ := c.Flags().GetBool("apply")
+					if !apply {
+						return nil
+					}
+				}
+				return errors.New("isolated recovery database cannot serve or run business operations")
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			logger := platform.NewLogger(cmd.OutOrStdout())
 			return server.New(logger, cfg).Listen(cmd.Context(), cfg.Server.Address)

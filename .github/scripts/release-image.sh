@@ -44,9 +44,13 @@ verify_release() {
   runs=$(successful_run pull_request "$head")
   for id in $runs; do
     proof=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" \
-      --jq '.jobs[] | select(.conclusion == "success") | ("job:" + .name), (select(.name == "release") | .steps[] | select(.conclusion == "success") | .name)')
+      --jq '.jobs[] | select(.conclusion == "success") | ("job:" + .name), (select(.name == "release" or .name == "database") | .steps[] | select(.conclusion == "success") | .name)')
     grep -Fxq "Release PR #$pr on $base" <<< "$proof" || continue
     grep -Fxq job:release <<< "$proof" || continue
+    grep -Fxq 'Migrate and verify account, gallery and Redis' <<< "$proof" || continue
+    grep -Fxq job:database <<< "$proof" || continue
+    grep -Fxq 'Workspace upload and gallery deletion' <<< "$proof" || continue
+    grep -Fxq 'Guest media and download authorization' <<< "$proof" || continue
     grep -Fxq job:collection <<< "$proof" || continue
     echo "Verified Release PR #$pr, run $id, base $base, source $head, tree $(git rev-parse "$head^{tree}")"
     return

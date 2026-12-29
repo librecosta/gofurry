@@ -2,13 +2,22 @@
 BEGIN;
 DO $$
 BEGIN
-    IF current_database() <> 'gofurry' OR current_user <> 'gofurry_migrator' THEN
+    IF current_user <> 'gofurry_migrator' OR NOT (
+        (current_database() = 'gofurry' AND to_regnamespace('gofurry_recovery') IS NULL)
+        OR (current_database() ~ '^gofurry_restore_[a-z0-9_]+$'
+            AND to_regclass('gofurry_recovery.hold') IS NOT NULL
+            AND NOT has_database_privilege('gofurry_runtime', current_database(), 'CONNECT'))
+    ) THEN
         RAISE EXCEPTION 'Connect to gofurry as gofurry_migrator';
     END IF;
 END
 $$;
+-- Exercise the same table grants under quarantine without opening the database.
+SELECT current_database() = 'gofurry' AS operational \gset
+\if :operational
 REVOKE ALL ON DATABASE gofurry FROM PUBLIC;
 GRANT CONNECT ON DATABASE gofurry TO gofurry_runtime;
+\endif
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO gofurry_runtime;
 REVOKE EXECUTE ON ALL ROUTINES IN SCHEMA public FROM PUBLIC;

@@ -11,7 +11,7 @@ import (
 // The runtime role cannot read the migration ledger. Probe the contracts
 // actually needed by this binary, without reading any user rows.
 const readySQL = `
-SELECT has_table_privilege('sites','SELECT') AND has_table_privilege('games','SELECT')
+SELECT to_regnamespace('gofurry_recovery') IS NULL AND has_table_privilege('sites','SELECT') AND has_table_privilege('games','SELECT')
  AND CASE WHEN $1::boolean THEN
    has_table_privilege('users','SELECT') AND has_table_privilege('account_lifecycle','UPDATE')
    AND has_table_privilege('gallery_sweeps','SELECT') AND has_table_privilege('gallery_sweeps','UPDATE')
@@ -24,6 +24,10 @@ SELECT has_table_privilege('sites','SELECT') AND has_table_privilege('games','SE
    AND has_function_privilege('compact_gallery_proofs()','EXECUTE')
    AND has_function_privilege('retire_gallery_batch(uuid)','EXECUTE')
    AND has_function_privilege('share_command(uuid,jsonb)','EXECUTE')
+   AND has_table_privilege('share_sync_state','UPDATE')
+   AND has_table_privilege('share_stat_batches','INSERT')
+   AND has_function_privilege('share_synced(gallery_shares)','EXECUTE')
+   AND to_regclass('gallery_pending_owner') IS NOT NULL AND to_regclass('gallery_pending_expiry') IS NOT NULL
    AND has_table_privilege('gallery_images','SELECT')
    AND has_table_privilege('gallery_images','INSERT')
    AND has_table_privilege('gallery_uploads','UPDATE')

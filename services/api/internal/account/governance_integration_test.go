@@ -152,7 +152,7 @@ func TestGovernance(t *testing.T) {
 	retry := strings.Replace(create, first.Image, again.Image, 1)
 	a.call(t, "POST", "/shares", retry, 409, "share_restricted")
 	change(id, 7, "rating", `,"adult":true`, 409)
-	if _, err := a.pool.Exec(ctx, "UPDATE share_decisions SET until_at=now()-interval '1 second' WHERE id=$1", uuid.MustParse(block)); err != nil {
+	if _, err := maintenance(t).Exec(ctx, "UPDATE share_decisions SET until_at=now()-interval '1 second' WHERE id=$1", uuid.MustParse(block)); err != nil {
 		t.Fatal(err)
 	}
 	a.call(t, "POST", "/shares", retry, 200, "")
