@@ -4,7 +4,6 @@ export type GallerySearchInput = SearchSchemaInput & Record<string, unknown>
 
 export const mainSections = [
   ['colors', 'Colors'],
-  ...(import.meta.env.DEV ? [['theme-surface', 'Theme & Surface']] as const : []),
   ['typography', 'Typography'],
   ['spacing', 'Spacing'],
   ['radius', 'Radius'],

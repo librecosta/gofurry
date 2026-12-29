@@ -1,24 +1,19 @@
-import { useRef, useState, type ReactElement } from 'react'
+import { useRef, useState } from 'react'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
 import { readTheme, type ThemePreference } from '../../appearance'
-import { mainSections, type MainSection } from './sections'
+import { mainSections } from './sections'
 import { mainSectionViews, useMainTokenValues } from './main-sections'
 import { MainAccount } from './main-account'
 import { Layouts } from './main-layouts'
-import { ThemeSurface } from './main-theme-surface'
 import styles from './main.module.scss'
 
 const route = getRouteApi('/lab/ui/main')
 const modes = [['light', 'Light'], ['dark', 'Dark'], ['system', 'System']] as const
 
-export function MainGallery(): ReactElement {
+export function MainGallery() {
   const section = route.useSearch().section ?? mainSections[0][0]
-  return section === 'theme-surface' ? <ThemeSurface /> : <Foundations section={section} />
-}
-
-function Foundations({ section }: { section: Exclude<MainSection, 'theme-surface'> }) {
   const content = route.useLoaderData()
   const [appearance, setAppearance] = useState<ThemePreference>('light')
   const preview = useRef<HTMLElement>(null)

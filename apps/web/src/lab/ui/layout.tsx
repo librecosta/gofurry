@@ -1,6 +1,5 @@
 import { Link, Outlet, useMatches } from '@tanstack/react-router'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
-import { DocumentScrollGauge } from '../../main/ui/document-scroll-gauge'
 import { NavigationProgressBar } from '../../main/ui/navigation-progress-bar'
 import styles from './layout.module.scss'
 
@@ -10,7 +9,7 @@ export function GalleryLayout() {
     return main ? ('section' in main.search && main.search.section || 'colors') : undefined
   } })
   const account = useMatches({ select: matches => matches.some(match => 'section' in match.search && match.search.section === 'account') })
-  const fullWidth = section === 'layouts' || section === 'theme-surface' || account
+  const fullWidth = section === 'layouts' || account
 
   return <div className={fullWidth ? undefined : styles.shell} lang="en">
     {section && <NavigationProgressBar />}
@@ -23,7 +22,6 @@ export function GalleryLayout() {
       </nav>
     </header>}
     <Outlet />
-    {section && <DocumentScrollGauge label="Page scroll progress" compactEdge={section === 'theme-surface'} />}
   </div>
 }
 
