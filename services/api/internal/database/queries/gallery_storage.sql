@@ -1,4 +1,6 @@
 -- name: GalleryStorage :one
+-- Match gallery_pending_owner for per-account reads. The expiry sweep
+-- uses gallery_pending_expiry and replacement uses gallery_upload_target.
 SELECT p.limit_bytes, p.weekly_bytes, p.weekly_files, coalesce(s.used_bytes, 0)::bigint AS used_bytes,
     coalesce(s.reserved_bytes, 0)::bigint AS reserved_bytes,
     date_trunc('week',statement_timestamp(),'UTC')::timestamptz AS week_start,
@@ -10,10 +12,17 @@ FROM users u JOIN storage_policy p ON p.tier=u.membership_tier
 LEFT JOIN user_storage s ON s.user_id=u.id
 CROSS JOIN LATERAL (
     SELECT coalesce(sum(g.original_bytes),0)::bigint AS pending_bytes,count(*) AS pending_files
-    FROM gallery_uploads g WHERE g.user_id=u.id AND g.state='pending'
+    FROM gallery_uploads g WHERE g.user_id=u.id AND g.state IS NOT DISTINCT FROM 'pending'
       AND g.reserved_week=date_trunc('week',statement_timestamp(),'UTC')
 ) w
-WHERE u.id=$1 FOR SHARE OF u;
+WHERE u.id=$1;
+
+-- name: LockStorageTier :one
+SELECT id FROM users WHERE id=$1 FOR SHARE;
+
+-- name: GalleryExpiryDue :one
+SELECT EXISTS (SELECT FROM gallery_uploads WHERE user_id=$1 AND state IS NOT DISTINCT FROM 'pending'
+    AND confirm_before<=statement_timestamp());
 
 -- name: StorageDrift :many
 SELECT s.user_id FROM user_storage s JOIN users u ON u.id=s.user_id
@@ -68,7 +77,7 @@ SELECT EXISTS (SELECT FROM gallery_folders WHERE trash_id IS NULL AND user_id = 
 SELECT id, folder_id,CASE WHEN trash_id IS NOT NULL THEN 'trash' WHEN pending_since IS NOT NULL THEN 'pending' ELSE 'gallery' END::text AS location FROM gallery_images WHERE user_id = $1 AND original_sha256 = $2;
 
 -- name: GalleryUploadPending :one
-SELECT EXISTS (SELECT FROM gallery_uploads WHERE user_id = $1 AND original_sha256 = $2 AND state = 'pending');
+SELECT EXISTS (SELECT FROM gallery_uploads WHERE user_id = $1 AND original_sha256 = $2 AND state IS NOT DISTINCT FROM 'pending');
 
 -- name: StartGalleryUpload :exec
 INSERT INTO gallery_uploads (id, image_id, user_id, folder_id, original_filename, source_url,
@@ -88,14 +97,18 @@ WHERE user_id = $1 AND id = $2 AND state = 'pending';
 
 -- name: ExpireGalleryUploads :exec
 UPDATE gallery_uploads SET state = 'expired', updated_at = clock_timestamp()
-WHERE user_id = $1 AND state = 'pending' AND confirm_before <= statement_timestamp();
+WHERE user_id = $1 AND state IS NOT DISTINCT FROM 'pending' AND confirm_before <= statement_timestamp();
 
 -- name: GalleryExpiryOwners :many
-SELECT user_id FROM gallery_uploads WHERE state = 'pending' AND confirm_before <= now()
-GROUP BY user_id ORDER BY min(confirm_before) LIMIT 50;
+-- Bound the due prefix before grouping. One owner can have several uploads.
+SELECT user_id FROM (
+    SELECT user_id,confirm_before FROM gallery_uploads
+    WHERE (state='pending') IS TRUE AND confirm_before<=now()
+    ORDER BY confirm_before,user_id LIMIT 500
+) due GROUP BY user_id ORDER BY min(confirm_before),user_id LIMIT 50;
 
 -- name: GalleryActivity :one
-SELECT (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND state = 'pending') AS active,
+SELECT (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND state IS NOT DISTINCT FROM 'pending') AS active,
     (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND issued_at >= now() - interval '63 seconds') AS recent;
 
 -- name: ConfirmGalleryUpload :execrows

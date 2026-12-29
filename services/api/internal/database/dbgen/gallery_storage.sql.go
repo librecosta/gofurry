@@ -129,7 +129,7 @@ func (q *Queries) ConfirmGalleryUpload(ctx context.Context, arg ConfirmGalleryUp
 
 const expireGalleryUploads = `-- name: ExpireGalleryUploads :exec
 UPDATE gallery_uploads SET state = 'expired', updated_at = clock_timestamp()
-WHERE user_id = $1 AND state = 'pending' AND confirm_before <= statement_timestamp()
+WHERE user_id = $1 AND state IS NOT DISTINCT FROM 'pending' AND confirm_before <= statement_timestamp()
 `
 
 func (q *Queries) ExpireGalleryUploads(ctx context.Context, userID uuid.UUID) error {
@@ -138,7 +138,7 @@ func (q *Queries) ExpireGalleryUploads(ctx context.Context, userID uuid.UUID) er
 }
 
 const galleryActivity = `-- name: GalleryActivity :one
-SELECT (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND state = 'pending') AS active,
+SELECT (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND state IS NOT DISTINCT FROM 'pending') AS active,
     (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND issued_at >= now() - interval '63 seconds') AS recent
 `
 
@@ -154,11 +154,27 @@ func (q *Queries) GalleryActivity(ctx context.Context, userID uuid.UUID) (Galler
 	return i, err
 }
 
-const galleryExpiryOwners = `-- name: GalleryExpiryOwners :many
-SELECT user_id FROM gallery_uploads WHERE state = 'pending' AND confirm_before <= now()
-GROUP BY user_id ORDER BY min(confirm_before) LIMIT 50
+const galleryExpiryDue = `-- name: GalleryExpiryDue :one
+SELECT EXISTS (SELECT FROM gallery_uploads WHERE user_id=$1 AND state IS NOT DISTINCT FROM 'pending'
+    AND confirm_before<=statement_timestamp())
 `
 
+func (q *Queries) GalleryExpiryDue(ctx context.Context, userID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, galleryExpiryDue, userID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const galleryExpiryOwners = `-- name: GalleryExpiryOwners :many
+SELECT user_id FROM (
+    SELECT user_id,confirm_before FROM gallery_uploads
+    WHERE (state='pending') IS TRUE AND confirm_before<=now()
+    ORDER BY confirm_before,user_id LIMIT 500
+) due GROUP BY user_id ORDER BY min(confirm_before),user_id LIMIT 50
+`
+
+// Bound the due prefix before grouping. One owner can have several uploads.
 func (q *Queries) GalleryExpiryOwners(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, galleryExpiryOwners)
 	if err != nil {
@@ -229,10 +245,10 @@ FROM users u JOIN storage_policy p ON p.tier=u.membership_tier
 LEFT JOIN user_storage s ON s.user_id=u.id
 CROSS JOIN LATERAL (
     SELECT coalesce(sum(g.original_bytes),0)::bigint AS pending_bytes,count(*) AS pending_files
-    FROM gallery_uploads g WHERE g.user_id=u.id AND g.state='pending'
+    FROM gallery_uploads g WHERE g.user_id=u.id AND g.state IS NOT DISTINCT FROM 'pending'
       AND g.reserved_week=date_trunc('week',statement_timestamp(),'UTC')
 ) w
-WHERE u.id=$1 FOR SHARE OF u
+WHERE u.id=$1
 `
 
 type GalleryStorageRow struct {
@@ -249,6 +265,8 @@ type GalleryStorageRow struct {
 	OverSince     pgtype.Timestamptz `json:"over_since"`
 }
 
+// Match gallery_pending_owner for per-account reads. The expiry sweep
+// uses gallery_pending_expiry and replacement uses gallery_upload_target.
 func (q *Queries) GalleryStorage(ctx context.Context, id uuid.UUID) (GalleryStorageRow, error) {
 	row := q.db.QueryRow(ctx, galleryStorage, id)
 	var i GalleryStorageRow
@@ -269,7 +287,7 @@ func (q *Queries) GalleryStorage(ctx context.Context, id uuid.UUID) (GalleryStor
 }
 
 const galleryUploadPending = `-- name: GalleryUploadPending :one
-SELECT EXISTS (SELECT FROM gallery_uploads WHERE user_id = $1 AND original_sha256 = $2 AND state = 'pending')
+SELECT EXISTS (SELECT FROM gallery_uploads WHERE user_id = $1 AND original_sha256 = $2 AND state IS NOT DISTINCT FROM 'pending')
 `
 
 type GalleryUploadPendingParams struct {
@@ -338,6 +356,17 @@ func (q *Queries) GetGalleryUpload(ctx context.Context, arg GetGalleryUploadPara
 		&i.ConfirmBefore,
 	)
 	return i, err
+}
+
+const lockStorageTier = `-- name: LockStorageTier :one
+SELECT id FROM users WHERE id=$1 FOR SHARE
+`
+
+func (q *Queries) LockStorageTier(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockStorageTier, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const pendingReplacement = `-- name: PendingReplacement :one

@@ -59,6 +59,17 @@ INSERT INTO user_sessions (digest,user_id,vault,expires_at) VALUES ($1,$2,$3,$4)
 -- name: GetSession :one
 SELECT * FROM user_sessions WHERE digest = $1 AND revoke_at IS NULL;
 
+-- name: ReadAccess :one
+-- Also used outside the snapshot immediately before releasing a response.
+SELECT sqlc.embed(a),
+    EXISTS (SELECT FROM user_sessions s WHERE s.digest=sqlc.arg(digest)
+        AND s.user_id=a.id AND s.generation=sqlc.arg(generation)
+        AND s.revoke_at IS NULL AND s.expires_at>clock_timestamp()) AS valid,
+    coalesce((SELECT gallery_version FROM user_storage WHERE user_id=a.id),0)::bigint AS gallery_version,
+    EXISTS (SELECT FROM storage_overages o WHERE o.user_id=a.id
+        AND o.ended_at IS NULL AND o.review_at<=statement_timestamp()) AS review_due
+FROM account_lifecycle a WHERE a.id=sqlc.arg(owner);
+
 -- name: LockSession :one
 SELECT user_id FROM user_sessions WHERE digest = $1 AND generation = $2 AND revoke_at IS NULL
 AND expires_at > clock_timestamp() FOR UPDATE;

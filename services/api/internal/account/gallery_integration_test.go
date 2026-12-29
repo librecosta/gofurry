@@ -35,7 +35,7 @@ func galleryFixture(t *testing.T) (*Service, *fiber.App) {
 	}
 	app := fiber.New(fiber.Config{JSONEncoder: platform.MarshalJSON})
 	u := gallery.NewUploader(&platform.GalleryConfig{Environment: "development", SigningKey: strings.Repeat("A", 43)})
-	app.Get(folderPath, s.Private, s.WithUser(u.List))
+	app.Get(folderPath, s.Private, s.WithRead(u.List))
 	app.Post(folderPath, s.Private, s.WithGalleryChange(gallery.Save))
 	app.Patch(folderPath+"/:id", s.Private, s.WithGalleryChange(gallery.Save))
 	app.Delete(folderPath+"/:id", s.Private, s.WithGalleryChange(u.Delete))

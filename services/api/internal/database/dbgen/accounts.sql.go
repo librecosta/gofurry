@@ -275,6 +275,48 @@ func (q *Queries) QueueSessionRevocation(ctx context.Context, arg QueueSessionRe
 	return result.RowsAffected(), nil
 }
 
+const readAccess = `-- name: ReadAccess :one
+SELECT a.id, a.revision, a.state, a.close_at, a.retry_at, a.retired_at,
+    EXISTS (SELECT FROM user_sessions s WHERE s.digest=$1
+        AND s.user_id=a.id AND s.generation=$2
+        AND s.revoke_at IS NULL AND s.expires_at>clock_timestamp()) AS valid,
+    coalesce((SELECT gallery_version FROM user_storage WHERE user_id=a.id),0)::bigint AS gallery_version,
+    EXISTS (SELECT FROM storage_overages o WHERE o.user_id=a.id
+        AND o.ended_at IS NULL AND o.review_at<=statement_timestamp()) AS review_due
+FROM account_lifecycle a WHERE a.id=$3
+`
+
+type ReadAccessParams struct {
+	Digest     []byte    `json:"digest"`
+	Generation int64     `json:"generation"`
+	Owner      uuid.UUID `json:"owner"`
+}
+
+type ReadAccessRow struct {
+	AccountLifecycle AccountLifecycle `json:"account_lifecycle"`
+	Valid            bool             `json:"valid"`
+	GalleryVersion   int64            `json:"gallery_version"`
+	ReviewDue        bool             `json:"review_due"`
+}
+
+// Also used outside the snapshot immediately before releasing a response.
+func (q *Queries) ReadAccess(ctx context.Context, arg ReadAccessParams) (ReadAccessRow, error) {
+	row := q.db.QueryRow(ctx, readAccess, arg.Digest, arg.Generation, arg.Owner)
+	var i ReadAccessRow
+	err := row.Scan(
+		&i.AccountLifecycle.ID,
+		&i.AccountLifecycle.Revision,
+		&i.AccountLifecycle.State,
+		&i.AccountLifecycle.CloseAt,
+		&i.AccountLifecycle.RetryAt,
+		&i.AccountLifecycle.RetiredAt,
+		&i.Valid,
+		&i.GalleryVersion,
+		&i.ReviewDue,
+	)
+	return i, err
+}
+
 const releaseFences = `-- name: ReleaseFences :exec
 DELETE FROM account_lifecycle WHERE id IN (
  SELECT id FROM account_lifecycle WHERE retired_at < now() - interval '10 minutes'

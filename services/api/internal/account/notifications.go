@@ -12,7 +12,7 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
-// Notifications runs under the same session and lifecycle locks as other
+// Notifications uses the same session and lifecycle checks as other
 // private account operations. No client-supplied user identity is accepted.
 func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uuid.UUID) (any, error) {
 	invalid := fiber.NewError(400, "invalid_notification_request")

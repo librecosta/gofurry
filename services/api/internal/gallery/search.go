@@ -25,6 +25,7 @@ type boundary struct {
 	Stamp time.Time
 	Name  string
 	Bytes int64
+	Rank  *int64
 }
 
 func (u *Uploader) cursor(scope []byte, data string) string {
@@ -162,10 +163,13 @@ func (u *Uploader) search(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 			return nil, nil, invalid
 		}
 		p.Paged = true
+		if last.Rank != nil {
+			p.AfterRank = pgtype.Int8{Int64: *last.Rank, Valid: true}
+		}
 		p.Stamp = pgtype.Timestamptz{Time: last.Stamp, Valid: true}
 		p.Marker, p.Bytes, p.Filename = last.ID, last.Bytes, last.Name
 	}
-	batch, err := q.GalleryImages(ctx, p)
+	batch, err := imagePage(ctx, q, p)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -176,7 +180,7 @@ func (u *Uploader) search(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 	if len(batch.Ids) == 0 {
 		return nil, nil, nil
 	}
-	// Fetch and sign at most one page. The account lock protects both reads.
+	// Fetch and sign at most one page. Both reads share a snapshot.
 	more := int64(len(batch.Ids)) > size
 	if more {
 		batch.Ids = batch.Ids[:size]
@@ -193,9 +197,45 @@ func (u *Uploader) search(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 	if strings.HasPrefix(p.Ordering, "name_") {
 		b.Name = last.OriginalFilename
 	}
+	if p.Album != nil {
+		rank, err := q.GalleryAlbumRank(ctx, dbgen.GalleryAlbumRankParams{Owner: user, Album: *p.Album, Image: last.ID})
+		if err != nil {
+			return nil, nil, err
+		}
+		b.Rank = &rank
+	}
 	raw, err := json.Marshal(b)
 	token := u.cursor(scope, base64.RawURLEncoding.EncodeToString(raw))
 	return rows[:size], &token, err
+}
+
+func imagePage(ctx context.Context, q *dbgen.Queries, p dbgen.GalleryImagesParams) (dbgen.GalleryImagesRow, error) {
+	recent := p.Ordering == "newest" && p.Scope == "all" && p.Album == nil && !p.ProtectedOnly &&
+		p.Author == "" && p.Host == "" && p.Mime == "" && p.Direction == "" && p.Term == "" && len(p.Tags) == 0
+	if !recent || p.IncludeStats {
+		if err := q.PlanGallerySearch(ctx); err != nil {
+			return dbgen.GalleryImagesRow{}, err
+		}
+	}
+	if recent {
+		batch := dbgen.GalleryImagesRow{}
+		// The broad aggregate can use a hash join without forcing filtered
+		// pages to scan an owner's entire publication history.
+		if p.IncludeStats {
+			totals, err := q.GallerySummary(ctx, dbgen.GallerySummaryParams{Owner: p.Owner, Environment: p.Environment})
+			if err != nil {
+				return batch, err
+			}
+			batch.TotalCount, batch.TotalBytes = totals.TotalCount, totals.TotalBytes
+		}
+		ids, err := q.GalleryRecent(ctx, dbgen.GalleryRecentParams{
+			Owner: p.Owner, Environment: p.Environment, BeforeAt: p.Stamp, Marker: p.Marker,
+			PageSize: p.PageSize, PageOffset: p.PageOffset,
+		})
+		batch.Ids = ids
+		return batch, err
+	}
+	return q.GalleryImages(ctx, p)
 }
 
 func (u *Uploader) Options(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {

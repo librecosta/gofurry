@@ -64,9 +64,6 @@ func (s capacity) rejection(n, growth int64, confirming, reservedThisWeek bool) 
 }
 
 func (u *Uploader) Storage(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {
-	if err := q.ExpireGalleryUploads(ctx, user); err != nil {
-		return nil, err
-	}
 	row, err := q.GalleryStorage(ctx, user)
 	if err != nil || c.Query("summary") != "true" {
 		return quota(row), err
@@ -165,6 +162,9 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 		return nil, fiber.NewError(409, "upload_in_progress")
 	}
 
+	if _, err := q.LockStorageTier(ctx, user); err != nil {
+		return nil, err
+	}
 	row, err := q.GalleryStorage(ctx, user)
 	if err != nil {
 		return nil, err
@@ -245,8 +245,11 @@ func findUpload(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UU
 	if err != nil || (c.Method() != fiber.MethodPost && len(c.Body()) != 0) {
 		return dbgen.GetGalleryUploadRow{}, invalid
 	}
-	if err = q.ExpireGalleryUploads(ctx, user); err != nil {
-		return dbgen.GetGalleryUploadRow{}, err
+	// WithUploadRead has already checked expiry for GET.
+	if c.Method() != fiber.MethodGet {
+		if err = q.ExpireGalleryUploads(ctx, user); err != nil {
+			return dbgen.GetGalleryUploadRow{}, err
+		}
 	}
 	row, err := q.GetGalleryUpload(ctx, dbgen.GetGalleryUploadParams{UserID: user, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {

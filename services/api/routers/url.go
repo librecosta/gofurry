@@ -29,7 +29,7 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	app.Get("/api/v1/me", private, s.Me)
 	app.Post("/api/v1/support", private, s.Ticket)
 	app.Post("/api/v1/support/files", private, s.TicketFile)
-	app.Get("/api/v1/me/notifications", private, s.WithUser(account.Notifications))
+	app.Get("/api/v1/me/notifications", private, s.WithRead(account.Notifications))
 	app.Post("/api/v1/me/notifications", private, s.WithUser(account.Notifications))
 	app.Patch("/api/v1/me/display-name", private, s.Rename)
 	app.Post("/api/v1/me/closure", private, s.Closure)
@@ -44,32 +44,32 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	app.Post("/api/v1/gallery/albums", private, s.WithUser(uploader.Collections))
 	app.Post("/api/v1/gallery/shares", private, s.WithUser(uploader.Collections))
 	const folders = "/api/v1/gallery/folders"
-	app.Get(folders, private, s.WithUser(uploader.List))
+	app.Get(folders, private, s.WithRead(uploader.List))
 	app.Post(folders, private, s.WithGalleryChange(gallery.Save))
 	app.Patch(folders+"/:id", private, s.WithGalleryChange(gallery.Save))
 	app.Delete(folders+"/:id", private, s.WithGalleryChange(uploader.Delete))
 
 	const uploads = "/api/v1/gallery/uploads"
-	app.Get("/api/v1/gallery/storage", private, s.WithUser(uploader.Storage))
+	app.Get("/api/v1/gallery/storage", private, s.WithUploadRead(uploader.Storage))
 	app.Post(uploads, private, s.WithGalleryStart(uploader.Start))
 	app.Post(uploads+"/:id/complete", private, s.WithGalleryChange(uploader.Complete))
-	app.Get(uploads+"/:id", private, s.WithUser(gallery.Intent))
+	app.Get(uploads+"/:id", private, s.WithUploadRead(gallery.Intent))
 	app.Delete(uploads+"/:id", private, s.WithUser(gallery.Cancel))
 
 	const tags = "/api/v1/gallery/tags"
-	app.Get(tags, private, s.WithUser(gallery.Tags))
+	app.Get(tags, private, s.WithRead(gallery.Tags))
 	app.Post(tags, private, s.WithGalleryChange(gallery.Tags))
 	app.Patch(tags+"/:id", private, s.WithGalleryChange(gallery.Tags))
 	app.Delete(tags+"/:id", private, s.WithGalleryChange(gallery.Tags))
 
 	const images = "/api/v1/gallery/images"
-	app.Get(images+"/options", private, s.WithUser(uploader.Options))
+	app.Get(images+"/options", private, s.WithRead(uploader.Options))
 	app.Post(images+"/protection", private, s.WithGalleryChange(uploader.Protect))
 	app.Post(images+"/lifecycle", private, s.WithUser(uploader.Lifecycle))
 	app.Post(images+"/manifest", private, s.WithUser(uploader.Manifest))
 	app.Post(images+"/batch", private, s.WithGalleryChange(uploader.Batch))
-	app.Get(images, private, s.WithUser(uploader.Images))
-	app.Get(images+"/:id/access", private, s.WithUser(uploader.Image))
+	app.Get(images, private, s.WithRead(uploader.Images))
+	app.Get(images+"/:id/access", private, s.WithRead(uploader.Image))
 	app.Patch(images+"/:id", private, s.WithGalleryChange(uploader.Image))
 	app.Delete(images+"/:id", private, s.WithGalleryChange(uploader.Image))
 }

@@ -86,6 +86,9 @@ func (u *Uploader) Complete(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, 
 			}
 		}
 	}
+	if _, err := q.LockStorageTier(ctx, user); err != nil {
+		return nil, err
+	}
 	// Only a UTC week rollover or expiration can invalidate the locked
 	// snapshot. Re-evaluate once if publication straddles Monday midnight.
 	for range 2 {

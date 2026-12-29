@@ -108,8 +108,8 @@ func (q *Queries) GalleryStatus(ctx context.Context, env string) ([]GalleryStatu
 
 const maintenanceStatus = `-- name: MaintenanceStatus :one
 SELECT converted,anomalies,finished,
- (SELECT count(*) FROM (SELECT 1 FROM gallery_uploads WHERE state='pending' AND confirm_before<=now() LIMIT 501) u) AS expired_uploads,
- (SELECT count(*) FROM (SELECT 1 FROM gallery_uploads WHERE state='pending' AND confirm_before<=now()-interval '1 hour' LIMIT 501) u) AS overdue_reservations,
+ (SELECT count(*) FROM (SELECT 1 FROM gallery_uploads WHERE (state='pending') IS TRUE AND confirm_before<=now() LIMIT 501) u) AS expired_uploads,
+ (SELECT count(*) FROM (SELECT 1 FROM gallery_uploads WHERE (state='pending') IS TRUE AND confirm_before<=now()-interval '1 hour' LIMIT 501) u) AS overdue_reservations,
  (SELECT count(*) FROM (SELECT 1 FROM gallery_images WHERE trash_id IS NOT NULL AND deleted_at<=now()-interval '720 hours' LIMIT 501) i) AS trash_due,
  (SELECT count(*) FROM (SELECT 1 FROM account_lifecycle WHERE close_at<=now() LIMIT 501) a) AS closures_due,
  (SELECT count(*) FROM (SELECT 1 FROM account_lifecycle WHERE retired_at IS NOT NULL AND EXISTS(SELECT FROM users WHERE users.id=account_lifecycle.id) LIMIT 501) a) AS retiring_profiles,

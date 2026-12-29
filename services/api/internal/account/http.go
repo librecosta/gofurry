@@ -110,7 +110,11 @@ func (s *Service) Closure(c fiber.Ctx) error {
 }
 
 func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction) error {
-	return s.withSession(c, avatar, false, closure == "request", func(ctx context.Context, q *dbgen.Queries, a dbgen.AccountLifecycle, decision identity.Identity, tag string) (any, error) {
+	mode := changeProfile
+	if name == "" && closure == "" && avatar == nil {
+		mode = readProfile
+	}
+	return s.withSession(c, avatar, mode, closure == "request", func(ctx context.Context, q *dbgen.Queries, a dbgen.AccountLifecycle, decision identity.Identity, tag string) (any, error) {
 		id := a.ID
 		now := time.Now()
 		if closure != "" {
@@ -173,7 +177,20 @@ type userHandler func(fiber.Ctx, context.Context, *dbgen.Queries, uuid.UUID) (an
 
 // WithUser runs private resource work after authoritative validation, under the
 // lifecycle and session locks. Send the response only after a successful commit.
-func (s *Service) WithUser(handler userHandler) fiber.Handler { return s.withUser(handler, false) }
+func (s *Service) WithUser(handler userHandler) fiber.Handler {
+	return s.withUser(handler, writeSession)
+}
+
+// WithRead is for side-effect-free handlers. They may be retried once under
+// the account lock if maintenance is due or a visible version changes.
+func (s *Service) WithRead(handler userHandler) fiber.Handler {
+	return s.withUser(handler, readResources)
+}
+
+// WithUploadRead also settles expired reservations before reporting status.
+func (s *Service) WithUploadRead(handler userHandler) fiber.Handler {
+	return s.withUser(handler, readUploads)
+}
 
 // WithGalleryChange refreshes the plan and invalidates paginated manifests
 // in the same account transaction as a change to visible resources.
@@ -189,15 +206,15 @@ func (s *Service) WithGalleryChange(handler userHandler) fiber.Handler {
 
 // WithGalleryStart rate limits attempts before taking the account lock.
 func (s *Service) WithGalleryStart(handler userHandler) fiber.Handler {
-	return s.withUser(handler, true)
+	return s.withUser(handler, startGallery)
 }
 
-func (s *Service) withUser(handler userHandler, galleryStart bool) fiber.Handler {
+func (s *Service) withUser(handler userHandler, mode sessionMode) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		if !sameOriginFetch(c) {
 			return failure(c, 403, "invalid_origin")
 		}
-		return s.withSession(c, nil, galleryStart, false, func(ctx context.Context, q *dbgen.Queries, a dbgen.AccountLifecycle, _ identity.Identity, tag string) (any, error) {
+		return s.withSession(c, nil, mode, false, func(ctx context.Context, q *dbgen.Queries, a dbgen.AccountLifecycle, _ identity.Identity, tag string) (any, error) {
 			if a.CloseAt.Valid {
 				return nil, errBlocked
 			}
@@ -205,15 +222,23 @@ func (s *Service) withUser(handler userHandler, galleryStart bool) fiber.Handler
 			if supplied := c.Get("X-GoFurry-Session"); c.Method() == "GET" && supplied != "" && supplied != tag {
 				return nil, errBusy
 			}
-			if err := q.ReviewRetention(ctx, dbgen.ReviewRetentionParams{Owner: a.ID}); err != nil {
-				return nil, err
-			}
 			return handler(c, ctx, q, a.ID)
 		})
 	}
 }
 
-func (s *Service) withSession(c fiber.Ctx, avatar *avatarAction, galleryStart, closing bool, apply func(context.Context, *dbgen.Queries, dbgen.AccountLifecycle, identity.Identity, string) (any, error)) error {
+type sessionMode int
+
+const (
+	changeProfile sessionMode = iota
+	writeSession
+	startGallery
+	readProfile
+	readResources
+	readUploads
+)
+
+func (s *Service) withSession(c fiber.Ctx, avatar *avatarAction, mode sessionMode, closing bool, apply func(context.Context, *dbgen.Queries, dbgen.AccountLifecycle, identity.Identity, string) (any, error)) error {
 	handle := s.read(c, sessionCookie)
 	if handle == "" {
 		return failure(c, 401, "sign_in_required")
@@ -256,7 +281,7 @@ func (s *Service) withSession(c fiber.Ctx, avatar *avatarAction, galleryStart, c
 			return failure(c, 503, "authorization_unavailable")
 		}
 	}
-	if galleryStart {
+	if mode == startGallery {
 		ok, err := s.admitUpload(ctx, "gallery", row.UserID, galleryRequestsPerMinute)
 		if err != nil {
 			return failure(c, 503, "gallery_upload_unavailable")
@@ -278,26 +303,50 @@ func (s *Service) withSession(c fiber.Ctx, avatar *avatarAction, galleryStart, c
 		}
 	}
 	var result any
-	err = s.locked(ctx, row.UserID, false, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
-		if a.State != "active" || a.CloseAt.Valid && !time.Now().Before(a.CloseAt.Time) {
-			return errBlocked
-		}
-		id, err := q.LockSession(ctx, dbgen.LockSessionParams{Digest: key, Generation: row.Generation})
-		// Another request may have advanced the Vault during online validation.
-		// Ask the browser to read again instead of declaring the grant inactive.
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errBusy
-		}
-		if err != nil {
-			return err
-		}
-		now := time.Now()
-		if id != row.UserID || !now.Before(decision.ValidUntil) {
-			return errBusy
-		}
-		result, err = apply(ctx, q, a, decision, tag)
-		return err
-	})
+	run := func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
+		var e error
+		result, e = apply(ctx, q, a, decision, tag)
+		return e
+	}
+	if mode == readProfile || mode == readResources || mode == readUploads {
+		err = s.readSnapshot(ctx, mode, row, decision.ValidUntil, run)
+	} else {
+		err = errNeedsLock
+	}
+	if errors.Is(err, errNeedsLock) {
+		err = s.locked(ctx, row.UserID, false, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
+			if a.State != "active" || a.CloseAt.Valid && !time.Now().Before(a.CloseAt.Time) {
+				return errBlocked
+			}
+			id, err := q.LockSession(ctx, dbgen.LockSessionParams{Digest: key, Generation: row.Generation})
+			// Another request may have advanced the Vault during online validation.
+			// Ask the browser to read again instead of declaring the grant inactive.
+			if errors.Is(err, pgx.ErrNoRows) {
+				return errBusy
+			}
+			if err != nil {
+				return err
+			}
+			now := time.Now()
+			if id != row.UserID || !now.Before(decision.ValidUntil) {
+				return errBusy
+			}
+			if mode != changeProfile && mode != readProfile {
+				if a.CloseAt.Valid {
+					return errBlocked
+				}
+				if err := q.ReviewRetention(ctx, dbgen.ReviewRetentionParams{Owner: a.ID}); err != nil {
+					return err
+				}
+			}
+			if mode == readUploads {
+				if err := q.ExpireGalleryUploads(ctx, a.ID); err != nil {
+					return err
+				}
+			}
+			return run(q, a)
+		})
+	}
 	var problem *fiber.Error
 	switch {
 	case errors.As(err, &problem):

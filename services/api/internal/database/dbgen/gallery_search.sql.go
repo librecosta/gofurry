@@ -12,13 +12,27 @@ import (
 	"uuid"
 )
 
+const galleryAlbumRank = `-- name: GalleryAlbumRank :one
+SELECT rank FROM album_members WHERE owner=$1 AND album=$2 AND image=$3
+`
+
+type GalleryAlbumRankParams struct {
+	Owner uuid.UUID `json:"owner"`
+	Album uuid.UUID `json:"album"`
+	Image uuid.UUID `json:"image"`
+}
+
+func (q *Queries) GalleryAlbumRank(ctx context.Context, arg GalleryAlbumRankParams) (int64, error) {
+	row := q.db.QueryRow(ctx, galleryAlbumRank, arg.Owner, arg.Album, arg.Image)
+	var rank int64
+	err := row.Scan(&rank)
+	return rank, err
+}
+
 const galleryFolderUsage = `-- name: GalleryFolderUsage :many
 SELECT i.folder_id, count(*) AS total_count, sum(i.original_bytes)::bigint AS total_bytes
-FROM gallery_images i JOIN LATERAL (
-    SELECT 1 FROM gallery_uploads g
-    WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
-        AND g.state='confirmed' AND g.environment=$1::text LIMIT 1
-) published ON true
+FROM gallery_images i JOIN gallery_uploads g ON g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
+    AND g.state='confirmed' AND g.environment=$1::text
 WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$2
 GROUP BY i.folder_id
 `
@@ -60,42 +74,54 @@ SELECT am.rank AS ordinal, i.id, i.created_at, coalesce(i.taken_at,i.created_at)
 JOIN LATERAL (
     SELECT 1 FROM gallery_uploads g
     WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
-        AND g.state='confirmed' AND g.environment=$11::text LIMIT 1
+        AND g.state='confirmed' AND g.environment=$13::text LIMIT 1
 ) published ON true
-LEFT JOIN album_members am ON am.album=$3::uuid AND am.image=i.id
-WHERE ($3::uuid IS NULL OR am.image IS NOT NULL) AND i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$12
-    AND (NOT $13::boolean OR i.protected)
-    AND ($14::text='all' OR ($14='root' AND i.folder_id IS NULL)
-         OR ($14='folder' AND i.folder_id=$15::uuid))
-    AND ($16::text='' OR gallery_fold(i.author_name)=gallery_fold($16))
-    AND ($17::text='' OR i.source_host=$17)
-    AND ($18::text='' OR i.resources->'original'->>'mime'=$18)
-    AND ($19::text='' OR $19=CASE
+LEFT JOIN (
+    -- Keep the single-tag frequency visible to the planner. The primary
+    -- key guarantees one row per image and tag in either branch.
+    SELECT t.image_id FROM gallery_image_tags t
+    WHERE cardinality($14::uuid[])=1 AND t.user_id=$4
+        AND t.tag_id=($14::uuid[])[1]
+    UNION ALL
+    SELECT t.image_id FROM gallery_image_tags t
+    WHERE cardinality($14::uuid[])>1 AND t.user_id=$4
+        AND t.tag_id=ANY($14::uuid[])
+    GROUP BY t.image_id HAVING count(*)=cardinality($14::uuid[])
+) matches ON matches.image_id=i.id
+LEFT JOIN album_members am ON am.album=$5::uuid AND am.image=i.id
+WHERE ($5::uuid IS NULL OR am.image IS NOT NULL) AND i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$4
+    AND (NOT $15::boolean OR i.protected)
+    AND ($16::text='all' OR ($16='root' AND i.folder_id IS NULL)
+         OR ($16='folder' AND i.folder_id=$17::uuid))
+    AND ($18::text='' OR gallery_fold(i.author_name)=gallery_fold($18))
+    AND ($19::text='' OR i.source_host=$19)
+    AND ($20::text='' OR i.resources->'original'->>'mime'=$20)
+    AND ($21::text='' OR $21=CASE
         WHEN (i.resources->'original'->>'width')::int > (i.resources->'original'->>'height')::int THEN 'landscape'
         WHEN (i.resources->'original'->>'width')::int < (i.resources->'original'->>'height')::int THEN 'portrait'
         ELSE 'square' END)
-    AND ($20::text=''
-        OR strpos(gallery_fold(i.original_filename),gallery_fold($20))>0
-        OR strpos(gallery_fold(i.author_name),gallery_fold($20))>0
-        OR strpos(gallery_fold(i.source_url),gallery_fold($20))>0
-        OR strpos(gallery_fold(i.source_host),gallery_fold($20))>0
-        OR EXISTS (SELECT FROM gallery_image_tags x JOIN gallery_tags t ON t.user_id=x.user_id AND t.id=x.tag_id
-            WHERE x.user_id=i.user_id AND x.image_id=i.id AND strpos(gallery_fold(t.name),gallery_fold($20))>0))
-    AND (cardinality($21::uuid[])=0 OR
-        (SELECT count(*) FROM gallery_image_tags g WHERE g.user_id=i.user_id AND g.image_id=i.id
-            AND g.tag_id=ANY($21::uuid[]))=cardinality($21::uuid[]))
+    AND ($22::text=''
+        OR strpos(gallery_fold(i.original_filename),gallery_fold($22))>0
+        OR strpos(gallery_fold(i.author_name),gallery_fold($22))>0
+        OR strpos(gallery_fold(i.source_url),gallery_fold($22))>0
+        OR strpos(gallery_fold(i.source_host),gallery_fold($22))>0
+        OR i.id IN (SELECT x.image_id FROM gallery_image_tags x JOIN gallery_tags t ON t.user_id=x.user_id AND t.id=x.tag_id
+            WHERE x.user_id=$4 AND strpos(gallery_fold(t.name),gallery_fold($22))>0))
+    AND (cardinality($14::uuid[])=0 OR matches.image_id IS NOT NULL)
 )
 SELECT ARRAY(SELECT i.id FROM matching i
 WHERE (NOT $1::boolean
-        OR ($2::text='manual' AND i.ordinal>(SELECT cursor_member.rank FROM album_members cursor_member WHERE cursor_member.album=$3 AND cursor_member.image=$4::uuid))
-        OR ($2::text='newest' AND (i.created_at,i.id)<($5::timestamptz,$4::uuid))
-        OR ($2='taken_desc' AND (i.taken,i.id)<($5,$4))
-        OR ($2='taken_asc' AND (i.taken,i.id)>($5,$4))
-        OR ($2='oldest' AND (i.created_at,i.id)>($5,$4))
-        OR ($2='name_asc' AND (gallery_fold(i.original_filename),i.id)>(gallery_fold($6::text),$4))
-        OR ($2='name_desc' AND (gallery_fold(i.original_filename),i.id)<(gallery_fold($6),$4))
-        OR ($2='size_asc' AND (i.original_bytes,i.id)>($7::bigint,$4))
-        OR ($2='size_desc' AND (i.original_bytes,i.id)<($7,$4)))
+        OR ($2::text='manual' AND (i.ordinal,i.id)>(
+            coalesce($3::bigint, (SELECT m.rank FROM album_members m
+                WHERE m.owner=$4 AND m.album=$5 AND m.image=$6::uuid)),$6))
+        OR ($2::text='newest' AND (i.created_at,i.id)<($7::timestamptz,$6::uuid))
+        OR ($2='taken_desc' AND (i.taken,i.id)<($7,$6))
+        OR ($2='taken_asc' AND (i.taken,i.id)>($7,$6))
+        OR ($2='oldest' AND (i.created_at,i.id)>($7,$6))
+        OR ($2='name_asc' AND (gallery_fold(i.original_filename),i.id)>(gallery_fold($8::text),$6))
+        OR ($2='name_desc' AND (gallery_fold(i.original_filename),i.id)<(gallery_fold($8),$6))
+        OR ($2='size_asc' AND (i.original_bytes,i.id)>($9::bigint,$6))
+        OR ($2='size_desc' AND (i.original_bytes,i.id)<($9,$6)))
 ORDER BY
     CASE WHEN $2='manual' THEN i.ordinal END,
     CASE WHEN $2='taken_desc' THEN i.taken END DESC,
@@ -107,15 +133,17 @@ ORDER BY
     CASE WHEN $2='size_asc' THEN i.original_bytes END,
     CASE WHEN $2='size_desc' THEN i.original_bytes END DESC,
     CASE WHEN $2 IN ('taken_desc','newest','name_desc','size_desc') THEN i.id END DESC,
-    CASE WHEN $2 IN ('taken_asc','oldest','name_asc','size_asc') THEN i.id END
-LIMIT $9 OFFSET $8::bigint)::uuid[] AS ids,
+    CASE WHEN $2 IN ('taken_asc','oldest','name_asc','size_asc','manual') THEN i.id END
+LIMIT $11 OFFSET $10::bigint)::uuid[] AS ids,
     count(*) AS total_count, coalesce(sum(m.original_bytes), 0)::bigint AS total_bytes
-FROM matching m WHERE $10::boolean
+FROM matching m WHERE $12::boolean
 `
 
 type GalleryImagesParams struct {
 	Paged         bool               `json:"paged"`
 	Ordering      string             `json:"ordering"`
+	AfterRank     pgtype.Int8        `json:"after_rank"`
+	Owner         uuid.UUID          `json:"owner"`
 	Album         *uuid.UUID         `json:"album"`
 	Marker        uuid.UUID          `json:"marker"`
 	Stamp         pgtype.Timestamptz `json:"stamp"`
@@ -125,7 +153,7 @@ type GalleryImagesParams struct {
 	PageSize      int32              `json:"page_size"`
 	IncludeStats  bool               `json:"include_stats"`
 	Environment   string             `json:"environment"`
-	Owner         uuid.UUID          `json:"owner"`
+	Tags          []uuid.UUID        `json:"tags"`
 	ProtectedOnly bool               `json:"protected_only"`
 	Scope         string             `json:"scope"`
 	Folder        uuid.UUID          `json:"folder"`
@@ -134,7 +162,6 @@ type GalleryImagesParams struct {
 	Mime          string             `json:"mime"`
 	Direction     string             `json:"direction"`
 	Term          string             `json:"term"`
-	Tags          []uuid.UUID        `json:"tags"`
 }
 
 type GalleryImagesRow struct {
@@ -149,6 +176,8 @@ func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) (G
 	row := q.db.QueryRow(ctx, galleryImages,
 		arg.Paged,
 		arg.Ordering,
+		arg.AfterRank,
+		arg.Owner,
 		arg.Album,
 		arg.Marker,
 		arg.Stamp,
@@ -158,7 +187,7 @@ func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) (G
 		arg.PageSize,
 		arg.IncludeStats,
 		arg.Environment,
-		arg.Owner,
+		arg.Tags,
 		arg.ProtectedOnly,
 		arg.Scope,
 		arg.Folder,
@@ -167,7 +196,6 @@ func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) (G
 		arg.Mime,
 		arg.Direction,
 		arg.Term,
-		arg.Tags,
 	)
 	var i GalleryImagesRow
 	err := row.Scan(&i.Ids, &i.TotalCount, &i.TotalBytes)
@@ -176,11 +204,8 @@ func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) (G
 
 const galleryOptions = `-- name: GalleryOptions :many
 SELECT DISTINCT (CASE WHEN $1::text='author' THEN i.author_name ELSE i.source_host END)::text AS choice
-FROM gallery_images i JOIN LATERAL (
-    SELECT 1 FROM gallery_uploads g
-    WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
-        AND g.state='confirmed' AND g.environment=$2::text LIMIT 1
-) published ON true
+FROM gallery_images i JOIN gallery_uploads g ON g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
+    AND g.state='confirmed' AND g.environment=$2::text
 WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$3
 AND strpos(gallery_fold(CASE WHEN $1='author' THEN i.author_name ELSE i.source_host END),
     gallery_fold($4::text))>0
@@ -271,15 +296,62 @@ func (q *Queries) GalleryPageImages(ctx context.Context, arg GalleryPageImagesPa
 	return items, nil
 }
 
+const galleryRecent = `-- name: GalleryRecent :many
+SELECT i.id FROM gallery_images i
+JOIN LATERAL (
+    SELECT 1 FROM gallery_uploads g
+    WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
+        AND g.state='confirmed' AND g.environment=$1::text LIMIT 1
+) published ON true
+WHERE i.user_id=$2 AND i.trash_id IS NULL AND i.pending_since IS NULL
+    AND (i.created_at,i.id)<(coalesce($3::timestamptz,'infinity'::timestamptz),$4::uuid)
+ORDER BY i.created_at DESC,i.id DESC
+LIMIT $6 OFFSET $5::bigint
+`
+
+type GalleryRecentParams struct {
+	Environment string             `json:"environment"`
+	Owner       uuid.UUID          `json:"owner"`
+	BeforeAt    pgtype.Timestamptz `json:"before_at"`
+	Marker      uuid.UUID          `json:"marker"`
+	PageOffset  int64              `json:"page_offset"`
+	PageSize    int32              `json:"page_size"`
+}
+
+// Keep the index order and seek bound visible even in a generic plan.
+func (q *Queries) GalleryRecent(ctx context.Context, arg GalleryRecentParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, galleryRecent,
+		arg.Environment,
+		arg.Owner,
+		arg.BeforeAt,
+		arg.Marker,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const gallerySummary = `-- name: GallerySummary :one
 SELECT count(*) AS total_count, coalesce(sum(i.original_bytes),0)::bigint AS total_bytes,
     (SELECT count(*) FROM gallery_folders f WHERE f.trash_id IS NULL AND f.user_id=$1)::bigint AS folder_count,
     (SELECT count(*) FROM gallery_tags t WHERE t.user_id=$1)::bigint AS tag_count
-FROM gallery_images i JOIN LATERAL (
-    SELECT 1 FROM gallery_uploads g
-    WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
-        AND g.state='confirmed' AND g.environment=$2::text LIMIT 1
-) published ON true
+FROM gallery_images i JOIN gallery_uploads g ON g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
+    AND g.state='confirmed' AND g.environment=$2::text
 WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$1
 `
 
@@ -305,4 +377,14 @@ func (q *Queries) GallerySummary(ctx context.Context, arg GallerySummaryParams) 
 		&i.TagCount,
 	)
 	return i, err
+}
+
+const planGallerySearch = `-- name: PlanGallerySearch :exec
+SET LOCAL plan_cache_mode = force_custom_plan
+`
+
+// Only the search transaction needs parameter-sensitive optional filters.
+func (q *Queries) PlanGallerySearch(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, planGallerySearch)
+	return err
 }
