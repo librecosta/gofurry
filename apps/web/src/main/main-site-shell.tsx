@@ -131,17 +131,26 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('gf-main-content') : null
     contentChannel.current = channel
     let verification: AbortController | undefined
+    let confirmedUntil = contentExpiresAt
     let refreshing = false
     let timer: number | undefined
     function schedule(expiresAt?: number) {
       window.clearTimeout(timer)
       if (!expiresAt) return
       // Stay below the signed 32-bit browser timeout limit and verify before any reload.
-      const delay = Math.min(2_000_000_000, Math.max(60_000, expiresAt - Date.now()))
+      const remaining = expiresAt - Date.now()
+      const delay = remaining > 0 ? Math.min(2_000_000_000, remaining) : 60_000
       timer = window.setTimeout(syncContent, delay)
     }
-    function hide() {
+    // Changing tabs does not invalidate the server-confirmed document. A mode
+    // change in another tab or leaving the document (including BFCache) does.
+    function invalidate() {
+      verification?.abort()
+      confirmedUntil = undefined
       if (contentPreference === 'NSFW') document.documentElement.style.visibility = 'hidden'
+    }
+    function needsConfirmation() {
+      return contentPreference === 'NSFW' && (!confirmedUntil || confirmedUntil <= Date.now())
     }
     async function syncContent() {
       if (refreshing || changingContent.current) return
@@ -150,41 +159,48 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
         refreshContent()
         return
       }
-      verification?.abort()
+      if (needsConfirmation()) invalidate()
+      else verification?.abort()
       const request = new AbortController()
       verification = request
-      hide()
       try {
         const response = await fetch(mainContentEndpoint, { signal: request.signal })
-        if (!response.ok) throw new Error('Content preference unavailable')
+        if (request.signal.aborted || changingContent.current) return
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) confirmedUntil = undefined
+          throw new Error('Content preference unavailable')
+        }
         const { mode, expiresAt, renewalExpiresAt: renewal } = await response.json()
         if (request.signal.aborted || changingContent.current) return
         if (mode !== contentPreference || Boolean(expiresAt) !== Boolean(contentExpiresAt) || Boolean(renewal) !== renewing) {
           refreshing = true
           refreshContent()
         } else {
+          if (needsConfirmation()) document.documentElement.style.visibility = ''
+          confirmedUntil = expiresAt
           schedule(expiresAt ?? renewal)
-          if (document.visibilityState !== 'hidden') document.documentElement.style.visibility = ''
         }
       } catch {
-        if (!request.signal.aborted && contentPreference === 'NSFW' && !changingContent.current) refreshContent()
+        if (request.signal.aborted || changingContent.current) return
+        if (needsConfirmation()) refreshContent()
+        else schedule(confirmedUntil ?? renewalExpiresAt)
       }
     }
-    function onVisible() {
-      if (document.visibilityState === 'hidden') {
-        hide()
-        return
-      }
+    function onModeChange() {
+      confirmedUntil = undefined
       void syncContent()
+    }
+    function onVisible() {
+      if (document.visibilityState !== 'hidden') void syncContent()
     }
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted) onVisible()
     }
     schedule(contentExpiresAt ?? renewalExpiresAt)
-    channel?.addEventListener('message', syncContent)
+    channel?.addEventListener('message', onModeChange)
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('pageshow', onPageShow)
-    window.addEventListener('pagehide', hide)
+    window.addEventListener('pagehide', invalidate)
     return () => {
       verification?.abort()
       window.clearTimeout(timer)
@@ -192,7 +208,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       contentChannel.current = null
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('pageshow', onPageShow)
-      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pagehide', invalidate)
     }
   }, [contentExpiresAt, contentPreference, renewalExpiresAt, renewing, store])
 
