@@ -19,7 +19,7 @@ SELECT format('GRANT SELECT ON public.%I TO gofurry_runtime', relname),
        CASE
          WHEN relkind NOT IN ('r', 'p') THEN NULL
          WHEN relname IN ('allocated_uids', 'management_operations', 'catalog_publication_decisions', 'publication_actions',
-                          'wallpaper_audit_logs', 'site_navigation_reviews', 'report_access', 'share_reports')
+                          'wallpaper_audit_logs', 'site_navigation_reviews', 'report_access', 'share_reports', 'storage_repairs')
            THEN format('GRANT INSERT ON public.%I TO gofurry_runtime', relname)
          ELSE format('GRANT INSERT, UPDATE, DELETE ON public.%I TO gofurry_runtime', relname)
        END

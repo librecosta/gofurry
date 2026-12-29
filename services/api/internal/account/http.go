@@ -181,7 +181,7 @@ func (s *Service) WithGalleryChange(handler userHandler) fiber.Handler {
 	return s.WithUser(func(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, id uuid.UUID) (any, error) {
 		result, err := handler(c, ctx, q, id)
 		if err == nil && c.Response().StatusCode() < 400 {
-			err = q.ReviewRetention(ctx, dbgen.ReviewRetentionParams{Owner: id, ForceReview: true})
+			err = q.GalleryChanged(ctx, id)
 		}
 		return result, err
 	})

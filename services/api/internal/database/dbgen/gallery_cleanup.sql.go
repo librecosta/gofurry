@@ -68,14 +68,16 @@ func (q *Queries) FinishGallery(ctx context.Context, arg FinishGalleryParams) er
 
 const mediaWorkExists = `-- name: MediaWorkExists :one
 SELECT EXISTS (
+    SELECT FROM users u WHERE u.id=$1
+    UNION ALL
     SELECT FROM avatar_uploads a WHERE a.user_id = $1
     UNION ALL
     SELECT FROM gallery_cleanup g WHERE g.user_id = $1
 )
 `
 
-func (q *Queries) MediaWorkExists(ctx context.Context, userID uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, mediaWorkExists, userID)
+func (q *Queries) MediaWorkExists(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, mediaWorkExists, id)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -110,20 +112,13 @@ func (q *Queries) RecheckGallery(ctx context.Context, arg RecheckGalleryParams) 
 	return err
 }
 
-const retireGallery = `-- name: RetireGallery :exec
-INSERT INTO gallery_cleanup(content_id,user_id,environment,original_mime,next_attempt)
-SELECT content_id,user_id,environment,resources->'original'->>'mime',expires_at + interval '2 minutes'
-FROM gallery_uploads g WHERE g.user_id = $1 AND state = 'pending'
-UNION ALL
-SELECT i.content_id,i.user_id,u.environment,i.resources->'original'->>'mime',u.expires_at + interval '2 minutes'
-FROM gallery_images i LEFT JOIN gallery_uploads u
-ON u.content_id = i.content_id AND u.user_id = i.user_id AND u.state = 'confirmed'
-WHERE i.user_id = $1
+const retireGallery = `-- name: RetireGallery :one
+SELECT retire_gallery_batch($1::uuid)::boolean AS done
 `
 
-// Cleanup follows the immutable physical prefix, including after profile removal.
-// Missing provenance must fail the transaction, never lose the image keys.
-func (q *Queries) RetireGallery(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, retireGallery, userID)
-	return err
+func (q *Queries) RetireGallery(ctx context.Context, dollar_1 uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, retireGallery, dollar_1)
+	var done bool
+	err := row.Scan(&done)
+	return done, err
 }

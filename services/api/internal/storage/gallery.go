@@ -11,7 +11,7 @@ import (
 )
 
 func (s *Store) DeleteGallery(ctx context.Context, user, content uuid.UUID, mime string) error {
-	ext := map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif", "image/heic": "heic", "image/bmp": "bmp"}[mime]
+	ext := GalleryExtension(mime)
 	if ext == "" || (s.bucket != "gofurry-user-private-dev" && s.bucket != "gofurry-user-private") {
 		return ErrAsset
 	}
@@ -40,4 +40,8 @@ func (s *Store) LocalShare(ctx context.Context, key string) (string, error) {
 		return "", ErrAsset
 	}
 	return v.URL, nil
+}
+
+func GalleryExtension(mime string) string {
+	return map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif", "image/heic": "heic", "image/bmp": "bmp"}[mime]
 }

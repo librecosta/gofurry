@@ -59,7 +59,7 @@ func (u *Uploader) Lifecycle(c fiber.Ctx, ctx context.Context, q *dbgen.Queries,
 	}
 	result, err := u.change(ctx, q, user, req)
 	if err == nil && !req.Preview {
-		err = q.ReviewRetention(ctx, dbgen.ReviewRetentionParams{Owner: user, ForceReview: true})
+		err = q.GalleryChanged(ctx, user)
 	}
 	return result, err
 }

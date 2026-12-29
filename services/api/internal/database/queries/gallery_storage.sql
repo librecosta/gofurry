@@ -92,12 +92,6 @@ WHERE user_id = $1 AND state = 'pending' AND confirm_before <= statement_timesta
 SELECT user_id FROM gallery_uploads WHERE state = 'pending' AND confirm_before <= now()
 GROUP BY user_id ORDER BY min(confirm_before) LIMIT 50;
 
--- name: RemoveGalleryUploads :exec
-DELETE FROM gallery_uploads WHERE user_id = $1;
-
--- name: RemoveGalleryImages :exec
-DELETE FROM gallery_images WHERE user_id = $1;
-
 -- name: GalleryActivity :one
 SELECT (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND state = 'pending') AS active,
     (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND issued_at >= now() - interval '63 seconds') AS recent;

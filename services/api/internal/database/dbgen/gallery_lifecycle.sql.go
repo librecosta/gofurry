@@ -12,6 +12,25 @@ import (
 	"uuid"
 )
 
+const expireTrash = `-- name: ExpireTrash :one
+WITH change AS MATERIALIZED (
+    SELECT gallery_change($1::uuid, $2::text, '{"action":"expire"}'::jsonb) AS result
+)
+SELECT (coalesce((result->>'image_count')::int,0)>0 OR coalesce((result->>'folders')::int,0)>0)::boolean AS changed FROM change
+`
+
+type ExpireTrashParams struct {
+	Owner       uuid.UUID `json:"owner"`
+	Environment string    `json:"environment"`
+}
+
+func (q *Queries) ExpireTrash(ctx context.Context, arg ExpireTrashParams) (bool, error) {
+	row := q.db.QueryRow(ctx, expireTrash, arg.Owner, arg.Environment)
+	var changed bool
+	err := row.Scan(&changed)
+	return changed, err
+}
+
 const galleryChange = `-- name: GalleryChange :one
 SELECT gallery_change($1::uuid,$2::text,$3::jsonb)::jsonb AS result
 `
@@ -27,6 +46,15 @@ func (q *Queries) GalleryChange(ctx context.Context, arg GalleryChangeParams) ([
 	var result []byte
 	err := row.Scan(&result)
 	return result, err
+}
+
+const galleryChanged = `-- name: GalleryChanged :exec
+SELECT gallery_changed($1::uuid)
+`
+
+func (q *Queries) GalleryChanged(ctx context.Context, dollar_1 uuid.UUID) error {
+	_, err := q.db.Exec(ctx, galleryChanged, dollar_1)
+	return err
 }
 
 const galleryManifest = `-- name: GalleryManifest :one

@@ -16,7 +16,9 @@ func (s *Service) apply(ctx context.Context, item identity.AccountChange) error 
 	if err != nil {
 		return err
 	}
+	var retire bool
 	err = s.locked(ctx, id, true, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
+		retire = item.State == identity.AccountDeleted && (a.Revision < item.Revision || a.State == "deleted")
 		if a.Revision >= item.Revision {
 			return nil
 		}
@@ -24,15 +26,11 @@ func (s *Service) apply(ctx context.Context, item identity.AccountChange) error 
 			return errBlocked
 		}
 		switch item.State {
-		case identity.AccountDeleting:
+		case identity.AccountDeleting, identity.AccountDeleted:
 			if err := q.InvalidateAvatarUploads(ctx, id); err != nil {
 				return err
 			}
 			if err := q.SuspendSessions(ctx, id); err != nil {
-				return err
-			}
-		case identity.AccountDeleted:
-			if err := disposeProfile(ctx, q, id); err != nil {
 				return err
 			}
 		case identity.AccountActive:
@@ -42,11 +40,23 @@ func (s *Service) apply(ctx context.Context, item identity.AccountChange) error 
 		}
 		return q.ApplyLifecycle(ctx, dbgen.ApplyLifecycleParams{ID: id, State: string(item.State), Revision: item.Revision})
 	})
-	if err != nil || item.State != identity.AccountDeleted {
+	if err != nil || !retire {
 		return err
 	}
-	// A repeated revision must still wait for physical disposition before ACK.
-	pending, err := dbgen.New(s.pool).MediaWorkExists(ctx, id)
+	// Commit the final fence independently. The surviving profile and work
+	// queues are the checkpoint even when a subsequent batch times out.
+	var pending bool
+	err = s.locked(ctx, id, false, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
+		if a.State != "deleted" {
+			return errBlocked
+		}
+		if err := disposeProfile(ctx, q, id); err != nil {
+			return err
+		}
+		var e error
+		pending, e = q.MediaWorkExists(ctx, id)
+		return e
+	})
 	if err != nil {
 		return err
 	}
@@ -59,16 +69,11 @@ func (s *Service) apply(ctx context.Context, item identity.AccountChange) error 
 var errDisposing = errors.New("media disposition pending")
 
 func disposeProfile(ctx context.Context, q *dbgen.Queries, id uuid.UUID) error {
+	done, err := q.RetireGallery(ctx, id)
+	if err != nil || !done {
+		return err
+	}
 	if err := retireAvatar(ctx, q, id); err != nil {
-		return err
-	}
-	if err := q.RetireGallery(ctx, id); err != nil {
-		return err
-	}
-	if err := q.RemoveGalleryUploads(ctx, id); err != nil {
-		return err
-	}
-	if err := q.RemoveGalleryImages(ctx, id); err != nil {
 		return err
 	}
 	return q.RemoveUser(ctx, id)
@@ -209,9 +214,12 @@ func (s *Service) maintainRetention(ctx context.Context) error {
 				return nil
 			}
 			if s.galleryEnvironment != "" {
-				_, err := q.GalleryChange(ctx, dbgen.GalleryChangeParams{Owner: id, Environment: s.galleryEnvironment, Payload: []byte(`{"action":"expire"}`)})
+				changed, err := q.ExpireTrash(ctx, dbgen.ExpireTrashParams{Owner: id, Environment: s.galleryEnvironment})
 				if err != nil {
 					return err
+				}
+				if changed {
+					return q.GalleryChanged(ctx, id)
 				}
 			}
 			return q.ReviewRetention(ctx, dbgen.ReviewRetentionParams{Owner: id, ForceReview: true})

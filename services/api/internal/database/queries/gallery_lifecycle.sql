@@ -40,3 +40,12 @@ WHERE i.user_id=sqlc.arg(owner) AND i.content_id=ANY(sqlc.arg(contents)::uuid[])
   AND (i.trash_id IS NOT NULL)=sqlc.arg(trash)::boolean
   AND EXISTS (SELECT FROM gallery_uploads u WHERE u.user_id=i.user_id AND u.image_id=i.id
     AND u.content_id=i.content_id AND u.environment=sqlc.arg(environment) AND u.state='confirmed');
+
+-- name: GalleryChanged :exec
+SELECT gallery_changed($1::uuid);
+
+-- name: ExpireTrash :one
+WITH change AS MATERIALIZED (
+    SELECT gallery_change(sqlc.arg(owner)::uuid, sqlc.arg(environment)::text, '{"action":"expire"}'::jsonb) AS result
+)
+SELECT (coalesce((result->>'image_count')::int,0)>0 OR coalesce((result->>'folders')::int,0)>0)::boolean AS changed FROM change;

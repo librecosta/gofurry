@@ -1498,6 +1498,16 @@ type StorageReminder struct {
 	MailReviewAt    pgtype.Timestamptz `json:"mail_review_at"`
 }
 
+type StorageRepair struct {
+	ID               uuid.UUID          `json:"id"`
+	Owner            uuid.UUID          `json:"owner"`
+	RecordedAt       pgtype.Timestamptz `json:"recorded_at"`
+	PreviousUsed     int64              `json:"previous_used"`
+	PreviousReserved int64              `json:"previous_reserved"`
+	ActualUsed       int64              `json:"actual_used"`
+	ActualReserved   int64              `json:"actual_reserved"`
+}
+
 type SupportAlert struct {
 	Event       uuid.UUID          `json:"event"`
 	Ticket      pgtype.Text        `json:"ticket"`

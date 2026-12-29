@@ -380,24 +380,6 @@ func (q *Queries) ReconcileStorage(ctx context.Context, dollar_1 uuid.UUID) erro
 	return err
 }
 
-const removeGalleryImages = `-- name: RemoveGalleryImages :exec
-DELETE FROM gallery_images WHERE user_id = $1
-`
-
-func (q *Queries) RemoveGalleryImages(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, removeGalleryImages, userID)
-	return err
-}
-
-const removeGalleryUploads = `-- name: RemoveGalleryUploads :exec
-DELETE FROM gallery_uploads WHERE user_id = $1
-`
-
-func (q *Queries) RemoveGalleryUploads(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, removeGalleryUploads, userID)
-	return err
-}
-
 const replaceGalleryImage = `-- name: ReplaceGalleryImage :execrows
 WITH published AS (
     UPDATE gallery_images i SET content_id=u.content_id,resources=u.resources,
