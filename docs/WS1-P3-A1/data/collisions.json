@@ -1,9 +1,0 @@
-[
-  {"pair": "revoke vs stale access","first": 2,"waiter": null,"blocked": true,"waiter_ms": 139.25},
-  {"pair": "read vs edit","first": "19","waiter": 2,"blocked": true,"waiter_ms": 136.71},
-  {"pair": "restrict vs import","first": true,"waiter": false,"blocked": true,"waiter_ms": 139.36},
-  {"pair": "restrict vs edit","first": true,"waiter": "share_restricted","blocked": true,"waiter_ms": 131.27},
-  {"pair": "edit vs stale restriction","first": 2,"waiter": false,"blocked": true,"waiter_ms": 129.15},
-  {"pair": "album delete vs add","first": true,"waiter": "gallery_changed","blocked": true,"waiter_ms": 137.27},
-  {"pair": "trash folder vs batch validation","first": 1,"waiter": false,"blocked": true,"waiter_ms": 133.65}
-]

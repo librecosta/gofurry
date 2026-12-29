@@ -1,3 +1,0 @@
-{"accepted":600,"ms":2764,"new_visitor":429,"per_visitor_overflow":429,"visitors":5}
-{"deadline":true,"error":true,"lock_ms":100,"pool_acquired":0,"recovered":200}
-{"B":1600,"allocs":10,"n":743558,"ns":1512,"sample":"sign-upload-450"}

@@ -1,9 +1,0 @@
-{
-  "idle_review": ["1","2",100,true],
-  "before_expire": [10000,14599715000,14599715000,8135,500,1],
-  "after_expire": [10000,14599715000,14599715000,8135,500,1],
-  "after_trash_restore": [10000,14599715000,14599715000,8137,499,1],
-  "after_release": [9900,14454563565,14454563565,8036,499,1],
-  "one_byte_drift_detected": false,
-  "one_byte_delta_after_reconciliation": 1
-}

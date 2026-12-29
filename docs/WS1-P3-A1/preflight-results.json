@@ -1,4 +1,0 @@
-{
-  "browser": "159.0.4402.78",
-  "calls": [{"cache": "no-store","age": 0,"OPTIONS": 25,"POST": 25},{"cache": "no-store","age": 60,"OPTIONS": 25,"POST": 25},{"cache": "default","age": 0,"OPTIONS": 1,"POST": 25},{"cache": "default","age": 60,"OPTIONS": 1,"POST": 25}]
-}
