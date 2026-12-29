@@ -380,7 +380,7 @@ ORDER BY p.bucket,p.ordering,CASE WHEN sqlc.arg(sort_key)::text='name_desc' THEN
 
 -- name: FeaturedGameCollections :many
 SELECT c.public_id,c.slug,c.localizations,c.first_published_at FROM game_channel_features f
-JOIN game_collections c ON c.id=f.entity_id AND c.status='published' WHERE f.slot IN ('collection_1','collection_2','collection_3') ORDER BY f.slot;
+JOIN game_collections c ON c.id=f.entity_id AND c.status='published' WHERE f.slot IN ('collection_1','collection_2','collection_3','collection_4','collection_5') ORDER BY f.slot;
 
 -- name: PublicGameCollection :one
 SELECT * FROM game_collections WHERE public_id=$1 AND status='published';
@@ -422,7 +422,7 @@ SELECT count(*) FROM game_collection_effective_members m JOIN game_channel_publi
 
 -- name: ReadGameChannelFeatures :many
 SELECT f.slot,f.revision,coalesce(c.public_id,'')::text AS public_id FROM game_channel_features f
-LEFT JOIN game_collections c ON c.id=f.entity_id AND f.slot IN ('collection_1','collection_2','collection_3')
+LEFT JOIN game_collections c ON c.id=f.entity_id AND f.slot IN ('collection_1','collection_2','collection_3','collection_4','collection_5')
 ORDER BY f.slot;
 
 -- name: SetGameChannelFeature :one

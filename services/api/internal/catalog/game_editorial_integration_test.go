@@ -387,6 +387,9 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
 			t.Fatal(len(cards))
 		}
 		for i, card := range cards {
+			if card.Systems == nil || card.Platforms == nil {
+				t.Fatal("homepage card missing systems or distribution channels")
+			}
 			if card.PublicID != preview.SFW[i] {
 				t.Fatal("preview mismatch")
 			}
