@@ -55,6 +55,7 @@ type HeaderPreferences = {
   appearance: ThemePreference
   contentPreference: MainContentPreference
   onLocaleChange: (locale: Locale) => void
+  onStoreChange?: () => void
   onAppearanceChange: (appearance: ThemePreference) => void
   onContentPreferenceChange: (preference: MainContentPreference) => void
   onConfirmNSFW?: (trigger: HTMLButtonElement) => void
@@ -234,7 +235,7 @@ function headerPopoverOffset({ side }: { side: string }) {
 }
 
 function HeaderPreferencesPanel({
-  locale, appearance, contentPreference, onLocaleChange, onAppearanceChange, onContentPreferenceChange,
+  locale, appearance, contentPreference, onLocaleChange, onAppearanceChange, onContentPreferenceChange, onStoreChange,
   closePreferences,
 }: HeaderPreferences & { closePreferences: () => HTMLElement | null }) {
   const links = useLinkPreference(locale)
@@ -260,6 +261,7 @@ function HeaderPreferencesPanel({
       onValueChange={value => {
         if (!value || storeRegion(value) === region) return
         remember(regionCookie, storeRegion(value))
+        onStoreChange?.()
         const url = new URL(window.location.href)
         if (/^\/(?:zh\/)?games\//.test(url.pathname)) url.searchParams.delete('after')
         window.location.replace(url)

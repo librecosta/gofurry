@@ -1,3 +1,4 @@
+import { publicPage } from '../main/navigation-cache'
 import { withCampaign } from '../catalog/campaign'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { websiteMetadata } from '../catalog/metadata'
@@ -11,6 +12,7 @@ const description = {
 }
 
 export const Route = createFileRoute('/{-$language}/')({
+  ...publicPage(5),
   loader: async ({ params, context, location, abortController }) => {
     if (params.language !== undefined && params.language !== 'en' && params.language !== 'zh') throw notFound()
     const { locale } = context.preferences

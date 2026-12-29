@@ -9,7 +9,7 @@ import { readContentConfirmation } from './content-preference.server'
 import type { MainContentPreference } from './content-preference'
 
 export type { MainContentPreference } from './content-preference'
-type MainPreferences = {
+export type MainPreferences = {
   locale: Locale
   store?: StoreRegion
   initialContent?: MainContentPreference

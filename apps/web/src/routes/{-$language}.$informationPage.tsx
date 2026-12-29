@@ -1,3 +1,4 @@
+import { publicPage } from '../main/navigation-cache'
 import { withCampaign } from '../catalog/campaign'
 import type { ComponentType } from 'react'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
@@ -55,6 +56,7 @@ function findPage(slug: string) {
 }
 
 export const Route = createFileRoute('/{-$language}/$informationPage')({
+  ...publicPage(30, 60),
   params: {
     parse: params => {
       const { language, informationPage } = params

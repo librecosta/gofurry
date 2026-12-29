@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -62,8 +63,10 @@ func TestProviderCurrentContract(t *testing.T) {
 	if p.transport.Proxy != nil {
 		t.Fatal("environment proxy used")
 	}
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	p.now = func() time.Time { return now }
 	got, err := p.Fetch(context.Background(), 30.674, 104.074, "zh")
-	if err != nil || got == nil || got.current.TemperatureC != 22.5 || got.current.ConditionCode != "101" || len(got.attributions) != 2 || time.Since(got.current.FetchedAt) > time.Second {
+	if err != nil || got == nil || got.current.TemperatureC != 22.5 || got.current.ConditionCode != "101" || len(got.attributions) != 2 || !got.current.FetchedAt.Equal(now) {
 		t.Fatal("current response parsing failed")
 	}
 	if _, err := p.Fetch(context.Background(), 30.67, 104.07, "unsupported"); err == nil {
@@ -116,29 +119,40 @@ func TestProviderFailures(t *testing.T) {
 	}
 }
 
+type blockedWeatherTransport struct{}
+
+func (blockedWeatherTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	<-r.Context().Done()
+	return nil, r.Context().Err()
+}
+
 func TestProviderTimeoutAndClose(t *testing.T) {
-	p := mockProvider(t, func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
-	defer cancel()
-	start := time.Now()
-	if _, err := p.Fetch(ctx, 30.67, 104.07, "zh"); err == nil || time.Since(start) > time.Second {
-		t.Fatal("request timeout not bounded")
-	}
-	done := make(chan error, 1)
-	go func() { _, err := p.Fetch(context.Background(), 30.67, 104.07, "zh"); done <- err }()
-	deadline := time.Now().Add(time.Second)
-	for len(p.slots) == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
-	p.Close()
-	select {
-	case err := <-done:
-		if err == nil {
-			t.Fatal("close did not cancel fetch")
+	synctest.Test(t, func(t *testing.T) {
+		cfg := testConfig(t)
+		p, err := NewProvider(&cfg)
+		if err != nil {
+			t.Fatal(err)
 		}
-	case <-time.After(time.Second):
-		t.Fatal("close left request active")
-	}
+		defer p.Close()
+		p.client.Transport = blockedWeatherTransport{}
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
+		defer cancel()
+		before := time.Now()
+		if _, err := p.Fetch(ctx, 30.67, 104.07, "zh"); err == nil || ctx.Err() != context.DeadlineExceeded || !time.Now().Equal(before.Add(30*time.Millisecond)) {
+			t.Fatal("caller deadline did not cancel fetch")
+		}
+		done := make(chan error, 1)
+		go func() { _, err := p.Fetch(t.Context(), 30.67, 104.07, "zh"); done <- err }()
+		synctest.Wait()
+		if len(p.slots) != 1 {
+			t.Fatal("expected one in-flight fetch")
+		}
+		before = time.Now()
+		p.Close()
+		if err := <-done; err == nil || !time.Now().Equal(before) {
+			t.Fatal("close did not cancel fetch before the request timeout")
+		}
+	})
 }
 
 func TestProviderConcurrencyBound(t *testing.T) {

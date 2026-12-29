@@ -1,14 +1,11 @@
+import { publicPage } from '../main/navigation-cache'
 import { createFileRoute } from '@tanstack/react-router'
 import { detailHead, detailHeaders, loadSiteDetail, MissingDetail } from '../catalog/detail'
 import { SiteProfile } from '../catalog/site-profile'
 
 export const Route = createFileRoute('/{-$language}/sites/$publicId/{-$slug}')({
-  loader: {
-    staleReloadMode: 'blocking',
-    handler: ({ params, location, context }) => loadSiteDetail(params, location.pathname, location.searchStr),
-  },
-  staleTime: 0,
-  gcTime: 0,
+  ...publicPage(15, 60),
+  loader: ({ params, location, abortController }) => loadSiteDetail(params, location.pathname, location.searchStr, abortController.signal),
   head: ({ loaderData }) => detailHead(loaderData),
   headers: ({ loaderData }) => detailHeaders(loaderData),
   notFoundComponent: MissingDetail,

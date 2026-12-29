@@ -1,13 +1,12 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { deleteCookie, getCookie, getRequestUrl, setCookie } from '@tanstack/react-start/server'
 import type { MainContentPreference } from './content-preference'
-import { contentAccessVersion } from './content-preference'
+import { contentAccessVersion, renewalWindowSeconds } from './content-preference'
 import { isLoopbackHostname, webConfig } from './web-config.server'
 
 const confirmationCookie = 'gf-nsfw-confirmation'
 const day = 24 * 60 * 60
 const maxAge = 365 * day
-const renewWithin = 30 * day
 
 type Acceptance = { mode: MainContentPreference; issuedAt: number; expiresAt: number }
 type Confirmation = { mode: MainContentPreference; expiresAt?: number; renewalExpiresAt?: number }
@@ -48,7 +47,7 @@ function verify(origin: string): (Acceptance & { termsID: string }) | undefined 
 
 function save(origin: string, mode: MainContentPreference, accepted?: Acceptance) {
   const now = nowSeconds()
-  const { issuedAt, expiresAt } = accepted && accepted.expiresAt - now > renewWithin
+  const { issuedAt, expiresAt } = accepted && accepted.expiresAt - now > renewalWindowSeconds
     ? accepted : { issuedAt: now, expiresAt: now + maxAge }
   const payload = Buffer.from(JSON.stringify({
     mode, ageConfirmed: true, termsAccepted: true, termsID: contentAccessVersion, issuedAt, expiresAt,
@@ -69,7 +68,7 @@ export function readContentConfirmation(renew = false): Confirmation {
   if (accepted.termsID !== contentAccessVersion) {
     return mode === 'NSFW' ? { mode: 'SFW', renewalExpiresAt: expiresAt * 1000 } : { mode: 'SFW' }
   }
-  const expiry = renew && expiresAt - nowSeconds() <= renewWithin ? save(origin, mode) : expiresAt
+  const expiry = renew && expiresAt - nowSeconds() <= renewalWindowSeconds ? save(origin, mode) : expiresAt
   return { mode, expiresAt: expiry * 1000 }
 }
 

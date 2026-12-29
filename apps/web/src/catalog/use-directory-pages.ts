@@ -7,7 +7,9 @@ type DirectoryPosition = { scope: string; depth: number; y: number }
 type Batch<Item> = { items: Item[]; next?: string }
 type DirectoryPages<Item> = { scope: string; source: Batch<Item>; rows: Item[]; next?: string; depth: number; restoreY?: number }
 
-// Depth and position belong to a history entry. Reload cards and cursors from the active public snapshot.
+// Never mix batches from different route snapshots, even for identical URLs.
+const batches = new WeakMap<object, { historyKey: string; page: DirectoryPages<unknown> }>()
+const refreshed = new WeakMap<object, object>()
 const directoryPositions = new Map<string, DirectoryPosition>()
 
 export function useDirectoryRefresh<T extends object>(source: T, load: (signal: AbortSignal) => Promise<T>) {
@@ -24,6 +26,7 @@ export function useDirectoryRefresh<T extends object>(source: T, load: (signal: 
     try {
       const data = await withRequestSignal([controller.signal], 5000, load)
       if (controller.signal.aborted) return
+      refreshed.set(source, data)
       setSnapshot({ source, data })
       return 'loaded'
     } catch {
@@ -36,7 +39,7 @@ export function useDirectoryRefresh<T extends object>(source: T, load: (signal: 
     }
   }
 
-  return { data: snapshot?.source === source ? snapshot.data : source, refreshing, refresh }
+  return { data: snapshot?.source === source ? snapshot.data : (refreshed.get(source) as T | undefined) ?? source, refreshing, refresh }
 }
 
 export function useDirectoryPages<Item extends { public_id: string }>({ data, scope, canAppend, detailLink, load }: {
@@ -125,6 +128,11 @@ export function useDirectoryPages<Item extends { public_id: string }>({ data, sc
     const position = directoryPositions.get(historyKey)
     if (!position || position.scope !== scope) return
     directoryPositions.delete(historyKey)
+    const saved = batches.get(data.items)
+    if (saved?.historyKey === historyKey && saved.page.scope === scope && saved.page.depth === position.depth) {
+      setExtra({ ...saved.page as DirectoryPages<Item>, source: data, restoreY: position.y })
+      return
+    }
     restore.current = position
     void append(data.next, data.items, 1)
   }, [append, canAppend, data, historyKey, scope])
@@ -150,6 +158,7 @@ export function useDirectoryPages<Item extends { public_id: string }>({ data, sc
     if (!historyKey || !accumulated || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const link = event.target instanceof Element ? event.target.closest(detailLink) : null
     if (!(link instanceof HTMLAnchorElement) || link.target || link.origin !== window.location.origin) return
+    if (scope.startsWith('SFW:') && accumulated.depth <= 4) batches.set(data.items, { historyKey, page: accumulated })
     directoryPositions.set(historyKey, { scope, depth: accumulated.depth, y: window.scrollY })
     if (directoryPositions.size > 16) directoryPositions.delete(directoryPositions.keys().next().value!)
   }

@@ -14,8 +14,9 @@ export type Sections = { games: YearbookSections; sites: SiteYearbookSections }
 const allowedSections: Record<YearbookChannel, readonly string[]> = { games: yearbookSections, sites: siteYearbookSections }
 const allowedCategories: Record<YearbookChannel, readonly string[]> = { games: changeCategories, sites: siteChangeCategories }
 
-export type YearbookSelection = { year: number; locale: Locale; mode: MainContentPreference }
-type SectionInput = YearbookSelection & { channel: YearbookChannel; section: string; category?: string; after?: string }
+type Edition = { year: number; locale: Locale; mode: MainContentPreference }
+export type YearbookSelection = Edition & { snapshot: object }
+type SectionInput = Edition & { channel: YearbookChannel; section: string; category?: string; after?: string }
 
 export const readYearbookSection = createServerFn({ method: 'GET' }).validator((input: SectionInput) => {
   if (!input || !Object.hasOwn(allowedSections, input.channel) || !allowedSections[input.channel].includes(input.section) || !['en', 'zh'].includes(input.locale) ||

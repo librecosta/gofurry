@@ -13,6 +13,7 @@ import { collectionGame, gamesFixtureSQL, memberTwo } from './game-channel-fixtu
 import { gameProfileFixtureSQL } from './game-profile-fixture.mjs'
 import { gameCalendarFixtureSQL } from './game-calendar-fixture.mjs'
 
+const serverOnly = process.argv.includes('--server-only')
 const root = fileURLToPath(new URL('../', import.meta.url))
 const webDir = join(root, 'apps', 'web')
 const scratch = await mkdtemp(join(tmpdir(), 'gofurry-d1-'))
@@ -355,21 +356,23 @@ navigation:
     if (workers() !== before) throw new Error('Yearbook maintenance did work between scheduled runs')
     console.log('Yearbook idle sample: one idle maintenance connection per fixture, no SQL activity over 1.5 seconds.')
   }
-  // The full sitemap crawl and interactive browsing represent different visitors.
-  // Give the crawler its own test address without changing production rate limits.
-  const catalogEnv = {
-    ...process.env, CATALOG_SFW_WEB: fixtures.SFW.web, CATALOG_PREVIEW_WEB: fixtures.PREVIEW.web,
-    CATALOG_PREVIEW_CONFIRMATION_KEY: fixtures.PREVIEW.confirmationKey,
-    CATALOG_SFW_API: fixtures.SFW.api, CATALOG_PREVIEW_API: fixtures.PREVIEW.api,
-    CATALOG_SFW_EDGE: fixtures.SFW.edge,
-    GAME_COLLECTION_SFW: fixtures.SFW.gameCollection, GAME_COLLECTION_PREVIEW: fixtures.PREVIEW.gameCollection,
+  if (!serverOnly) {
+    // The full sitemap crawl and interactive browsing represent different visitors.
+    // Give the crawler its own test address without changing production rate limits.
+    const catalogEnv = {
+      ...process.env, CATALOG_SFW_WEB: fixtures.SFW.web, CATALOG_PREVIEW_WEB: fixtures.PREVIEW.web,
+      CATALOG_PREVIEW_CONFIRMATION_KEY: fixtures.PREVIEW.confirmationKey,
+      CATALOG_SFW_API: fixtures.SFW.api, CATALOG_PREVIEW_API: fixtures.PREVIEW.api,
+      CATALOG_SFW_EDGE: fixtures.SFW.edge,
+      GAME_COLLECTION_SFW: fixtures.SFW.gameCollection, GAME_COLLECTION_PREVIEW: fixtures.PREVIEW.gameCollection,
+    }
+    const catalogArgs = ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.catalog.config.ts']
+    const crawl = 'sitemap, canonical metadata and robots'
+    fixtures.SFW.ssrClient = '192.0.2.46'
+    await runAsync(process.execPath, [...catalogArgs, '--grep', crawl, '--output', 'playwright-report/sitemap'], webDir, catalogEnv)
+    fixtures.SFW.ssrClient = undefined
+    await runAsync(process.execPath, [...catalogArgs, '--grep-invert', crawl], webDir, catalogEnv)
   }
-  const catalogArgs = ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.catalog.config.ts']
-  const crawl = 'sitemap, canonical metadata and robots'
-  fixtures.SFW.ssrClient = '192.0.2.46'
-  await runAsync(process.execPath, [...catalogArgs, '--grep', crawl, '--output', 'playwright-report/sitemap'], webDir, catalogEnv)
-  fixtures.SFW.ssrClient = undefined
-  await runAsync(process.execPath, [...catalogArgs, '--grep-invert', crawl], webDir, catalogEnv)
 
   const apiDetail = fixtures.SFW.api + '/api/v1/sites/000000000000000a'
   const webDetail = fixtures.SFW.web + '/sites/000000000000000a/example-community'
@@ -388,6 +391,9 @@ navigation:
       "SELECT sum(detail_views),sum(outbound_clicks) FROM site_interaction_days WHERE utc_day=(now() AT TIME ZONE 'UTC')::date"],
     root, process.env, true)
   }
+  // The browser normally submits this view after a real dwell. Exercise the same edge
+  // endpoint directly in the release job, independently of browser timing.
+  if (serverOnly && await event('detail_view') !== 204) throw new Error('Initial detail view was not accepted')
   if (totals() !== '1|0' || await event('detail_view', { spoofedIP: '192.0.2.33' }) !== 202) throw new Error('Edge identity or browser interaction count was wrong')
   run('docker', ['pause', redisContainer])
   redisPaused = true
@@ -496,14 +502,15 @@ navigation:
     fixture.ssrClient = '192.0.2.43'
     const baseline = await catalogProjection(mode, fixture)
     for (const days of [31, 181, 365]) {
-      const age = "now()-interval '" + days + " days'"
+      const published = new Date(Date.now() - days * 86_400_000)
+      published.setUTCMilliseconds(0)
+      const age = "TIMESTAMPTZ '" + published.toISOString() + "'"
       fixtureSQL(mode, "UPDATE sites SET published_at=" + age + ", first_published_at=" + age +
         " WHERE public_id IN ('000000000000000a','000000000000000j'); UPDATE games SET published_at=" + age +
         " WHERE public_id='000000000000000g'; UPDATE game_intake_candidates SET profile_at=" + age +
         " WHERE external_key='40001'; UPDATE site_navigation_heat_state SET computed_at=" + age)
       const result = await catalogProjection(mode, fixture)
-      const ageInDays = result.firstPublished.map(at => (Date.now() - Date.parse(at)) / 86_400_000)
-      if (ageInDays.some(age => !Number.isFinite(age) || Math.abs(age - days) > 0.01) ||
+      if (result.firstPublished.some(at => Date.parse(at) !== published.getTime()) ||
           JSON.stringify(result.stable) !== JSON.stringify(baseline.stable) || result.directory.effective_sort === 'heat_7d' || result.heatScore !== undefined) {
         throw new Error(mode + ' published content or Heat fallback changed at day ' + days)
       }
@@ -663,7 +670,7 @@ navigation:
   console.log(`Site profile: ${bytes} B SSR HTML, ${(performance.now() - begin).toFixed(1)} ms local, 1 API read; bilingual CLI CAS verified.`)
   run(binary, ['--config', fixtures.SFW.config, 'navigation', 'refresh-heat'])
   sfw.ssrClient = '192.0.2.45'
-  await runAsync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.sites.config.ts'], webDir, {
+  if (!serverOnly) await runAsync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.sites.config.ts'], webDir, {
     ...process.env, CATALOG_SFW_WEB: fixtures.SFW.web, CATALOG_PREVIEW_WEB: fixtures.PREVIEW.web,
     CATALOG_SFW_API: fixtures.SFW.api, CATALOG_PREVIEW_API: fixtures.PREVIEW.api, CATALOG_SFW_EDGE: fixtures.SFW.edge,
   })
@@ -678,19 +685,21 @@ navigation:
     " WHERE p.address_id=a.id AND a.site_id=s.id AND s.public_id='" + profileID + "' AND p.effective_until IS NULL")
   fixtureSQL('SFW', "UPDATE site_web_v2_current c SET facts='{}'" + profileOwner + " AND c.section IN ('html','tls')")
   for (const days of [31, 181, 365]) {
-    fixtureSQL('SFW', "UPDATE site_web_v2_current c SET observed_at=current_date-interval '" + days + " days'" +
+    const observed = new Date(Date.now() - days * 86_400_000)
+    observed.setUTCHours(0, 0, 0, 0)
+    fixtureSQL('SFW', "UPDATE site_web_v2_current c SET observed_at=TIMESTAMPTZ '" + observed.toISOString() + "'" +
       profileOwner + " AND c.section='http'")
     const historical = (await readProfile()).technology
     const fact = historical?.[0]
     if (historical?.length !== 1 || fact?.kind !== 'http' || fact.observation_state !== 'last_observed' ||
-        Math.abs((Date.now() - Date.parse(fact.last_observed_at)) / 86400000 - days) >= 2 ||
+        Date.parse(fact.last_observed_at) !== observed.getTime() ||
         fact.source !== 'field-guide.example.com' || fact.http_status !== 200) throw new Error('Historical evidence lost attribution or claimed freshness')
   }
   const historicalHTML = await (await fetch(sfw.web + '/sites/' + profileID + '/field-guide-1')).text()
   if (!historicalHTML.includes('Historical observation')) throw new Error('Site SSR failed to label old evidence')
   console.log('Site profile: attributed 31/181/365-day HTTP history; detector upgrade and fact withdrawals verified.')
   for (const mode of Object.keys(fixtures)) fixtureSQL(mode, gameCalendarFixtureSQL)
-  await runAsync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.catalog.config.ts',
+  if (!serverOnly) await runAsync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.catalog.config.ts',
     '--output', 'playwright-report/calendar'], webDir, {
     ...process.env, CATALOG_CALENDAR_ONLY: '1', CATALOG_SFW_WEB: fixtures.SFW.web, CATALOG_PREVIEW_WEB: fixtures.PREVIEW.web,
     CATALOG_PREVIEW_API: fixtures.PREVIEW.api,
