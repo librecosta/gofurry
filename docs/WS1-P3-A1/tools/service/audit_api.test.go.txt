@@ -1,0 +1,298 @@
+//go:build integration && windows
+
+package account
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/jackc/pgx/v5"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/gallery"
+	"github.com/librecosta/gofurry/services/api/internal/platform"
+	"os"
+	"path/filepath"
+	"runtime"
+	"runtime/pprof"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestAuditAPI(t *testing.T) {
+	base := newStorageTest(t)
+	monitor := base.pool
+	trace := instrument(t, base)
+	ctx := t.Context()
+	large := base
+	e := base.pool.QueryRow(ctx, "SELECT user_id FROM gallery_images WHERE original_filename LIKE '山景-view-%' GROUP BY user_id HAVING count(*)=10000 LIMIT 1").Scan(&large.id)
+	if errors.Is(e, pgx.ErrNoRows) {
+		seedSet(t, large, 10000)
+	} else if e != nil {
+		t.Fatal(e)
+	} else {
+		large.handle = galleryLogin(t, large.Service, large.id)
+	}
+	q := dbgen.New(base.pool)
+	u := gallery.NewUploader(&platform.GalleryConfig{Environment: "development", SigningKey: strings.Repeat("A", 43)})
+	u.ShareDelivery(nil, "")
+	type fixtureRow struct {
+		a           storageTest
+		image, slug string
+	}
+	users := make([]fixtureRow, 50)
+	for i := range users {
+		a := auditLogin(t, base)
+		seedSet(t, a, 61)
+		id := a.call(t, "GET", "/images?limit=1", "", 200, "").Images[0].ID
+		link := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],"options":{"download":"preview","strip":true,"nsfw":false}}`, id), 200, "")
+		users[i] = fixtureRow{a, id, link.Slug}
+	}
+	out := json.NewEncoder(auditOut(t, "bench"))
+	profile := func(name string) *os.File {
+		f, e := os.Create(filepath.Join(os.Getenv("AUDIT_DIR"), name+".pprof"))
+		if e != nil {
+			t.Fatal(e)
+		}
+		return f
+	}
+	run := func(row fixtureRow, task string, i, j int) (int, int) {
+		var code int
+		var body []byte
+		var e error
+		get := func(a storageTest, path string) { code, body, e = auditFetch(a, "GET", "/api/v1/gallery/"+path, "") }
+		switch task {
+		case "list-10k":
+			get(large, "images?limit=60&include_stats=true")
+		case "list-10k-only":
+			get(large, "images?limit=60")
+		case "list-10k-max":
+			get(large, "images?limit=100")
+		case "list-10k-deep":
+			get(large, "images?limit=60&page=160")
+		case "list-61":
+			get(row.a, "images?limit=60&include_stats=true")
+		case "pages":
+			get(row.a, fmt.Sprintf("images?limit=30&page=%d", 1+j%2))
+		case "access":
+			get(row.a, "images/"+row.image+"/access?variant=original")
+		case "usage":
+			get(row.a, "storage")
+		case "shares":
+			code, body, e = auditFetch(row.a, "POST", "/api/v1/gallery/shares", `{"action":"list"}`)
+		case "upload":
+			code, body, e = auditFetch(row.a, "POST", "/api/v1/gallery/uploads", uploadBody(fmt.Sprintf("%x", j%16), 1000, ""))
+		case "visit":
+			var resp any
+			resp, e = u.Guest(ctx, q, gallery.GuestRequest{Action: "visit", Slug: row.slug}, false)
+			if e == nil {
+				body, e = platform.MarshalJSON(resp)
+				code = 200
+			}
+		}
+		if e != nil {
+			return 0, 0
+		}
+		return code, len(body)
+	}
+	// Prime routes and statement caches for the closed-loop test.
+	for _, op := range []string{"list-10k", "list-10k-only", "list-10k-max", "list-10k-deep", "list-61", "pages", "access", "usage", "shares", "visit"} {
+		if code, _ := run(users[0], op, 0, 0); code != 200 {
+			t.Fatal(op, code)
+		}
+	}
+	t.Log("prepared")
+	attempts := 3
+	if os.Getenv("AUDIT_ADMITTED") == "yes" {
+		// The original baseline waited for a coordinated CPU window (>63 seconds).
+		time.Sleep(65 * time.Second)
+		attempts = 2
+	}
+	mem0 := auditStats()
+	runtime.SetMutexProfileFraction(10)
+	runtime.SetBlockProfileRate(1000000)
+	cpu := profile("cpu")
+	if err := pprof.StartCPUProfile(cpu); err != nil {
+		t.Fatal(err)
+	}
+	offset := 0
+	measure := func(task string, c, n int) {
+		pre := auditStats()
+		before := base.pool.Stat()
+		ns := trace.sqlUS.Load()
+		count := trace.sqlN.Load()
+		status := make([]int, n)
+		size := make([]int, n)
+		dur := make([]int64, n)
+		var workers, obs sync.WaitGroup
+		stop := make(chan struct{})
+		active, locked, lockSamples, samples, peak, gs, busy := 0, 0, 0, 0, 0, 0, 0
+		obs.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				case <-time.After(20 * time.Millisecond):
+				}
+				var a, b int
+				if er := monitor.QueryRow(ctx, "SELECT count(*) FILTER (WHERE state='active'),count(*) FILTER (WHERE wait_event_type='Lock') FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()").Scan(&a, &b); er != nil {
+					t.Error(er)
+					return
+				}
+				active = max(active, a)
+				locked = max(locked, b)
+				if b > 0 {
+					lockSamples++
+				}
+				samples++
+				gs = max(gs, runtime.NumGoroutine())
+				peak = max(peak, int(base.pool.Stat().AcquiredConns()))
+				busy += b
+			}
+		})
+		st := time.Now()
+		for j := range c {
+			workers.Go(func() {
+				for i := j; i < n; i += c {
+					user := users[j%len(users)]
+					op := task
+					switch task {
+					case "multi-tab":
+						user = users[0]
+						op = "pages"
+					case "popular":
+						user = users[0]
+						op = "visit"
+					case "popular+private":
+						if (i/c+j)%2 == 0 {
+							user = users[0]
+							op = "visit"
+						} else {
+							op = "pages"
+						}
+					case "upload+access":
+						if i%2 == 0 {
+							op = "upload"
+						} else {
+							op = "access"
+						}
+					}
+					begin := time.Now()
+					status[i], size[i] = run(user, op, i, offset+i/c)
+					dur[i] = time.Since(begin).Microseconds()
+				}
+			})
+		}
+		workers.Wait()
+		elapsed := time.Since(st).Seconds()
+		close(stop)
+		obs.Wait()
+		post := auditStats()
+		after := base.pool.Stat()
+		d := auditSummary(dur)
+		d["op"] = task
+		d["c"] = c
+		d["s"] = elapsed
+		d["rps"] = float64(n) / elapsed
+		bytes, errs, failed := 0, 0, 0
+		codes := map[int]int{}
+		for i, code := range status {
+			bytes += size[i]
+			codes[code]++
+			if code != 200 {
+				errs++
+			}
+			if code == 0 {
+				failed++
+			}
+		}
+		d["failed"] = errs
+		d["transport_failed"] = failed
+		d["status"] = codes
+		d["B"] = bytes / n
+		d["q"] = float64(trace.sqlN.Load()-count) / float64(n)
+		d["sql_us"] = float64(trace.sqlUS.Load()-ns) / float64(n)
+		d["pool_us"] = float64((after.EmptyAcquireWaitTime() - before.EmptyAcquireWaitTime()).Microseconds()) / float64(n)
+		d["pool_empty"] = after.EmptyAcquireCount() - before.EmptyAcquireCount()
+		d["cpu_ms"] = post["cpu_ms"].(int64) - pre["cpu_ms"].(int64)
+		d["alloc_B"] = (post["allocated"].(uint64) - pre["allocated"].(uint64)) / uint64(n)
+		d["rss_B"] = post["rss_bytes"]
+		d["heap_B"] = post["heap_bytes"]
+		d["gc"] = post["gc"].(uint32) - pre["gc"].(uint32)
+		d["pause_ns"] = post["pause_ns"].(uint64) - pre["pause_ns"].(uint64)
+		d["peak_active"] = active
+		d["peak_pool"] = peak
+		d["peak_locks"] = locked
+		d["peak_goroutines"] = gs
+		d["samples"] = samples
+		d["lock_samples"] = lockSamples
+		d["blocking_backends"] = busy
+		d["pool_max"] = after.MaxConns()
+		if er := out.Encode(d); er != nil {
+			t.Fatal(er)
+		}
+		t.Logf("%s C%d n%d %.2fs %d failures", task, c, n, elapsed, errs)
+	}
+	for _, op := range []string{"list-10k", "list-10k-only", "list-10k-max", "list-10k-deep", "list-61", "pages", "access", "usage", "shares", "visit"} {
+		measure(op, 1, 100)
+	}
+	for _, c := range []int{1, 10, 25, 50} {
+		measure("pages", c, 250)
+		measure("multi-tab", c, 250)
+		measure("popular+private", c, 250)
+	}
+	for _, c := range []int{1, 10, 25, 50, 100} {
+		measure("visit", c, 250)
+		measure("popular", c, 250)
+	}
+	for _, c := range []int{1, 10, 25, 50} {
+		measure("upload", c, c*attempts)
+		offset += attempts
+	}
+	// New users avoid prior duplicate uploads.
+	browsers := append([]fixtureRow(nil), users...)
+	for i := range users {
+		users[i].a = auditLogin(t, base)
+		users[i].image = users[i].a.publish(t, "f", "").Image
+	}
+	offset = 0
+	measure("upload+access", 50, 250)
+	users = browsers
+	measure("pages", 10, 1000)
+	pprof.StopCPUProfile()
+	cpu.Close()
+	for _, name := range []string{"heap", "allocs", "goroutine", "block", "mutex"} {
+		f := profile(name)
+		pprof.Lookup(name).WriteTo(f, 0)
+		f.Close()
+	}
+	runtime.SetMutexProfileFraction(0)
+	runtime.SetBlockProfileRate(0)
+	out.Encode(map[string]any{"before": mem0, "after": auditStats()})
+	_, raw, _ := auditFetch(large, "GET", "/api/v1/gallery/images?limit=60", "")
+	var decoded any
+	if er := json.Unmarshal(raw, &decoded); er != nil {
+		t.Fatal(er)
+	}
+	for _, op := range []string{"encode-map", "decode-map", "page"} {
+		b := testing.Benchmark(func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				switch op {
+				case "encode-map":
+					_, _ = platform.MarshalJSON(decoded)
+				case "decode-map":
+					var v any
+					_ = platform.UnmarshalJSON(raw, &v)
+				case "page":
+					run(users[0], "pages", 0, 0)
+				}
+			}
+		})
+		out.Encode(map[string]any{"benchmark": op, "n": b.N, "allocs": b.AllocsPerOp(), "B": b.AllocedBytesPerOp(), "ns": b.NsPerOp()})
+	}
+	time.Sleep(5 * time.Second)
+	runtime.GC()
+	out.Encode(map[string]any{"after_idle_5s_gc": auditStats()})
+}

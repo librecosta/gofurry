@@ -1,0 +1,5 @@
+ok  	github.com/librecosta/gofurry/services/api/internal/gallery	1.788s
+ok  	github.com/librecosta/gofurry/services/api/internal/account	2.201s
+ok  	github.com/librecosta/gofurry/services/api/internal/support	1.540s
+ok  	github.com/librecosta/gofurry/services/api/internal/storage	1.797s
+?   	github.com/librecosta/gofurry/services/api/routers	[no test files]

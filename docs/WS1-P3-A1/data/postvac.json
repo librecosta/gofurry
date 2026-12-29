@@ -1,0 +1,314 @@
+{
+  "before": {
+    "GalleryStorage": [
+      {
+        "ms": 23.264,
+        "plan_ms": 15.909,
+        "rows": 1.0,
+        "hit": 2,
+        "read": 2691,
+        "temp": 0,
+        "wal": 54,
+        "nodes": [
+          {"Node Type": "Index Scan","Relation Name": "users","Index Name": "users_pkey","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 2,"Shared Hit Blocks": 1,"Index Searches": 1},
+          {"Node Type": "Subquery Scan","Plan Rows": 4,"Actual Rows": 4.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Index Scan","Relation Name": "user_storage","Index Name": "user_storage_pkey","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 3,"Shared Hit Blocks": 0,"Index Searches": 1},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 2685,"Shared Hit Blocks": 0},
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "gallery_uploads",
+            "Index Name": "gallery_upload_target",
+            "Plan Rows": 1,
+            "Actual Rows": 0.0,
+            "Actual Loops": 1,
+            "Rows Removed by Filter": 0,
+            "Shared Read Blocks": 2685,
+            "Shared Hit Blocks": 0,
+            "Index Searches": 1
+          },
+          {"Node Type": "Seq Scan","Relation Name": "storage_overages","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Rows Removed by Filter": 0,"Shared Read Blocks": 0,"Shared Hit Blocks": 0}
+        ]
+      },
+      {
+        "ms": 2.262,
+        "plan_ms": 0.338,
+        "rows": 1.0,
+        "hit": 2693,
+        "read": 0,
+        "temp": 0,
+        "wal": 54,
+        "nodes": [
+          {"Node Type": "Index Scan","Relation Name": "users","Index Name": "users_pkey","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1},
+          {"Node Type": "Subquery Scan","Plan Rows": 4,"Actual Rows": 4.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Index Scan","Relation Name": "user_storage","Index Name": "user_storage_pkey","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 2685},
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "gallery_uploads",
+            "Index Name": "gallery_upload_target",
+            "Plan Rows": 1,
+            "Actual Rows": 0.0,
+            "Actual Loops": 1,
+            "Rows Removed by Filter": 0,
+            "Shared Read Blocks": 0,
+            "Shared Hit Blocks": 2685,
+            "Index Searches": 1
+          },
+          {"Node Type": "Seq Scan","Relation Name": "storage_overages","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Rows Removed by Filter": 0,"Shared Read Blocks": 0,"Shared Hit Blocks": 0}
+        ]
+      },
+      {
+        "ms": 2.24,
+        "plan_ms": 0.379,
+        "rows": 1.0,
+        "hit": 2693,
+        "read": 0,
+        "temp": 0,
+        "wal": 54,
+        "nodes": [
+          {"Node Type": "Index Scan","Relation Name": "users","Index Name": "users_pkey","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1},
+          {"Node Type": "Subquery Scan","Plan Rows": 4,"Actual Rows": 4.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Index Scan","Relation Name": "user_storage","Index Name": "user_storage_pkey","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 2685},
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "gallery_uploads",
+            "Index Name": "gallery_upload_target",
+            "Plan Rows": 1,
+            "Actual Rows": 0.0,
+            "Actual Loops": 1,
+            "Rows Removed by Filter": 0,
+            "Shared Read Blocks": 0,
+            "Shared Hit Blocks": 2685,
+            "Index Searches": 1
+          },
+          {"Node Type": "Seq Scan","Relation Name": "storage_overages","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Rows Removed by Filter": 0,"Shared Read Blocks": 0,"Shared Hit Blocks": 0}
+        ]
+      }
+    ],
+    "GalleryActivity": [
+      {
+        "ms": 2.721,
+        "plan_ms": 0.268,
+        "rows": 1.0,
+        "hit": 2685,
+        "read": 3,
+        "temp": 0,
+        "wal": 0,
+        "nodes": [
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "gallery_uploads",
+            "Index Name": "gallery_upload_target",
+            "Plan Rows": 1,
+            "Actual Rows": 0.0,
+            "Actual Loops": 1,
+            "Rows Removed by Filter": 0,
+            "Shared Read Blocks": 0,
+            "Shared Hit Blocks": 2685,
+            "Index Searches": 1
+          },
+          {"Node Type": "Index Only Scan","Relation Name": "gallery_uploads","Index Name": "gallery_upload_recent","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Shared Read Blocks": 3,"Shared Hit Blocks": 0,"Index Searches": 1}
+        ]
+      },
+      {
+        "ms": 2.024,
+        "plan_ms": 0.167,
+        "rows": 1.0,
+        "hit": 2688,
+        "read": 0,
+        "temp": 0,
+        "wal": 0,
+        "nodes": [
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "gallery_uploads",
+            "Index Name": "gallery_upload_target",
+            "Plan Rows": 1,
+            "Actual Rows": 0.0,
+            "Actual Loops": 1,
+            "Rows Removed by Filter": 0,
+            "Shared Read Blocks": 0,
+            "Shared Hit Blocks": 2685,
+            "Index Searches": 1
+          },
+          {"Node Type": "Index Only Scan","Relation Name": "gallery_uploads","Index Name": "gallery_upload_recent","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1}
+        ]
+      },
+      {
+        "ms": 2.005,
+        "plan_ms": 0.161,
+        "rows": 1.0,
+        "hit": 2688,
+        "read": 0,
+        "temp": 0,
+        "wal": 0,
+        "nodes": [
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "gallery_uploads",
+            "Index Name": "gallery_upload_target",
+            "Plan Rows": 1,
+            "Actual Rows": 0.0,
+            "Actual Loops": 1,
+            "Rows Removed by Filter": 0,
+            "Shared Read Blocks": 0,
+            "Shared Hit Blocks": 2685,
+            "Index Searches": 1
+          },
+          {"Node Type": "Index Only Scan","Relation Name": "gallery_uploads","Index Name": "gallery_upload_recent","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1}
+        ]
+      }
+    ],
+    "stats": [1004663,795323,4,2880258048]
+  },
+  "seconds": 5.236,
+  "after": {
+    "GalleryStorage": [
+      {
+        "ms": 0.183,
+        "plan_ms": 3.628,
+        "rows": 1.0,
+        "hit": 11,
+        "read": 0,
+        "temp": 0,
+        "wal": 8263,
+        "nodes": [
+          {"Node Type": "Index Scan","Relation Name": "users","Index Name": "users_pkey","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1},
+          {"Node Type": "Subquery Scan","Plan Rows": 4,"Actual Rows": 4.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Index Scan","Relation Name": "user_storage","Index Name": "user_storage_pkey","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3},
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "gallery_uploads",
+            "Index Name": "gallery_upload_target",
+            "Plan Rows": 1,
+            "Actual Rows": 0.0,
+            "Actual Loops": 1,
+            "Rows Removed by Filter": 0,
+            "Shared Read Blocks": 0,
+            "Shared Hit Blocks": 3,
+            "Index Searches": 1
+          },
+          {"Node Type": "Seq Scan","Relation Name": "storage_overages","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Rows Removed by Filter": 0,"Shared Read Blocks": 0,"Shared Hit Blocks": 0}
+        ]
+      },
+      {
+        "ms": 0.206,
+        "plan_ms": 0.593,
+        "rows": 1.0,
+        "hit": 11,
+        "read": 0,
+        "temp": 0,
+        "wal": 54,
+        "nodes": [
+          {"Node Type": "Index Scan","Relation Name": "users","Index Name": "users_pkey","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1},
+          {"Node Type": "Subquery Scan","Plan Rows": 4,"Actual Rows": 4.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Index Scan","Relation Name": "user_storage","Index Name": "user_storage_pkey","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3},
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "gallery_uploads",
+            "Index Name": "gallery_upload_target",
+            "Plan Rows": 1,
+            "Actual Rows": 0.0,
+            "Actual Loops": 1,
+            "Rows Removed by Filter": 0,
+            "Shared Read Blocks": 0,
+            "Shared Hit Blocks": 3,
+            "Index Searches": 1
+          },
+          {"Node Type": "Seq Scan","Relation Name": "storage_overages","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Rows Removed by Filter": 0,"Shared Read Blocks": 0,"Shared Hit Blocks": 0}
+        ]
+      },
+      {
+        "ms": 0.184,
+        "plan_ms": 0.377,
+        "rows": 1.0,
+        "hit": 11,
+        "read": 0,
+        "temp": 0,
+        "wal": 54,
+        "nodes": [
+          {"Node Type": "Index Scan","Relation Name": "users","Index Name": "users_pkey","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1},
+          {"Node Type": "Subquery Scan","Plan Rows": 4,"Actual Rows": 4.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 0},
+          {"Node Type": "Index Scan","Relation Name": "user_storage","Index Name": "user_storage_pkey","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1},
+          {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3},
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "gallery_uploads",
+            "Index Name": "gallery_upload_target",
+            "Plan Rows": 1,
+            "Actual Rows": 0.0,
+            "Actual Loops": 1,
+            "Rows Removed by Filter": 0,
+            "Shared Read Blocks": 0,
+            "Shared Hit Blocks": 3,
+            "Index Searches": 1
+          },
+          {"Node Type": "Seq Scan","Relation Name": "storage_overages","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Rows Removed by Filter": 0,"Shared Read Blocks": 0,"Shared Hit Blocks": 0}
+        ]
+      }
+    ],
+    "GalleryActivity": [
+      {
+        "ms": 0.081,
+        "plan_ms": 0.203,
+        "rows": 1.0,
+        "hit": 8,
+        "read": 1,
+        "temp": 0,
+        "wal": 0,
+        "nodes": [
+          {"Node Type": "Index Only Scan","Relation Name": "gallery_uploads","Index Name": "gallery_upload_due","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Shared Read Blocks": 1,"Shared Hit Blocks": 5,"Index Searches": 1},
+          {"Node Type": "Index Only Scan","Relation Name": "gallery_uploads","Index Name": "gallery_upload_recent","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1}
+        ]
+      },
+      {
+        "ms": 0.034,
+        "plan_ms": 0.161,
+        "rows": 1.0,
+        "hit": 6,
+        "read": 0,
+        "temp": 0,
+        "wal": 0,
+        "nodes": [
+          {"Node Type": "Index Only Scan","Relation Name": "gallery_uploads","Index Name": "gallery_upload_due","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1},
+          {"Node Type": "Index Only Scan","Relation Name": "gallery_uploads","Index Name": "gallery_upload_recent","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1}
+        ]
+      },
+      {
+        "ms": 0.03,
+        "plan_ms": 0.146,
+        "rows": 1.0,
+        "hit": 6,
+        "read": 0,
+        "temp": 0,
+        "wal": 0,
+        "nodes": [
+          {"Node Type": "Index Only Scan","Relation Name": "gallery_uploads","Index Name": "gallery_upload_due","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1},
+          {"Node Type": "Index Only Scan","Relation Name": "gallery_uploads","Index Name": "gallery_upload_recent","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Shared Read Blocks": 0,"Shared Hit Blocks": 3,"Index Searches": 1}
+        ]
+      }
+    ],
+    "stats": [1009703,0,4,2880290816]
+  }
+}

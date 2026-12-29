@@ -1,0 +1,39 @@
+block flat
+Showing nodes accounting for 298.18s, 100% of 298.19s total
+   268.15s 89.92% 89.92%    268.15s 89.92%  runtime.selectgo
+    30.03s 10.07%   100%     30.03s 10.07%  sync.(*WaitGroup).Wait
+         0     0%   100%    122.37s 41.04%  github.com/gofiber/fiber/v3.(*App).Test
+         0     0%   100%     75.71s 25.39%  github.com/gofiber/fiber/v3.(*App).Test.func1
+         0     0%   100%     75.71s 25.39%  github.com/gofiber/fiber/v3.(*App).defaultRequestHandler
+         0     0%   100%     75.71s 25.39%  github.com/gofiber/fiber/v3.(*App).defaultRequestHandler-fm
+         0     0%   100%     75.71s 25.39%  github.com/gofiber/fiber/v3.(*App).next
+         0     0%   100%     75.71s 25.39%  github.com/gofiber/fiber/v3.(*DefaultCtx).Next
+         0     0%   100%     38.76s 13.00%  github.com/jackc/pgx/v5.BeginFunc
+         0     0%   100%    116.10s 38.93%  github.com/jackc/pgx/v5/pgxpool.(*Pool).Acquire
+         0     0%   100%     38.75s 13.00%  github.com/jackc/pgx/v5/pgxpool.(*Pool).Begin
+         0     0%   100%     38.75s 13.00%  github.com/jackc/pgx/v5/pgxpool.(*Pool).BeginTx
+         0     0%   100%     77.34s 25.94%  github.com/jackc/pgx/v5/pgxpool.(*Pool).QueryRow
+         0     0%   100%    116.10s 38.93%  github.com/jackc/puddle/v2.(*Pool[go.shape.*uint8]).Acquire
+         0     0%   100%    116.10s 38.93%  github.com/jackc/puddle/v2.(*Pool[go.shape.*uint8]).acquire
+block cumulative
+Showing nodes accounting for 268.15s, 89.92% of 298.19s total
+   268.15s 89.92% 89.92%    268.15s 89.92%  runtime.selectgo
+         0     0% 89.92%    191.94s 64.37%  sync.(*WaitGroup).Go.func1
+         0     0% 89.92%    162.48s 54.49%  github.com/librecosta/gofurry/services/api/internal/account.TestAuditAPI.func2
+         0     0% 89.92%    162.48s 54.49%  github.com/librecosta/gofurry/services/api/internal/account.TestAuditAPI.func3.2
+         0     0% 89.92%    122.37s 41.04%  github.com/gofiber/fiber/v3.(*App).Test
+         0     0% 89.92%    122.03s 40.92%  github.com/librecosta/gofurry/services/api/internal/account.auditFetch
+         0     0% 89.92%    116.10s 38.93%  github.com/jackc/pgx/v5/pgxpool.(*Pool).Acquire
+         0     0% 89.92%    116.10s 38.93%  github.com/jackc/puddle/v2.(*Pool[go.shape.*uint8]).Acquire
+         0     0% 89.92%    116.10s 38.93%  github.com/jackc/puddle/v2.(*Pool[go.shape.*uint8]).acquire
+         0     0% 89.92%    115.92s 38.87%  golang.org/x/sync/semaphore.(*Weighted).Acquire
+         0     0% 89.92%    115.76s 38.82%  github.com/librecosta/gofurry/services/api/internal/account.TestAuditAPI.func2.1 (inline)
+         0     0% 89.92%     77.34s 25.94%  github.com/jackc/pgx/v5/pgxpool.(*Pool).QueryRow
+         0     0% 89.92%     75.71s 25.39%  github.com/gofiber/fiber/v3.(*App).Test.func1
+         0     0% 89.92%     75.71s 25.39%  github.com/gofiber/fiber/v3.(*App).defaultRequestHandler
+         0     0% 89.92%     75.71s 25.39%  github.com/gofiber/fiber/v3.(*App).defaultRequestHandler-fm
+         0     0% 89.92%     75.71s 25.39%  github.com/gofiber/fiber/v3.(*App).next
+         0     0% 89.92%     75.71s 25.39%  github.com/gofiber/fiber/v3.(*DefaultCtx).Next
+         0     0% 89.92%     75.71s 25.39%  github.com/librecosta/gofurry/services/api/internal/account.(*Service).Private
+         0     0% 89.92%     75.71s 25.39%  github.com/librecosta/gofurry/services/api/internal/account.(*Service).Private-fm
+         0     0% 89.92%     75.71s 25.39%  github.com/librecosta/gofurry/services/api/internal/account.(*Service).withSession

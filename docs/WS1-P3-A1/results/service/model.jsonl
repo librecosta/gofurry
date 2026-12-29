@@ -1,0 +1,12 @@
+{"per_min":5,"outage_h":6,"backlogged":1800,"last_old_min":76,"steady_min":93,"outstanding_on_stop":30}
+{"per_min":5,"outage_h":24,"backlogged":7200,"last_old_min":302,"steady_min":363,"outstanding_on_stop":30}
+{"per_min":5,"outage_h":48,"backlogged":14400,"last_old_min":605,"steady_min":723,"outstanding_on_stop":30}
+{"per_min":20,"outage_h":6,"backlogged":7200,"last_old_min":347,"steady_min":1430,"outstanding_on_stop":120}
+{"per_min":20,"outage_h":24,"backlogged":28800,"last_old_min":1384,"steady_min":5750,"outstanding_on_stop":120}
+{"per_min":20,"outage_h":48,"backlogged":57600,"last_old_min":2766,"steady_min":11510,"outstanding_on_stop":120}
+{"per_min":25,"outage_h":6,"backlogged":9000,"last_old_min":452,"steady_min":null,"outstanding_on_stop":11325}
+{"per_min":25,"outage_h":24,"backlogged":36000,"last_old_min":1802,"steady_min":null,"outstanding_on_stop":45075}
+{"per_min":25,"outage_h":48,"backlogged":72000,"last_old_min":3602,"steady_min":null,"outstanding_on_stop":90075}
+{"per_min":30,"outage_h":6,"backlogged":10800,"last_old_min":564,"steady_min":null,"outstanding_on_stop":16950}
+{"per_min":30,"outage_h":24,"backlogged":43200,"last_old_min":2249,"steady_min":null,"outstanding_on_stop":67500}
+{"per_min":30,"outage_h":48,"backlogged":86400,"last_old_min":4495,"steady_min":null,"outstanding_on_stop":134880}

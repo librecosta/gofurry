@@ -1,0 +1,16 @@
+items=100 page_requests=3 volumes=100
+=== RUN   TestA1DownloadVolumes
+admission accepted=103 rejected_request=none
+--- PASS: TestA1DownloadVolumes (0.00s)
+=== RUN   TestPublicReadAdmission
+--- PASS: TestPublicReadAdmission (0.02s)
+PASS
+ok  	github.com/librecosta/gofurry/services/api/internal/middleware	0.230s
+items=144 page_requests=4 volumes=100,44
+=== RUN   TestA1DownloadVolumes
+admission accepted=120 rejected_request=121 volume=2 image=17 status=429 retry_after=60
+--- PASS: TestA1DownloadVolumes (0.00s)
+=== RUN   TestPublicReadAdmission
+--- PASS: TestPublicReadAdmission (0.02s)
+PASS
+ok  	github.com/librecosta/gofurry/services/api/internal/middleware	0.208s

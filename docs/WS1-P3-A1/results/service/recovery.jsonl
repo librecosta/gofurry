@@ -1,0 +1,14 @@
+{"duration_us":37826,"error":false,"kind":"expiry","owners":120,"pending":70,"turn":1}
+{"duration_us":35227,"error":false,"kind":"expiry","owners":120,"pending":20,"turn":2}
+{"duration_us":13739,"error":false,"kind":"expiry","owners":120,"pending":0,"turn":3}
+{"duration_us":83627,"groups":1000,"images":1000,"kind":"purge","left":0,"used":0,"weekly_files":1000}
+{"absent":true,"access":200,"kind":"missing","used":1200,"variant":"preview"}
+{"absent":true,"access":200,"kind":"missing","used":1200,"variant":"original"}
+{"calls":4,"failed":true,"kind":"delete","ms":9,"round":1,"tcp_total":1,"timeout":false}
+{"calls":3,"failed":true,"kind":"delete","ms":120,"round":2,"tcp_total":1,"timeout":true}
+{"calls":3,"failed":false,"kind":"delete","ms":1,"round":3,"tcp_total":2,"timeout":false}
+{"calls":3,"failed":false,"kind":"delete","ms":1,"round":4,"tcp_total":2,"timeout":false}
+{"keys":221,"kind":"redis","maxmemory":67108864,"phase":"start","used_memory":993823,"used_memory_rss":993593}
+{"keys":1221,"kind":"redis","maxmemory":67108864,"phase":"1000","used_memory":1292439,"used_memory_rss":1134267}
+{"keys":10221,"kind":"redis","maxmemory":67108864,"phase":"10000","used_memory":3404567,"used_memory_rss":3460073}
+{"keys":0,"kind":"redis","maxmemory":67108864,"phase":"expired","used_memory":976458,"used_memory_rss":976204}

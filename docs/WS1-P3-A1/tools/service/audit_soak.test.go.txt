@@ -1,0 +1,155 @@
+//go:build integration && windows
+
+package account
+
+import (
+	"encoding/json"
+	"fmt"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/gallery"
+	"github.com/librecosta/gofurry/services/api/internal/platform"
+	identity "github.com/librecosta/identity-go"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+	"unsafe"
+	"uuid"
+)
+
+func auditLogin(t *testing.T, a storageTest) storageTest {
+	a.id = uuid.NewV7()
+	tok := sample(a.id)
+	tok.AccessToken = identity.Secret(a.id.String())
+	tok.AccessExpiresAt = time.Now().Add(time.Hour)
+	var e error
+	a.handle, e = a.establish(t.Context(), tok, time.Now().Add(time.Minute), nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return a
+}
+
+func auditStats() map[string]any {
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	k := syscall.NewLazyDLL("kernel32.dll")
+	me, _, _ := k.NewProc("GetCurrentProcess").Call()
+	var handles uint32
+	k.NewProc("GetProcessHandleCount").Call(me, uintptr(unsafe.Pointer(&handles)))
+	var rss struct {
+		Size, Fault                                         uint32
+		Peak, Working, PeakPP, PP, PeakNPP, NPP, PF, PeakPF uintptr
+	}
+	rss.Size = uint32(unsafe.Sizeof(rss))
+	k.NewProc("K32GetProcessMemoryInfo").Call(me, uintptr(unsafe.Pointer(&rss)), uintptr(rss.Size))
+	var ct, et, kt, ut int64
+	k.NewProc("GetProcessTimes").Call(me, uintptr(unsafe.Pointer(&ct)), uintptr(unsafe.Pointer(&et)), uintptr(unsafe.Pointer(&kt)), uintptr(unsafe.Pointer(&ut)))
+	return map[string]any{"rss_bytes": rss.Working, "handles": handles, "cpu_ms": (kt + ut) / 10000, "heap_bytes": mem.HeapAlloc, "allocated": mem.TotalAlloc, "gc": mem.NumGC, "pause_ns": mem.PauseTotalNs, "goroutines": runtime.NumGoroutine()}
+}
+func auditSummary(d []int64) map[string]any {
+	sort.Slice(d, func(i, j int) bool { return d[i] < d[j] })
+	var s int64
+	for _, v := range d {
+		s += v
+	}
+	m := map[string]any{"n": len(d), "mean_us": float64(s) / float64(len(d)), "p50_us": d[(len(d)-1)/2], "p95_us": d[(len(d)*95-1)/100], "max_us": d[len(d)-1]}
+	if len(d) >= 1000 {
+		m["p99_us"] = d[(len(d)*99-1)/100]
+	}
+	return m
+}
+func auditOut(t *testing.T, name string) *os.File {
+	f, e := os.Create(filepath.Join(os.Getenv("AUDIT_DIR"), name+".jsonl"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { f.Close() })
+	return f
+}
+func TestAuditSoak(t *testing.T) {
+	a := auditLogin(t, newStorageTest(t))
+	ctx := t.Context()
+	start := a.publish(t, "a", "")
+	link := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],"options":{"download":"preview","strip":true,"nsfw":false}}`, start.Image), 200, "")
+	b := auditLogin(t, a)
+	b.publish(t, "b", "")
+	q := dbgen.New(a.pool)
+	u := gallery.NewUploader(&platform.GalleryConfig{Environment: "development", SigningKey: strings.Repeat("A", 43)})
+	u.ShareDelivery(nil, "")
+	guest := gallery.GuestRequest{Action: "visit", Slug: link.Slug}
+	out := json.NewEncoder(auditOut(t, "soak"))
+	interval := time.NewTicker(250 * time.Millisecond)
+	defer interval.Stop()
+	begin := time.Now()
+	duration := 30 * time.Minute
+	var d []int64
+	failures, n, all, part := 0, 0, 0, 1
+	for range interval.C {
+		st := time.Now()
+		code := 200
+		switch all % 10 {
+		case 0, 1:
+			code = a.send(t, "GET", "/images?include_stats=true", "").Code
+		case 2:
+			code = b.send(t, "GET", "/images", "").Code
+		case 3:
+			code = a.send(t, "GET", "/storage?summary=true", "").Code
+		case 4:
+			code = b.send(t, "POST", "/albums", `{"action":"list"}`).Code
+		case 5:
+			code = a.send(t, "GET", folderPath, "").Code
+		case 6:
+			_, err := u.Guest(ctx, q, guest, false)
+			if err != nil {
+				code = 0
+			}
+		case 7:
+			code = a.send(t, "GET", "/images/"+start.Image+"/access?variant=preview", "").Code
+		case 8:
+			code = a.send(t, "POST", "/shares", `{"action":"list"}`).Code
+		case 9:
+			code = b.send(t, "GET", "/tags", "").Code
+		}
+		if code != 200 {
+			failures++
+			n++
+		}
+		all++
+		d = append(d, time.Since(st).Microseconds())
+		if time.Since(begin) >= time.Duration(part)*time.Minute {
+			m := auditStats()
+			for k, v := range auditSummary(d) {
+				m[k] = v
+			}
+			m["s"] = int(time.Since(begin).Seconds())
+			m["failed"] = n
+			m["total"] = all
+			var active, backlog int
+			if e := a.pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state='active'),(SELECT count(*) FROM gallery_cleanup WHERE user_id=$1) FROM pg_stat_activity WHERE datname=current_database()`, a.id).Scan(&active, &backlog); e != nil {
+				t.Fatal(e)
+			}
+			stat := a.pool.Stat()
+			m["pg_active_all"] = active
+			m["pending_cleanup_user"] = backlog
+			m["pool"] = stat.TotalConns()
+			m["pool_wait_us"] = stat.EmptyAcquireWaitTime().Microseconds()
+			if e := out.Encode(m); e != nil {
+				t.Fatal(e)
+			}
+			part++
+			n = 0
+			d = nil
+			if time.Since(begin) >= duration {
+				break
+			}
+		}
+	}
+	if failures > 0 {
+		t.Error("requests failed", failures)
+	}
+}

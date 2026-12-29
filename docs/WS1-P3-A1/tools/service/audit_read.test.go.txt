@@ -1,0 +1,160 @@
+//go:build integration && windows
+
+package account
+
+import (
+	"context"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/librecosta/gofurry/services/api/internal/database"
+	"github.com/librecosta/gofurry/services/api/internal/platform"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+type auditTrace struct{ sqlUS, sqlN atomic.Int64 }
+type auditKey struct{}
+
+func (a *auditTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return context.WithValue(ctx, auditKey{}, time.Now())
+}
+func (a *auditTrace) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+	if st, ok := ctx.Value(auditKey{}).(time.Time); ok {
+		a.sqlN.Add(1)
+		a.sqlUS.Add(time.Since(st).Microseconds())
+	}
+}
+func instrument(t *testing.T, a storageTest) *auditTrace {
+	cfg, e := platform.LoadConfig(*configFile)
+	if e != nil {
+		t.Fatal(e)
+	}
+	conf, e := database.PoolConfig(*cfg.Database)
+	if e != nil {
+		t.Fatal(e)
+	}
+	trace := new(auditTrace)
+	conf.ConnConfig.Tracer = trace
+	pool, e := pgxpool.NewWithConfig(t.Context(), conf)
+	if e != nil {
+		t.Fatal(e)
+	}
+	a.pool = pool
+	t.Cleanup(pool.Close)
+	return trace
+}
+
+func seedSet(t *testing.T, a storageTest, n int) {
+	ctx := t.Context()
+	tx, e := a.pool.Begin(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer tx.Rollback(ctx)
+	run := func(sql string, opts ...any) {
+		if _, err := tx.Exec(ctx, sql, append([]any{a.id}, opts...)...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("UPDATE users SET membership_tier='pro' WHERE id=$1")
+	run("INSERT INTO gallery_folders(user_id,name) SELECT $1,'Album '||k FROM generate_series(1,8) k")
+	run("INSERT INTO gallery_tags(user_id,name) SELECT $1,'Tag '||k FROM generate_series(1,8) k")
+	run(`with img as materialized (SELECT uuidv7() AS image,uuidv7() AS content, k,'山景-view-'||lpad(k::text,6,'0')||'.jpg' as name FROM generate_series(1,$2::int) k),
+ folders as (SELECT id, row_number() over(order by id) as f FROM gallery_folders WHERE user_id=$1)
+ INSERT INTO gallery_uploads(id,user_id,image_id,content_id,folder_id,original_filename,resources,environment,issued_at,expires_at,confirm_before)
+ SELECT uuidv7(),$1,image,content,folders.id,name,
+ (SELECT jsonb_object_agg(v,jsonb_build_object('key','gallery/'||($1::uuid)::text||'/'||content||'/'||v||ext,'mime',mime,'bytes',size,'width',w,'height',h,'sha256',encode(sha256(convert_to(k||v,'UTF8')),'hex')))
+ FROM (VALUES ('original','.jpg','image/jpeg',1528934+k,3000,2000),('preview','.webp','image/webp',112843+k,1920,1280),('thumbnail','.webp','image/webp',11492+k,480,320)) x(v,ext,mime,size,w,h)),
+ 'development',now(),now()+interval '15 minutes',now()+interval '30 minutes' FROM img LEFT JOIN folders ON f=k%10`, n)
+	run(`INSERT INTO gallery_images(id,user_id,content_id,folder_id,original_filename,resources)
+ SELECT image_id,user_id,content_id,folder_id,original_filename,resources FROM gallery_uploads WHERE user_id=$1 AND state='pending'`)
+	run(`UPDATE gallery_uploads SET state='confirmed' WHERE user_id=$1 AND state='pending'`)
+	run(`INSERT INTO gallery_image_tags(user_id,image_id,tag_id)
+ SELECT i.user_id,i.id,t.id FROM (SELECT user_id,id,row_number() over(order by id) as n FROM gallery_images WHERE user_id=$1) i
+ JOIN (SELECT id,row_number() over(order by id) as k FROM gallery_tags WHERE user_id=$1) t ON i.n%8+1=t.k`)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+func auditFetch(a storageTest, method, path, body string) (int, []byte, error) {
+	req := httptest.NewRequest(method, a.origin+path, strings.NewReader(body))
+	req.Header.Set("Origin", a.origin)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Cookie", "__Host-"+sessionCookie+"="+a.handle)
+	req.Header.Set("X-GoFurry-Session", sessionTag(digest(a.handle)))
+	res, err := a.app.Test(req, fiber.TestConfig{Timeout: 10 * time.Second})
+	if err != nil {
+		return 0, nil, err
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(res.Body)
+	return res.StatusCode, raw, err
+}
+func TestAuditReadServer(t *testing.T) {
+	a := auditLogin(t, newStorageTest(t))
+	a.app.Get("/api/v1/me", a.Private, a.Me)
+	trace := instrument(t, a)
+	seedSet(t, a, 10000)
+	fn := func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != "127.0.0.1:31385" || r.Header.Get("X-Audit-Fixture") != "browser" || r.Header.Get("Origin") != "" {
+			http.NotFound(w, r)
+			return
+		}
+		body := ""
+		switch r.URL.Path {
+		case "/api/v1/me", "/api/v1/gallery/images", "/api/v1/gallery/tags", "/api/v1/gallery/storage", "/api/v1/gallery/folders":
+			if r.Method != "GET" {
+				http.NotFound(w, r)
+				return
+			}
+		case "/api/v1/gallery/albums":
+			if r.Method != "POST" {
+				http.NotFound(w, r)
+				return
+			}
+			body = `{"action":"list"}`
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		now := time.Now()
+		prev := trace.sqlUS.Load()
+		count := trace.sqlN.Load()
+		code, raw, err := auditFetch(a, r.Method, r.URL.RequestURI(), body)
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		w.Header().Set("X-Audit-Us", strconv.FormatInt(time.Since(now).Microseconds(), 10))
+		w.Header().Set("X-Sql-Us", strconv.FormatInt(trace.sqlUS.Load()-prev, 10))
+		w.Header().Set("X-Sql-N", strconv.FormatInt(trace.sqlN.Load()-count, 10))
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		w.Write(raw)
+	}
+	svr := &http.Server{Addr: "127.0.0.1:31385", Handler: http.HandlerFunc(fn), ReadHeaderTimeout: 5 * time.Second}
+	done := make(chan error, 1)
+	go func() { done <- svr.ListenAndServe() }()
+	defer svr.Close()
+	for range 1500 {
+		select {
+		case e := <-done:
+			t.Fatal(e)
+		case <-time.After(time.Second):
+		}
+		if _, e := os.Stat(filepath.Join(os.Getenv("AUDIT_DIR"), "stop-browser")); e == nil {
+			return
+		}
+	}
+}

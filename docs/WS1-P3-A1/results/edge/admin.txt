@@ -1,0 +1,10 @@
+Admin SHA 52fb4130267e700790ef7c7592e30f309b2cc684
+pg_ctl (PostgreSQL) 18.6 go version go1.27.5 windows/amd64
+Applied 3 migrations
+
+ok  	github.com/librecosta/admin/services/api/internal/identity	1.283s
+ok  	github.com/librecosta/admin/services/api/internal/handlers	0.502s
+ok  	github.com/librecosta/admin/services/api/internal/gofurry	0.701s
+
+--- PASS: TestExportBrowserFixture (0.81s)
+--- PASS: TestProductAuthorizationAndOutcomeAudit (1.44s)

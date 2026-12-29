@@ -1,0 +1,82 @@
+//go:build integration && windows
+
+package support
+
+import (
+	"encoding/json"
+	"fmt"
+	"github.com/librecosta/gofurry/services/api/internal/database"
+	"github.com/librecosta/gofurry/services/api/internal/platform"
+	"github.com/librecosta/gofurry/services/api/internal/storage"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+	"uuid"
+)
+
+func TestAuditAttachments(t *testing.T) {
+	dir := os.Getenv("AUDIT_DIR")
+	cfg, e := platform.LoadConfig(filepath.Join(dir, "audit.yaml"))
+	if e != nil || cfg.Database == nil || cfg.Database.Port != 31383 || cfg.Database.Host != "127.0.0.1" || cfg.Database.Name != "gofurry_account_test" {
+		t.Fatal("dedicated loopback fixture required")
+	}
+	ctx := t.Context()
+	pool, e := database.Open(ctx, *cfg.Database)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer pool.Close()
+	principal := uuid.NewV7().String()
+	ex := func(sql string) {
+		if _, e := pool.Exec(ctx, sql, principal); e != nil {
+			t.Fatal(e)
+		}
+	}
+	ex(`INSERT INTO support_files(id,principal,budget_key,network,mime,bytes,expires_at)
+ SELECT uuidv7(),$1,'audit','loopback','image/webp',50000,now()-interval '365 days'
+ FROM generate_series(1,16)`)
+	var fail atomic.Bool
+	fail.Store(true)
+	var n atomic.Int32
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "DELETE" {
+			w.WriteHeader(405)
+			return
+		}
+		n.Add(1)
+		if fail.CompareAndSwap(true, false) {
+			w.WriteHeader(403)
+			return
+		}
+		w.WriteHeader(204)
+	}))
+	defer svr.Close()
+	store := storage.New(platform.StorageConfig{Endpoint: svr.URL, Region: "auto", Bucket: "gofurry-user-private-dev", AccessKeyID: "fixture", SecretAccessKey: "fixture"})
+	defer store.Close()
+	service := New(pool, store, platform.FeishuConfig{})
+	out, e := os.Create(filepath.Join(dir, "attachments.jsonl"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer out.Close()
+	for i := range 3 {
+		if i == 2 {
+			ex("UPDATE support_files SET retry_at=now()-interval '365 days' WHERE principal=$1")
+		}
+		st := time.Now()
+		w := service.sweep(ctx)
+		elapsed := time.Since(st)
+		var removed, waiting int
+		if e := pool.QueryRow(ctx, "SELECT count(*) FILTER(WHERE removed),count(*) FILTER(WHERE removing AND NOT removed AND retry_at>now()+interval '9 minutes') FROM support_files WHERE principal=$1", principal).Scan(&removed, &waiting); e != nil {
+			t.Fatal(e)
+		}
+		json.NewEncoder(out).Encode(map[string]any{"phase": fmt.Sprint(i + 1), "error": w != nil, "us": elapsed.Microseconds(), "calls": n.Load(), "removed": removed, "waiting": waiting})
+		if i == 2 && removed != 16 {
+			t.Fatal("files did not recover")
+		}
+	}
+}

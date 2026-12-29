@@ -1,0 +1,247 @@
+[
+  {
+    "ms": 1059.67,
+    "kind": "select share_sync(",
+    "nodes": [
+      {
+        "Node Type": "Index Scan",
+        "Index Name": "gallery_shares_pkey",
+        "Relation Name": "gallery_shares",
+        "Plan Rows": 1,
+        "Actual Rows": 1.0,
+        "Actual Loops": 1,
+        "Temp Written Blocks": 0,
+        "Shared Hit Blocks": 138296,
+        "Shared Read Blocks": 1,
+        "Index Searches": 1
+      }
+    ]
+  },
+  {
+    "ms": 0.025,
+    "kind": "SELECT EXISTS(SE",
+    "nodes": [
+      {"Node Type": "Result","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 1,"Shared Read Blocks": 0},
+      {"Node Type": "Seq Scan","Relation Name": "share_decisions","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Rows Removed by Filter": 20,"Temp Written Blocks": 0,"Shared Hit Blocks": 1,"Shared Read Blocks": 0}
+    ]
+  },
+  {
+    "ms": 18.946,
+    "kind": "WITH wanted AS MAT",
+    "nodes": [
+      {"Node Type": "ModifyTable","Relation Name": "share_items","Plan Rows": 0,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 20251,"Shared Read Blocks": 0},
+      {"Node Type": "Append","Plan Rows": 484,"Actual Rows": 5000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 20137,"Shared Read Blocks": 0},
+      {"Node Type": "Recursive Union","Plan Rows": 11,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Result","Plan Rows": 0,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Hash Join","Join Type": "Inner","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Bitmap Heap Scan","Relation Name": "gallery_folders","Plan Rows": 8,"Actual Rows": 0,"Actual Loops": 0,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Bitmap Index Scan","Index Name": "gallery_folder_siblings","Plan Rows": 8,"Actual Rows": 0,"Actual Loops": 0,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0,"Index Searches": 0},
+      {"Node Type": "Hash","Plan Rows": 10,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "WorkTable Scan","Plan Rows": 10,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Subquery Scan","Plan Rows": 14,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "WindowAgg","Plan Rows": 14,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Sort","Plan Rows": 14,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0,"Sort Method": "quicksort"},
+      {"Node Type": "Nested Loop","Join Type": "Inner","Plan Rows": 14,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "CTE Scan","Plan Rows": 11,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {
+        "Node Type": "Index Scan",
+        "Index Name": "gallery_images_by_folder",
+        "Relation Name": "gallery_images",
+        "Plan Rows": 1,
+        "Actual Rows": 0,
+        "Actual Loops": 0,
+        "Rows Removed by Filter": 0,
+        "Temp Written Blocks": 0,
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Index Searches": 0
+      },
+      {"Node Type": "Nested Loop","Join Type": "Inner","Plan Rows": 470,"Actual Rows": 5000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 20137,"Shared Read Blocks": 0},
+      {"Node Type": "Bitmap Heap Scan","Relation Name": "album_members","Plan Rows": 492,"Actual Rows": 5000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 137,"Shared Read Blocks": 0},
+      {"Node Type": "BitmapAnd","Plan Rows": 492,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 85,"Shared Read Blocks": 0},
+      {"Node Type": "Bitmap Index Scan","Index Name": "album_members_pkey","Plan Rows": 4905,"Actual Rows": 5000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 34,"Shared Read Blocks": 0,"Index Searches": 1},
+      {"Node Type": "Bitmap Index Scan","Index Name": "album_members_image","Plan Rows": 10797,"Actual Rows": 10833.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 51,"Shared Read Blocks": 0,"Index Searches": 1},
+      {
+        "Node Type": "Index Scan",
+        "Index Name": "gallery_images_pkey",
+        "Relation Name": "gallery_images",
+        "Plan Rows": 1,
+        "Actual Rows": 1.0,
+        "Actual Loops": 5000,
+        "Rows Removed by Filter": 0,
+        "Temp Written Blocks": 0,
+        "Shared Hit Blocks": 20000,
+        "Shared Read Blocks": 0,
+        "Index Searches": 5000
+      },
+      {"Node Type": "Hash Join","Join Type": "Inner","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Rows Removed by Join Filter": 2000,"Temp Written Blocks": 0,"Shared Hit Blocks": 20251,"Shared Read Blocks": 0},
+      {
+        "Node Type": "Index Scan",
+        "Index Name": "share_items_pkey",
+        "Relation Name": "share_items",
+        "Plan Rows": 17,
+        "Actual Rows": 2000.0,
+        "Actual Loops": 1,
+        "Temp Written Blocks": 0,
+        "Shared Hit Blocks": 57,
+        "Shared Read Blocks": 0,
+        "Index Searches": 1
+      },
+      {"Node Type": "Hash","Plan Rows": 17,"Actual Rows": 2000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 20194,"Shared Read Blocks": 0},
+      {"Node Type": "Hash Join","Join Type": "Right","Plan Rows": 17,"Actual Rows": 2000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 20194,"Shared Read Blocks": 0},
+      {"Node Type": "CTE Scan","Plan Rows": 484,"Actual Rows": 5000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 20137,"Shared Read Blocks": 0},
+      {"Node Type": "Hash","Plan Rows": 17,"Actual Rows": 2000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 57,"Shared Read Blocks": 0},
+      {
+        "Node Type": "Index Scan",
+        "Index Name": "share_items_pkey",
+        "Relation Name": "share_items",
+        "Plan Rows": 17,
+        "Actual Rows": 2000.0,
+        "Actual Loops": 1,
+        "Rows Removed by Filter": 0,
+        "Temp Written Blocks": 0,
+        "Shared Hit Blocks": 57,
+        "Shared Read Blocks": 0,
+        "Index Searches": 1
+      }
+    ]
+  },
+  {
+    "ms": 0.463,
+    "kind": "SELECT count(*)",
+    "nodes": [
+      {"Node Type": "Aggregate","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 61,"Shared Read Blocks": 0},
+      {
+        "Node Type": "Index Only Scan",
+        "Index Name": "share_order",
+        "Relation Name": "share_items",
+        "Plan Rows": 17,
+        "Actual Rows": 2000.0,
+        "Actual Loops": 1,
+        "Temp Written Blocks": 0,
+        "Shared Hit Blocks": 61,
+        "Shared Read Blocks": 0,
+        "Index Searches": 1
+      }
+    ]
+  },
+  {
+    "ms": 25.053,
+    "kind": "WITH fresh AS MATE",
+    "nodes": [
+      {"Node Type": "Aggregate","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 50209,"Shared Read Blocks": 0},
+      {"Node Type": "Limit","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 50209,"Shared Read Blocks": 0},
+      {"Node Type": "Sort","Plan Rows": 484,"Actual Rows": 1.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 50209,"Shared Read Blocks": 0,"Sort Method": "top-N heapsort"},
+      {"Node Type": "Hash Join","Join Type": "Anti","Plan Rows": 484,"Actual Rows": 3000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 50209,"Shared Read Blocks": 0},
+      {"Node Type": "Nested Loop","Join Type": "Left","Plan Rows": 484,"Actual Rows": 5000.0,"Actual Loops": 1,"Rows Removed by Join Filter": 0,"Temp Written Blocks": 0,"Shared Hit Blocks": 50148,"Shared Read Blocks": 0},
+      {"Node Type": "Nested Loop","Join Type": "Left","Plan Rows": 484,"Actual Rows": 5000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 50147,"Shared Read Blocks": 0},
+      {"Node Type": "Nested Loop","Join Type": "Inner","Plan Rows": 484,"Actual Rows": 5000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 40137,"Shared Read Blocks": 0},
+      {"Node Type": "Append","Plan Rows": 484,"Actual Rows": 5000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 20137,"Shared Read Blocks": 0},
+      {"Node Type": "Recursive Union","Plan Rows": 11,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Result","Plan Rows": 0,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Hash Join","Join Type": "Inner","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Bitmap Heap Scan","Relation Name": "gallery_folders","Plan Rows": 8,"Actual Rows": 0,"Actual Loops": 0,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Bitmap Index Scan","Index Name": "gallery_folder_siblings","Plan Rows": 8,"Actual Rows": 0,"Actual Loops": 0,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0,"Index Searches": 0},
+      {"Node Type": "Hash","Plan Rows": 10,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "WorkTable Scan","Plan Rows": 10,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Subquery Scan","Plan Rows": 14,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "WindowAgg","Plan Rows": 14,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Sort","Plan Rows": 14,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0,"Sort Method": "quicksort"},
+      {"Node Type": "Nested Loop","Join Type": "Inner","Plan Rows": 14,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "CTE Scan","Plan Rows": 11,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {
+        "Node Type": "Index Scan",
+        "Index Name": "gallery_images_by_folder",
+        "Relation Name": "gallery_images",
+        "Plan Rows": 1,
+        "Actual Rows": 0,
+        "Actual Loops": 0,
+        "Rows Removed by Filter": 0,
+        "Temp Written Blocks": 0,
+        "Shared Hit Blocks": 0,
+        "Shared Read Blocks": 0,
+        "Index Searches": 0
+      },
+      {"Node Type": "Nested Loop","Join Type": "Inner","Plan Rows": 470,"Actual Rows": 5000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 20137,"Shared Read Blocks": 0},
+      {"Node Type": "Bitmap Heap Scan","Relation Name": "album_members","Plan Rows": 492,"Actual Rows": 5000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 137,"Shared Read Blocks": 0},
+      {"Node Type": "BitmapAnd","Plan Rows": 492,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 85,"Shared Read Blocks": 0},
+      {"Node Type": "Bitmap Index Scan","Index Name": "album_members_pkey","Plan Rows": 4905,"Actual Rows": 5000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 34,"Shared Read Blocks": 0,"Index Searches": 1},
+      {"Node Type": "Bitmap Index Scan","Index Name": "album_members_image","Plan Rows": 10797,"Actual Rows": 10833.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 51,"Shared Read Blocks": 0,"Index Searches": 1},
+      {
+        "Node Type": "Index Scan",
+        "Index Name": "gallery_images_pkey",
+        "Relation Name": "gallery_images",
+        "Plan Rows": 1,
+        "Actual Rows": 1.0,
+        "Actual Loops": 5000,
+        "Rows Removed by Filter": 0,
+        "Temp Written Blocks": 0,
+        "Shared Hit Blocks": 20000,
+        "Shared Read Blocks": 0,
+        "Index Searches": 5000
+      },
+      {
+        "Node Type": "Index Scan",
+        "Index Name": "gallery_images_pkey",
+        "Relation Name": "gallery_images",
+        "Plan Rows": 1,
+        "Actual Rows": 1.0,
+        "Actual Loops": 5000,
+        "Temp Written Blocks": 0,
+        "Shared Hit Blocks": 20000,
+        "Shared Read Blocks": 0,
+        "Index Searches": 5000
+      },
+      {
+        "Node Type": "Index Scan",
+        "Index Name": "gallery_ratings_pkey",
+        "Relation Name": "gallery_ratings",
+        "Plan Rows": 1,
+        "Actual Rows": 0.0,
+        "Actual Loops": 5000,
+        "Temp Written Blocks": 0,
+        "Shared Hit Blocks": 10010,
+        "Shared Read Blocks": 0,
+        "Index Searches": 5000
+      },
+      {"Node Type": "Materialize","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 5000,"Temp Written Blocks": 0,"Shared Hit Blocks": 1,"Shared Read Blocks": 0},
+      {"Node Type": "Seq Scan","Relation Name": "share_decisions","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Rows Removed by Filter": 20,"Temp Written Blocks": 0,"Shared Hit Blocks": 1,"Shared Read Blocks": 0},
+      {"Node Type": "Hash","Plan Rows": 17,"Actual Rows": 2000.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 61,"Shared Read Blocks": 0},
+      {
+        "Node Type": "Index Only Scan",
+        "Index Name": "share_order",
+        "Relation Name": "share_items",
+        "Plan Rows": 17,
+        "Actual Rows": 2000.0,
+        "Actual Loops": 1,
+        "Temp Written Blocks": 0,
+        "Shared Hit Blocks": 61,
+        "Shared Read Blocks": 0,
+        "Index Searches": 1
+      },
+      {"Node Type": "ModifyTable","Relation Name": "share_items","Plan Rows": 0,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Subquery Scan","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "Limit","Plan Rows": 1,"Actual Rows": 0.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "CTE Scan","Plan Rows": 1,"Actual Rows": 0,"Actual Loops": 0,"Temp Written Blocks": 0,"Shared Hit Blocks": 0,"Shared Read Blocks": 0},
+      {"Node Type": "CTE Scan","Plan Rows": 1,"Actual Rows": 1.0,"Actual Loops": 1,"Temp Written Blocks": 0,"Shared Hit Blocks": 50209,"Shared Read Blocks": 0}
+    ]
+  },
+  {
+    "ms": 51.243,
+    "kind": "select share_sync(",
+    "nodes": [
+      {
+        "Node Type": "Index Scan",
+        "Index Name": "gallery_shares_pkey",
+        "Relation Name": "gallery_shares",
+        "Plan Rows": 1,
+        "Actual Rows": 1.0,
+        "Actual Loops": 1,
+        "Temp Written Blocks": 0,
+        "Shared Hit Blocks": 70575,
+        "Shared Read Blocks": 0,
+        "Index Searches": 1
+      }
+    ]
+  }
+]

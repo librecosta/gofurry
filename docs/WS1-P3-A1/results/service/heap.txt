@@ -1,0 +1,39 @@
+heap flat
+Showing nodes accounting for 8967.64kB, 100% of 8967.64kB total
+ 1539.12kB 17.16% 17.16%  1539.12kB 17.16%  runtime.mallocgc
+ 1184.27kB 13.21% 30.37%  1184.27kB 13.21%  runtime/pprof.StartCPUProfile
+  561.50kB  6.26% 36.63%   561.50kB  6.26%  reflect.compiledTypelinks
+  532.26kB  5.94% 42.57%   532.26kB  5.94%  bytes.growSlice
+  528.17kB  5.89% 48.46%   528.17kB  5.89%  bytes.Clone
+  520.04kB  5.80% 54.25%   520.04kB  5.80%  slices.Grow[go.shape.[]uint8,go.shape.uint8]
+  516.01kB  5.75% 60.01%   516.01kB  5.75%  bufio.NewReaderSize
+  512.88kB  5.72% 65.73%   512.88kB  5.72%  github.com/gofiber/fiber/v3.New
+  512.50kB  5.71% 71.44%   512.50kB  5.71%  github.com/gen2brain/gav1d/av1.initLoCtxOffFromScan
+  512.50kB  5.71% 77.16%   512.50kB  5.71%  github.com/jackc/pgx/v5/pgproto3.(*Frontend).Flush
+  512.17kB  5.71% 82.87%   512.17kB  5.71%  encoding/json/v2.makeStructFields
+  512.14kB  5.71% 88.58%   512.14kB  5.71%  github.com/jackc/pgx/v5.(*Conn).getRows
+  512.05kB  5.71% 94.29%   512.05kB  5.71%  context.WithDeadlineCause
+  512.02kB  5.71%   100%   512.02kB  5.71%  reflect.makemap
+         0     0%   100%   532.26kB  5.94%  bufio.(*Writer).Write
+heap cumulative
+Showing nodes accounting for 2.66MB, 30.37% of 8.76MB total
+         0     0%     0%     4.05MB 46.22%  github.com/gofiber/fiber/v3.(*App).Test.func1
+         0     0%     0%     4.05MB 46.22%  github.com/valyala/fasthttp.(*Server).ServeConn
+         0     0%     0%     4.05MB 46.22%  github.com/valyala/fasthttp.(*Server).serveConnCounted
+         0     0%     0%     3.02MB 34.53%  github.com/gofiber/fiber/v3.(*App).defaultRequestHandler
+         0     0%     0%     3.02MB 34.53%  github.com/gofiber/fiber/v3.(*App).next
+         0     0%     0%     3.02MB 34.53%  github.com/gofiber/fiber/v3.(*DefaultCtx).Next
+         0     0%     0%     3.02MB 34.53%  github.com/librecosta/gofurry/services/api/internal/account.(*Service).Private
+         0     0%     0%     3.02MB 34.53%  github.com/librecosta/gofurry/services/api/internal/account.(*Service).withSession
+         0     0%     0%     3.02MB 34.53%  github.com/librecosta/gofurry/services/api/internal/account.(*Service).withUser.func1
+         0     0%     0%     2.71MB 30.90%  github.com/librecosta/gofurry/services/api/internal/account.TestAuditAPI
+         0     0%     0%     2.71MB 30.90%  testing.tRunner
+    1.50MB 17.16% 17.16%     1.50MB 17.16%  runtime.mallocgc
+    1.16MB 13.21% 30.37%     1.16MB 13.21%  runtime/pprof.StartCPUProfile
+         0     0% 30.37%     1.05MB 11.98%  github.com/librecosta/gofurry/services/api/internal/account.galleryFixture
+         0     0% 30.37%     1.05MB 11.98%  github.com/librecosta/gofurry/services/api/internal/account.newStorageTest
+         0     0% 30.37%     1.02MB 11.69%  encoding/json/v2.Marshal
+         0     0% 30.37%     1.02MB 11.69%  github.com/gofiber/fiber/v3.(*DefaultRes).JSON
+         0     0% 30.37%     1.02MB 11.69%  github.com/librecosta/gofurry/services/api/internal/platform.MarshalJSON
+         0     0% 30.37%        1MB 11.44%  runtime.allocm
+         0     0% 30.37%        1MB 11.44%  runtime.newm

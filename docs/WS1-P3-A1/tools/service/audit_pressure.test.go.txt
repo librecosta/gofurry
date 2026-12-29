@@ -1,0 +1,107 @@
+//go:build integration && windows
+
+package account
+
+import (
+	"context"
+	"encoding/json"
+	identity "github.com/librecosta/identity-go"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestAuditPoolPressure(t *testing.T) {
+	a := newStorageTest(t)
+	monitor := a.pool
+	instrument(t, a)
+	b := auditLogin(t, a)
+	out := json.NewEncoder(auditOut(t, "pressure"))
+	get := func(v storageTest) int64 {
+		start := time.Now()
+		code, _, e := auditFetch(v, "GET", "/api/v1/gallery/images", "")
+		if code != 200 || e != nil {
+			t.Error("request failed", code, e)
+		}
+		return time.Since(start).Microseconds()
+	}
+	baseline := []int64{}
+	for range 80 {
+		baseline = append(baseline, get(b))
+	}
+	out.Encode(map[string]any{"normal": auditSummary(baseline)})
+	// Fixed hold time is an injected delay. It is NOT measured production contention.
+	for _, concurrency := range []int{1, 4, 5} {
+		for trial := range 3 {
+			blocker, e := monitor.Begin(t.Context())
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer blocker.Rollback(t.Context())
+			if _, e = blocker.Exec(t.Context(), "SELECT id FROM account_lifecycle WHERE id=$1 FOR UPDATE", a.id); e != nil {
+				t.Fatal(e)
+			}
+			var wg sync.WaitGroup
+			for range concurrency {
+				wg.Go(func() { get(a) })
+			}
+			st := time.Now()
+			blocked := 0
+			for time.Since(st) < time.Second {
+				if e := monitor.QueryRow(t.Context(), "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND pid<>pg_backend_pid()").Scan(&blocked); e != nil {
+					t.Fatal(e)
+				}
+				if blocked >= concurrency {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			pool := a.pool.Stat()
+			unrelated := make(chan int64, 1)
+			go func() { unrelated <- get(b) }()
+			time.Sleep(200 * time.Millisecond)
+			if e := blocker.Rollback(t.Context()); e != nil {
+				t.Fatal(e)
+			}
+			wait := <-unrelated
+			wg.Wait()
+			out.Encode(map[string]any{"c": concurrency, "trial": trial, "blocked": blocked, "pool_in_use": pool.AcquiredConns(), "unrelated_us": wait, "pool_released": a.pool.Stat().AcquiredConns()})
+		}
+	}
+	// Block the external authority before taking lifecycle locks.
+	entered := make(chan struct{}, 5)
+	release := make(chan struct{})
+	next := a.validate
+	a.validate = func(ctx context.Context, v identity.Secret, m identity.Mode) (identity.Identity, error) {
+		entered <- struct{}{}
+		<-release
+		return next(ctx, v, m)
+	}
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Go(func() { get(a) })
+	}
+	for range 5 {
+		select {
+		case <-entered:
+		case <-time.After(2 * time.Second):
+			close(release)
+			t.Fatal("validation stalled")
+		}
+	}
+	out.Encode(map[string]any{"waiting_identity": 5, "pool_at_validation": a.pool.Stat().AcquiredConns()})
+	close(release)
+	wg.Wait()
+	a.validate = func(ctx context.Context, v identity.Secret, m identity.Mode) (identity.Identity, error) {
+		<-ctx.Done()
+		return identity.Identity{}, identity.ErrUnavailable
+	}
+	st := time.Now()
+	code, _, e := auditFetch(a, "GET", "/api/v1/gallery/images", "")
+	elapsed := time.Since(st)
+	a.validate = next
+	out.Encode(map[string]any{"identity_deadline_ms": elapsed.Milliseconds(), "status": code, "transport_error": e != nil, "recovery_us": get(a), "pool": a.pool.Stat().AcquiredConns()})
+	if code != 503 || e != nil {
+		t.Error(code, e)
+	}
+}

@@ -1,0 +1,41 @@
+cpu flat
+Duration: 30.50s, Total samples = 10.36s (33.97%)
+Showing nodes accounting for 4.38s, 42.28% of 10.36s total
+     1.76s 16.99% 16.99%      1.78s 17.18%  runtime.cgocall
+     0.61s  5.89% 22.88%      0.92s  8.88%  runtime.netpoll
+     0.31s  2.99% 25.87%      0.31s  2.99%  runtime.netpollQueueTimer
+     0.20s  1.93% 27.80%      0.25s  2.41%  encoding/json/internal/jsonwire.AppendQuote
+     0.20s  1.93% 29.73%      0.30s  2.90%  runtime.tryDeferToSpanScan
+     0.19s  1.83% 31.56%      0.19s  1.83%  runtime.semawakeup
+     0.17s  1.64% 33.20%      0.17s  1.64%  runtime.memmove
+     0.16s  1.54% 34.75%      0.35s  3.38%  runtime.scanObject
+     0.14s  1.35% 36.10%      0.25s  2.41%  runtime.scanblock
+     0.13s  1.25% 37.36%      0.31s  2.99%  runtime.scanObjectsSmall
+     0.12s  1.16% 38.51%      0.12s  1.16%  runtime.memclrNoHeapPointers
+     0.10s  0.97% 39.48%      0.11s  1.06%  runtime.findObject
+     0.10s  0.97% 40.44%      0.10s  0.97%  runtime.preemptM
+     0.10s  0.97% 41.41%      0.10s  0.97%  runtime.semasleep
+     0.09s  0.87% 42.28%      0.10s  0.97%  runtime.step
+cpu cumulative
+Duration: 30.50s, Total samples = 10.36s (33.97%)
+Showing nodes accounting for 1.83s, 17.66% of 10.36s total
+         0     0%     0%      6.30s 60.81%  github.com/gofiber/fiber/v3.(*App).Test.func1
+         0     0%     0%      6.29s 60.71%  github.com/valyala/fasthttp.(*Server).ServeConn
+         0     0%     0%      6.29s 60.71%  github.com/valyala/fasthttp.(*Server).serveConnCounted
+         0     0%     0%      6.17s 59.56%  github.com/gofiber/fiber/v3.(*App).defaultRequestHandler
+         0     0%     0%      6.17s 59.56%  github.com/gofiber/fiber/v3.(*App).next
+         0     0%     0%      6.17s 59.56%  github.com/gofiber/fiber/v3.(*DefaultCtx).Next
+         0     0%     0%      6.17s 59.56%  github.com/librecosta/gofurry/services/api/internal/account.(*Service).Private
+         0     0%     0%      6.17s 59.56%  github.com/librecosta/gofurry/services/api/internal/account.(*Service).withSession
+         0     0%     0%      6.17s 59.56%  github.com/librecosta/gofurry/services/api/internal/account.(*Service).withUser.func1
+         0     0%     0%      4.40s 42.47%  github.com/jackc/pgx/v5.BeginFunc
+         0     0%     0%      4.40s 42.47%  github.com/librecosta/gofurry/services/api/internal/account.(*Service).locked (inline)
+         0     0%     0%      4.19s 40.44%  github.com/jackc/pgx/v5.beginFuncExec
+     0.01s 0.097% 0.097%      3.97s 38.32%  github.com/librecosta/gofurry/services/api/internal/account.(*Service).locked.func1
+         0     0% 0.097%      3.65s 35.23%  github.com/librecosta/gofurry/services/api/internal/account.(*Service).withSession.func1
+         0     0% 0.097%      3.43s 33.11%  github.com/librecosta/gofurry/services/api/internal/account.(*Service).withUser.func1.1
+     0.02s  0.19%  0.29%      3.06s 29.54%  github.com/librecosta/gofurry/services/api/internal/gallery.(*Uploader).Images
+     0.03s  0.29%  0.58%      1.96s 18.92%  internal/poll.(*FD).execIO
+     0.01s 0.097%  0.68%      1.87s 18.05%  github.com/jackc/pgx/v5.(*Conn).Query
+     1.76s 16.99% 17.66%      1.78s 17.18%  runtime.cgocall
+         0     0% 17.66%      1.78s 17.18%  syscall.SyscallN

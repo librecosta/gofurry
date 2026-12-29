@@ -1,0 +1,149 @@
+//go:build integration && windows
+
+package account
+
+import (
+	"context"
+	"encoding/json"
+	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/librecosta/gofurry/services/api/internal/database"
+	"github.com/librecosta/gofurry/services/api/internal/middleware"
+	"github.com/librecosta/gofurry/services/api/internal/platform"
+	identity "github.com/librecosta/identity-go"
+	"github.com/rs/zerolog"
+	"net"
+	"strconv"
+	"testing"
+	"time"
+	"uuid"
+)
+
+func TestAuditFaults(t *testing.T) {
+	a := newStorageTest(t)
+	ctx := t.Context()
+	cache := a.cache
+	a.app.Get("/start", a.Private, a.Login)
+	out := json.NewEncoder(auditOut(t, "faults"))
+	store := func(kind, key string, n int) {
+		cost, e := cache.MemoryUsage(ctx, key).Result()
+		if e != nil {
+			t.Fatal(e)
+		}
+		expires, e := cache.TTL(ctx, key).Result()
+		if e != nil {
+			t.Fatal(e)
+		}
+		out.Encode(map[string]any{"kind": kind, "members": n, "bytes": cost, "ttl_seconds": expires.Seconds()})
+	}
+	for _, v := range []struct {
+		name  string
+		count int
+	}{{"gallery", 1}, {"gallery", 120}, {"avatar", 3}, {"support-create", 15}, {"support-view", 120}, {"support-upload", 30}, {"support-reply", 40}} {
+		owner := uuid.NewV7()
+		for range v.count {
+			if ok, e := a.admitUpload(ctx, v.name, owner, v.count); !ok || e != nil {
+				t.Fatal(e)
+			}
+		}
+		store(v.name, cache.Key(v.name, owner.String()), v.count)
+	}
+	code, _, e := auditFetch(a, "GET", "/start", "")
+	if code != 303 || e != nil {
+		t.Fatal(code, e)
+	}
+	keys, err := cache.Keys(ctx, cache.Namespace("login")+"*").Result()
+	if err != nil || len(keys) == 0 {
+		t.Fatal("no login", err)
+	}
+	store("login", keys[0], 1)
+	addRead := func(path string) {
+		enter, local, capacity := middleware.PublicReadLimit(a.cache, "shares", "", zerolog.Nop())
+		a.app.Get(path, enter, local, capacity, func(c fiber.Ctx) error { return c.SendStatus(204) })
+	}
+	addRead("/read")
+	if code, _, e := auditFetch(a, "GET", "/read", ""); code != 204 || e != nil {
+		t.Fatal(code, e)
+	}
+	ids, e := cache.Keys(ctx, cache.Namespace("rate:read:shares")+"*").Result()
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, key := range ids {
+		store("rate:read:shares", key, 1)
+	}
+	// Use a closed socket or silent loopback stub. No external endpoints.
+	sample := func(name, method, path, body string, want int) {
+		st := time.Now()
+		code, _, err := auditFetch(a, method, path, body)
+		out.Encode(map[string]any{"probe": name, "code": code, "us": time.Since(st).Microseconds()})
+		if code != want || err != nil {
+			t.Errorf("%s: %d (%v)", name, code, err)
+		}
+	}
+	for _, n := range []string{"offline", "slow"} {
+		ln, e := net.Listen("tcp4", "127.0.0.1:0")
+		if e != nil {
+			t.Fatal(e)
+		}
+		addr := ln.Addr().String()
+		if n == "offline" {
+			ln.Close()
+		} else {
+			go func() {
+				for {
+					c, e := ln.Accept()
+					if e != nil {
+						return
+					}
+					time.AfterFunc(time.Second, func() { c.Close() })
+				}
+			}()
+		}
+		a.cache = platform.NewRedis(&platform.RedisConfig{Address: addr})
+		addRead("/" + n)
+		sample(n+" Redis login", "GET", "/start", "", 503)
+		sample(n+" Redis grant", "POST", "/api/v1/gallery/uploads", uploadBody("a", 1000, ""), 503)
+		sample(n+" Redis browse", "GET", "/api/v1/gallery/images", "", 200)
+		sample(n+" Redis read limiter", "GET", "/"+n, "", 204)
+		a.cache.Close()
+		a.cache = cache
+		ln.Close()
+		if n == "offline" {
+			cfg, e := platform.LoadConfig(*configFile)
+			if e != nil {
+				t.Fatal(e)
+			}
+			_, port, _ := net.SplitHostPort(addr)
+			num, _ := strconv.Atoi(port)
+			cfg.Database.Port = uint16(num)
+			pc, e := database.PoolConfig(*cfg.Database)
+			if e != nil {
+				t.Fatal(e)
+			}
+			unavailable, e := pgxpool.NewWithConfig(ctx, pc)
+			if e != nil {
+				t.Fatal(e)
+			}
+			pool := a.pool
+			a.pool = unavailable
+			sample("postgres offline", "GET", "/api/v1/gallery/images", "", 503)
+			a.pool = pool
+			unavailable.Close()
+			sample("postgres restored", "GET", "/api/v1/gallery/images", "", 200)
+		}
+	}
+	auth := a.validate
+	a.validate = func(ctx context.Context, v identity.Secret, m identity.Mode) (identity.Identity, error) {
+		time.Sleep(100 * time.Millisecond)
+		return auth(ctx, v, m)
+	}
+	sample("slow identity", "GET", "/api/v1/gallery/images", "", 200)
+	a.validate = func(ctx context.Context, v identity.Secret, m identity.Mode) (identity.Identity, error) {
+		return identity.Identity{}, identity.ErrUnavailable
+	}
+	sample("identity unavailable", "GET", "/api/v1/gallery/images", "", 503)
+	a.validate = auth
+	sample("identity restored", "GET", "/api/v1/gallery/images", "", 200)
+	sample("redis restored", "POST", "/api/v1/gallery/uploads", uploadBody("a", 1000, ""), 200)
+}
