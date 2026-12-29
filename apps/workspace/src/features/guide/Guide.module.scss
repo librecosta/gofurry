@@ -12,18 +12,9 @@
     outline-offset: 2px;
   }
 }
-.heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--gap-8);
-  align-items: center;
-}
 .title {
   font: var(--font-title-sm);
   margin: var(--gap-16) var(--gap-8) var(--gap-8);
-}
-.entries {
-  padding-inline-start: var(--gap-8);
 }
 .scroll {
   min-block-size: 0;

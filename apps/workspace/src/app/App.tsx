@@ -14,7 +14,7 @@ import { useAccountMenu } from './shell/menus'
 import { Shell, type Navigation } from './shell/Shell'
 import { useRoute } from './routes/navigation'
 
-import { SettingsPage, Categories, SettingsLink } from '../features/settings/Settings'
+import { SettingsPage, Categories, SettingsLink, GalleryGuideTool } from '../features/settings/Settings'
 import { GalleryPreferences, useDeviceGallery } from '../i18n/galleryPreferences'
 
 const Guide = lazy(() => import('../features/guide/Guide'))
@@ -131,6 +131,7 @@ function Session({
       account={menu}
       navigation={navigation}
       navigationFooter={footer}
+      navigationTools={gallery && <GalleryGuideTool locale={locale} />}
     >
       {content}
     </Shell>
@@ -151,7 +152,7 @@ function Session({
                 <LoadingState centered label={locale === 'zh' ? '正在加载指南' : 'Loading guide'} />,
               )}
             >
-              <Guide locale={locale} changeLocale={preferences.changeLocale} page={page} />
+              <Guide locale={locale} page={page} />
             </Suspense>
           )}
           {section &&

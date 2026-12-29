@@ -1529,59 +1529,143 @@ test('returning to nearby thumbnails reuses bytes without replaying visits or or
   expect(actions).toEqual(['visit'])
 })
 
-test('guide follows the gallery context across languages and history, excluding drafts', async ({ page }) => {
+test('the product guide tool sits beside the toggle and opens a two-document tree', async ({ page }) => {
   await page.route(me, r => r.fulfill({ json: profile }))
   await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
   await page.goto('/workspace/')
   const sidebar = page.locator('aside')
   const link = (name: string) => sidebar.getByRole('link', { name, exact: true })
-  await expect(link('User guide')).toBeVisible()
+  const node = (name: string) => sidebar.getByRole('treeitem', { name, exact: true })
+  const root = 'Introduction to Workspace'
+  const gallery = 'Introduction to Private Gallery'
+  const folder = node('Private Gallery')
+  const article = page.locator('main article')
+  const empty = async (name: string) => {
+    await expect(article.locator('h1')).toHaveText(name)
+    await expect(node(name)).toHaveAttribute('aria-current', 'true')
+    await expect(article.locator(':scope > :not(nav, h1)')).toHaveCount(0)
+    await expect(article.getByRole('navigation')).toHaveCount(1)
+  }
   await expect(link('Albums')).toHaveCount(0)
+  await link('User guide').click()
+  await empty(root)
+  await expect(sidebar.getByRole('treeitem')).toHaveCount(3)
+  await expect(node(root)).toHaveAttribute('aria-level', '1')
+  await expect(node(root)).not.toHaveAttribute('aria-expanded')
+  await expect(folder).toHaveAttribute('aria-level', '1')
+  await expect(node(gallery)).toHaveAttribute('aria-level', '2')
+  await expect(node(gallery)).not.toHaveAttribute('aria-expanded')
+  await folder.click()
+  await expect(node(gallery)).toHaveCount(0)
+  await folder.press('ArrowRight')
+  await node(gallery).press('Enter')
+  await empty(gallery)
+  await link('Back to overview').click()
   await link('Private gallery').click()
   await expect(link('Albums')).toBeVisible()
-  await link('User guide').click()
-  await expect(page.locator('h1')).toHaveText('Introduction to Private Gallery')
-  await link('Folders and Albums').click()
-  await button(page, '简体中文').click()
-  await page.reload()
-  await expect(page.locator('h1')).toHaveText('文件夹与相册')
+  const toggle = button(page, 'Collapse sidebar')
+  const guide = button(page, 'User guide')
+  await expect(guide).toBeVisible()
+  const box = (await toggle.boundingBox())!
+  const target = (await guide.boundingBox())!
+  expect(target).toMatchObject({ y: box.y, width: box.width, height: box.height })
+  expect(target.x - box.x - box.width).toBeGreaterThanOrEqual(4)
+  expect(target.x - box.x - box.width).toBeLessThanOrEqual(8)
+  await guide.click()
+  await empty(gallery)
+  await node(root).click()
+  await empty(root)
   await page.goBack()
-  await expect(page.locator('h1')).toHaveText('认识私人图库')
+  await empty(gallery)
   await page.goForward()
-  await link('返回私人图库').click()
+  await empty(root)
+  await page.reload()
+  await link('Back to private gallery').click()
   await expect(page).toHaveURL('/workspace/gallery/')
-  await page.goto('/workspace/guide/gallery/uploads/')
+  await page.addInitScript(() => localStorage.setItem('gofurry.workspace.locale', 'zh'))
+  await page.goto('/workspace/guide/gallery/introduction/')
+  await empty('认识私人图库')
+  await page.goto('/workspace/guide/gallery/albums/')
   await expect(page.locator('h1')).toHaveText('找不到这篇文章')
-  await expect(link('上传与管理图片')).toHaveCount(0)
+  await expect(link('文件夹与相册')).toHaveCount(0)
 })
 
-test('album reordering cancels locally and submits the full original sequence once', async ({ page }) => {
+test('direct album drag saves once, coalesces pending orders and reconciles a conflict', async ({ page }) => {
   await page.route(me, r => r.fulfill({ json: profile }))
   await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
   const albums = ['A', 'B', 'C'].map(name => ({
     name, id: crypto.randomUUID(), version: 1, total: 0, updated_at: new Date().toISOString(),
   }))
-  const previous = albums.map(a => a.id)
-  const writes: unknown[] = []
-  await page.route('**/gallery/albums', r => {
+  const ids = albums.map(a => a.id)
+  const writes: { previous: string[]; arrangement: string[] }[] = []
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  let saved = ids
+  await page.route('**/gallery/albums', async r => {
     const body = r.request().postDataJSON()
-    if (body.action === 'list') return r.fulfill({ json: { albums, limit: 20 } })
+    if (body.action === 'list') return r.fulfill({ json: { albums: saved.map(id => albums.find(a => a.id === id)), limit: 20 } })
+    expect(body.action).toBe('reorder')
     writes.push(body)
-    return r.fulfill({ json: { order: body.arrangement } })
+    if (writes.length === 1) await gate
+    if (writes.length === 3) {
+      saved = [ids[1], ids[2], ids[0]]
+      return r.fulfill({status:409, json:{error:{message:'gallery_changed'}}})
+    }
+    expect(body.previous).toEqual(saved)
+    saved = body.arrangement
+    return r.fulfill({ json: { order: saved } })
   })
-  await page.goto('/workspace/albums/')
   const cards = page.locator('main article strong')
+  const first = page.getByRole('link', {name:'A', exact:true})
+  const url = '/workspace/albums/'
+  await page.goto(url)
   await expect(cards).toHaveText(['A', 'B', 'C'])
-  await button(page, 'Reorder').click()
-  await button(page, 'Drag to reorder · A').press('End')
-  await expect(cards).toHaveText(['B', 'C', 'A'])
+  await expect(button(page, 'Reorder')).toHaveCount(0)
+  const a = (await first.boundingBox())!
+  await page.mouse.move(a.x + 20, a.y + 22)
+  await page.mouse.down()
+  await page.mouse.move(a.x + 23, a.y + 22)
+  await expect(page.locator('[data-moving]')).toHaveCount(0)
+  await page.mouse.up()
+  await expect(page).toHaveURL(url + ids[0] + '/')
+  await page.goto(url)
+  await expect(cards).toHaveText(['A', 'B', 'C'])
+  const drag = async () => {
+    await first.hover({ position: { x: 25, y: 32 } })
+    const end = (await page.getByRole('link', {name:'C', exact:true}).boundingBox())!
+    await page.mouse.move(a.x + 25, a.y + 32)
+    await page.mouse.down()
+    await page.mouse.move(end.x + 25, end.y + 32, { steps: 12 })
+    await expect(page.locator('[data-moving]')).toHaveCount(1)
+    expect(writes).toHaveLength(0)
+  }
+  await drag()
+  // Only the drop slot is bounded. The card must stay under the original grab point.
+  const edge = page.viewportSize()!.width - 46
+  await page.mouse.move(edge, a.y + 12, { steps: 6 })
+  await expect.poll(async () => {
+    const box = (await first.boundingBox())!
+    return [Math.round(box.x + 25), Math.round(box.y + 32), box.width, box.height]
+  }).toEqual([edge, Math.round(a.y + 12), a.width, a.height])
   await page.keyboard.press('Escape')
+  await page.mouse.up()
   await expect(cards).toHaveText(['A', 'B', 'C'])
-  expect(writes).toHaveLength(0)
-  await button(page, 'Reorder').click()
-  await button(page, 'Drag to reorder · C').press('Home')
-  await button(page, 'Done').click()
-  await expect(button(page, 'Reorder')).toBeVisible()
-  await expect(cards).toHaveText(['C', 'A', 'B'])
-  expect(writes).toEqual([{ action: 'reorder', previous, arrangement: [previous[2], previous[0], previous[1]] }])
+  await drag()
+  await page.mouse.up()
+  await expect(cards).toHaveText(['B', 'C', 'A'])
+  await expect.poll(() => writes.length).toBe(1)
+  await first.press('Control+Home')
+  await first.press('Control+ArrowRight')
+  await expect(cards).toHaveText(['B', 'A', 'C'])
+  expect(writes).toHaveLength(1)
+  release()
+  await expect.poll(() => writes.length).toBe(2)
+  expect(writes[1].previous).toEqual([ids[1], ids[2], ids[0]])
+  expect(writes[1].arrangement).toEqual([ids[1], ids[0], ids[2]])
+  await first.press('Control+Home')
+  await expect(page.getByText('Albums changed. Reloading.')).toBeVisible()
+  await expect(cards).toHaveText(['B', 'C', 'A'])
+  await page.reload()
+  await expect(cards).toHaveText(['B', 'C', 'A'])
+  expect(writes).toHaveLength(3)
 })

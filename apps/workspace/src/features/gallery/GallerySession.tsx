@@ -1,7 +1,6 @@
 import { Collections, CollectionHome } from '../collections/Collections'
 import { ToastProvider } from '../../ui/feedback/Toast'
 import type { BrowseMemory } from './images/images'
-import { GuideLink } from '../settings/Settings'
 import { albumsPath, isGuide, settingsSection, sharesPath, trashPath } from '../../app/routes/paths'
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
@@ -162,12 +161,7 @@ function GalleryPage({
           />
         ),
         drag.peek,
-        <>
-          <div data-guide-link="">
-            <GuideLink gallery locale={locale} />
-          </div>
-          <Storage queue={queue} locale={locale} />
-        </>,
+        <Storage queue={queue} locale={locale} />,
       )}
       {drag.overlay}
     </DragContext.Provider>

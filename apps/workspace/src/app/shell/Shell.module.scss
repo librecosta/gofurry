@@ -116,15 +116,12 @@
   display: none;
 }
 
-[data-guide-link] {
-  inline-size: 100%;
+.drawerTools {
   display: grid;
-}
-.column [data-guide-link] {
-  padding-inline: var(--gap-12);
-}
-.column[data-collapsed='true'] [data-guide-link] {
-  padding: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  inline-size: 100%;
+  gap: var(--gap-8);
 }
 @media (max-width: 359px) {
   .brand span {

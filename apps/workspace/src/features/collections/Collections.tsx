@@ -1,4 +1,4 @@
-import { useAlbumOrder } from './AlbumOrder'
+import { useAlbumOrder, useAlbumDrag } from './AlbumOrder'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
@@ -163,11 +163,13 @@ function useModel(tag: string, locale: Locale, uid: number, revision: number) {
   const album = albums.find(a => a.id === albumID())
   const picker = albums.find(a => a.id === picking())
   const refresh = () => reload(n => n + 1)
+  const { reorder, pending } = useAlbumOrder(zh, tag, albums, setAlbums, refresh)
   useEffect(() => {
     if (!location.pathname.startsWith(albumsPath) && !picker && !picking() && box?.kind !== 'choose') return
     const c = new AbortController()
     loadingAlbums(true)
-    write<{ albums: Album[]; limit: number }>(tag, 'gallery/albums', 'POST', { action: 'list' }, c.signal)
+    Promise.resolve(pending.current)
+      .then(() => write<{ albums: Album[]; limit: number }>(tag, 'gallery/albums', 'POST', { action: 'list' }, c.signal))
       .then(r => {
         if (!c.signal.aborted) {
           setAlbums(r.albums)
@@ -237,7 +239,7 @@ function useModel(tag: string, locale: Locale, uid: number, revision: number) {
     tag,
     zh,
     albums,
-    setAlbums,
+    reorder,
     loading,
     limit,
     box,
@@ -414,56 +416,48 @@ export function CollectionHome() {
   return location.pathname === sharesPath ? <Shares /> : <Albums />
 }
 function Albums() {
-  const { zh, open, albums, limit, tag, loading, busy, setAlbums, refresh } = useAlbums()
+  const { zh, open, albums, limit, loading, busy, reorder } = useAlbums()
   const [term, set] = useState('')
-  const order = useAlbumOrder(zh, tag, albums, setAlbums, refresh)
-  const { draft, drag } = order
-  const shown =
-    draft ?? albums.filter(a => (a.name + ' ' + a.description).toLowerCase().includes(term.toLowerCase()))
+  const enabled = !term && !loading && !busy && albums.length > 1 && albums.length <= (limit ?? 0)
+  const drag = useAlbumDrag(enabled, albums, reorder)
+  const shown = term
+    ? albums.filter(a => (a.name + ' ' + a.description).toLowerCase().includes(term.toLowerCase()))
+    : albums
   return (
     <main data-workspace-design="" data-surface="canvas" className={style.page}>
       <PageHeader
         as="h1"
         title={zh ? '相册' : 'Albums'}
         count={limit && albums.length + ' / ' + limit}
-        className={draft ? style.sortHeading : style.heading}
+        className={style.heading}
         actions={
-          draft ? (
-            order.actions
-          ) : (
-            <>
-              <div className={style.search}>
-                <SearchField
-                  hideLabel
-                  label={zh ? '搜索相册' : 'Search albums'}
-                  placeholder={zh ? '搜索相册' : 'Search albums'}
-                  clearLabel={zh ? '清除' : 'Clear'}
-                  value={term}
-                  onValueChange={set}
-                />
-              </div>
-              {albums.length > 1 && order.begin(loading || busy || albums.length > (limit ?? 0))}
-              <Button icon={<PlusIcon />} variant="primary" onClick={() => open({ kind: 'create' })}>
-                {zh ? '新建相册' : 'New album'}
-              </Button>
-            </>
-          )
+          <>
+            <div className={style.search}>
+              <SearchField
+                hideLabel
+                label={zh ? '搜索相册' : 'Search albums'}
+                placeholder={zh ? '搜索相册' : 'Search albums'}
+                clearLabel={zh ? '清除' : 'Clear'}
+                value={term}
+                onValueChange={set}
+              />
+            </div>
+            <Button icon={<PlusIcon />} variant="primary" onClick={() => open({ kind: 'create' })}>
+              {zh ? '新建相册' : 'New album'}
+            </Button>
+          </>
         }
       />
-      <div ref={order.grid} className={style.grid} data-ordering={!!draft}>
+      <div className={style.grid} data-sortable={enabled || undefined}>
         {shown.map((a, i) => (
-          <article
-            className={style.card}
-            key={a.id}
-            data-position={i}
-            data-dragging={drag?.from === i || undefined}
-            data-insert={drag?.to === i ? (drag.from < i ? 'after' : 'before') : undefined}
-          >
+          <article className={style.card} key={a.id}>
             <a
-              href={draft ? undefined : albumURL(a.id)}
+              href={albumURL(a.id)}
               aria-label={a.name}
-              onClick={draft ? undefined : e => follow(e)}
               title={a.name}
+              draggable={false}
+              onDragStart={event => event.preventDefault()}
+              {...drag(i)}
             >
               <Cover id={a.cover} />
               <strong>{a.name}</strong>
@@ -479,13 +473,9 @@ function Albums() {
                 {a.shared && <LinkIcon size={15} aria-label={zh ? '已分享' : 'Shared'} />}
               </small>
             </a>
-            {draft ? (
-              order.controls(a, i)
-            ) : (
-              <div className={style.cardMenu}>
-                <AlbumTools album={a} />
-              </div>
-            )}
+            <div className={style.cardMenu}>
+              <AlbumTools album={a} />
+            </div>
           </article>
         ))}
       </div>

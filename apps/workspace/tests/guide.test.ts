@@ -5,7 +5,6 @@ import { qrFilename, shareURL } from '../src/features/collections/shareLink.ts'
 import {
   articles,
   products,
-  published,
   resolveArticle,
   returnPath,
   guideLink,
@@ -46,23 +45,25 @@ test('share actions only accept complete credentials and the visitor origin', ()
   assert.equal(shareURL(slug, 'file:///tmp'), undefined)
 })
 
-test('guide navigation references only published, localized files and distinct routes', () => {
+test('guide registers two distinct empty documents with their own localized routes', () => {
+  assert.deepEqual(articles.map(a => a.id), ['workspace/introduction', 'gallery/introduction'])
+  assert.equal(resolveArticle('/workspace/guide/gallery/albums/'), undefined)
+  assert.equal(resolveArticle('/workspace/guide/gallery/versions/'), undefined)
   assert.equal(new Set(articles.map(a => a.id)).size, articles.length)
   assert.equal(new Set(articles.map(a => a.href)).size, articles.length)
   for (const product of products) {
     assert.equal(resolveArticle('/workspace/guide/' + product.id + '/')?.slug, product.intro)
   }
   for (const article of articles) {
-    const visible = published.includes(article)
-    assert.equal(resolveArticle(article.href), visible ? article : undefined)
+    assert.equal(resolveArticle(article.href), article)
     for (const lang of ['zh', 'en'] as const) {
       assert.ok(article[lang])
       const text = readFileSync(
         new URL('../src/features/guide/content/' + lang + '/' + article.id + '.md', import.meta.url),
         'utf8',
       )
-      if (visible) assert.ok(text.trim())
-      for (const [, href] of text.matchAll(/\]\(([^)]+)\)/g)) assert.equal(guideLink(href), href)
+      assert.equal(text, '')
+      assert.equal(guideLink(article.href), article.href)
     }
   }
 })

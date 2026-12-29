@@ -19,6 +19,7 @@ type HeaderProps = {
   account?: ReactNode
   navigation?: Navigation
   navigationFooter?: ReactNode
+  navigationTools?: ReactNode
 }
 
 function Products({ locale }: { locale: Locale }) {
@@ -83,7 +84,7 @@ function NavigationDrawer({
   )
 }
 
-export function Header({ preferences, account, navigation, navigationFooter }: HeaderProps) {
+export function Header({ preferences, account, navigation, navigationFooter, navigationTools }: HeaderProps) {
   const isMobile = useMobile()
   const { locale, collapsed } = preferences
   const text = copy[locale]
@@ -94,7 +95,22 @@ export function Header({ preferences, account, navigation, navigationFooter }: H
       data-compact={!!account && collapsed}
       className={styles.header}
     >
-      {isMobile && <NavigationDrawer footer={navigationFooter} locale={locale} navigation={navigation} />}
+      {isMobile && (
+        <NavigationDrawer
+          footer={
+            navigationTools ? (
+              <div className={styles.drawerTools}>
+                {navigationTools}
+                {navigationFooter}
+              </div>
+            ) : (
+              navigationFooter
+            )
+          }
+          locale={locale}
+          navigation={navigation}
+        />
+      )}
       <a
         className={styles.brand}
         href={overviewPath}
@@ -117,6 +133,7 @@ export function Sidebar({
   preferences,
   navigation,
   navigationFooter,
+  navigationTools,
 }: HeaderProps & { navigation: Navigation }) {
   const { locale, collapsed, changeSidebar } = preferences
   const text = copy[locale]
@@ -128,6 +145,7 @@ export function Sidebar({
         collapsed={collapsed}
         toggleLabels={text}
         footer={navigationFooter}
+        tools={navigationTools}
         className={styles.column}
         onCollapsedChange={changeSidebar}
       >
@@ -145,6 +163,7 @@ export function Shell({ children, ...props }: HeaderProps & { children: ReactNod
         <div className={styles.layout}>
           <Sidebar
             navigationFooter={props.navigationFooter}
+            navigationTools={props.navigationTools}
             preferences={props.preferences}
             navigation={props.navigation}
           />

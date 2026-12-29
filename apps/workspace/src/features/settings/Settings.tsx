@@ -8,7 +8,7 @@ import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
 import { HardDriveIcon } from '@phosphor-icons/react/dist/csr/HardDrive'
 import { ListIcon } from '@phosphor-icons/react/dist/csr/List'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
-import { follow, overviewPath } from '../../app/routes/navigation'
+import { follow, navigate, overviewPath } from '../../app/routes/navigation'
 import { guidePath, settingsPaths, type Section } from '../../app/routes/paths'
 import { GeneralFields } from '../../app/shell/menus'
 import { useMobile } from '../../app/shell/useMobile'
@@ -21,7 +21,8 @@ import {
   type GalleryOptions,
 } from '../../i18n/galleryPreferences'
 import { NavGroup, NavItem, NavSeparator } from '../../ui/navigation/SidebarNavigation'
-import { Button } from '../../ui/actions/Actions'
+import { Button, IconButton } from '../../ui/actions/Actions'
+import { Tooltip } from '../../ui/floating/Tooltip'
 import { PageHeader } from '../../ui/components/PageHeader'
 import { ScrollArea } from '../../ui/components/ScrollArea'
 import { SegmentedControl } from '../../ui/choices/SegmentedControl'
@@ -34,14 +35,14 @@ import { StorageDetails, type StorageProps } from './StorageDetails'
 import styles from './Settings.module.scss'
 
 type Navigation = { locale: Locale; close?: () => void }
-export function GuideLink({ locale, close, gallery = false }: Navigation & { gallery?: boolean }) {
+export function GalleryGuideTool({ locale }: { locale: Locale }) {
+  const label = locale === 'zh' ? '使用指南' : 'User guide'
   return (
-    <NavItem
-      icon={BookOpenIcon}
-      label={locale === 'zh' ? '使用指南' : 'User guide'}
-      href={guidePath + (gallery ? 'gallery/introduction/' : '')}
-      onClick={(event: MouseEvent<HTMLAnchorElement>) => follow(event, close)}
-    />
+    <Tooltip label={label} side="right">
+      <IconButton size="lg" aria-label={label} onClick={() => navigate(guidePath + 'gallery/introduction/')}>
+        <BookOpenIcon />
+      </IconButton>
+    </Tooltip>
   )
 }
 export function SettingsLink({ locale, close }: Navigation) {
@@ -49,7 +50,12 @@ export function SettingsLink({ locale, close }: Navigation) {
   if (mobile && !close) return null
   return (
     <div className={close ? undefined : styles.link}>
-      <GuideLink locale={locale} close={close} />
+      <NavItem
+        icon={BookOpenIcon}
+        label={locale === 'zh' ? '使用指南' : 'User guide'}
+        href={guidePath}
+        onClick={(event: MouseEvent<HTMLAnchorElement>) => follow(event, close)}
+      />
       <NavItem
         icon={GearIcon}
         label={copy[locale].settings}

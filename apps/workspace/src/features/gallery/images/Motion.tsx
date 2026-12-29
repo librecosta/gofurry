@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
-import { StopIcon } from '@phosphor-icons/react/dist/csr/Stop'
+import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
 import { useGalleryPreferences } from '../../../i18n/galleryPreferences'
 import type { Picture } from './images'
 import type { Locale } from '../../../i18n/preferences'
@@ -38,10 +38,10 @@ export function Motion({
   const el = useRef<HTMLSpanElement>(null)
   const toggle = useRef<() => void>(() => {})
   const zh = locale === 'zh'
-  const label = active ? (zh ? '停止播放' : 'Stop animation') : zh ? '播放' : 'Play animation'
+  const label = active ? (zh ? '暂停播放' : 'Pause animation') : zh ? '播放' : 'Play animation'
   // Only the single active image needs intersection and visibility observers.
   useLayoutEffect(() => {
-    if (!active) return
+    if (!active || disabled) return
     const stop = stopCurrent
     const hidden = () => {
       if (document.hidden) stop?.()
@@ -64,9 +64,10 @@ export function Motion({
       reduced.removeEventListener('change', reduce)
       observer?.disconnect()
     }
-  }, [active])
+  }, [active, disabled])
   useLayoutEffect(() => {
-    const node = el.current!
+    const node = el.current
+    if (!node) return
     const target = grid ? node.parentElement : node.closest('[data-photo]')
     if (!target || disabled) {
       change(false)
@@ -114,18 +115,13 @@ export function Motion({
       target.removeEventListener('pointerleave', leave)
     }
   }, [playback, disabled, image.content_id, grid])
-  const format = motionFormat(image, locale)
   if (!grid) return <span ref={el} className={styles.watch} aria-hidden />
+  if (disabled) return null
   return (
-    <span ref={el} className={styles.motion}>
-      {disabled ? (
-        format
-      ) : (
-        <button type="button" aria-label={label + ' · ' + format} onClick={() => toggle.current()}>
-          {active ? <StopIcon /> : <PlayIcon />}
-          {format}
-        </button>
-      )}
+    <span ref={el} className={styles.motion} data-playing={active || undefined}>
+      <button type="button" aria-label={label} onClick={() => toggle.current()}>
+        {active ? <PauseIcon weight="fill" /> : <PlayIcon weight="fill" />}
+      </button>
     </span>
   )
 }
