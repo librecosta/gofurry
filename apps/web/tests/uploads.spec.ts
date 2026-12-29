@@ -911,3 +911,13 @@ test('share save checks the receipt and associates an existing photo without mov
     await expect(dialog).toHaveCount(0)
   }
 })
+
+test('gallery browser rejects a WebP header without decodable pixels before requesting grants', async ({ page }) => {
+  const { requests, transfers } = await fixture(page)
+  const buffer = Buffer.from('524946461800000057454250565038200b0000001000009d012a400040000000', 'hex')
+  await select(page).setInputFiles({ name: 'header.webp', mimeType: 'image/webp', buffer })
+  await expect(page.getByText(/Damaged or invalid/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Upload (0)', exact: true })).toBeDisabled()
+  expect(requests).toHaveLength(0)
+  expect(transfers).toHaveLength(0)
+})

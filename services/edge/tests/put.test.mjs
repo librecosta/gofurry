@@ -422,3 +422,12 @@ test('encrypted share grants strip metadata, bind imports and reject token subst
  assert.equal(raw.headers.get('X-Import-Receipt'),null)
  assert.deepEqual(Buffer.from(await raw.arrayBuffer()),jpeg)
 })
+
+// A complete 64x64 VP8 container header with no decodable pixel payload.
+// Same specimen as the avatar and browser rejection tests.
+test('gallery receipts attest bytes and structure, not raster decoding', async () => {
+  const header = Buffer.from('524946461800000057454250565038200b0000001000009d012a400040000000', 'hex')
+  const preview = grant(header, 'webp', 64, 64, 'preview')
+  assert.equal((await preview.send()).status, 200)
+  assert.equal((await grant(header, 'webp', 63, 64, 'preview').send()).status, 422)
+})
