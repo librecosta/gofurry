@@ -133,13 +133,13 @@ func RedisLease(ctx context.Context, client *Redis, key string, ttl time.Duratio
 
 // One small Redis transaction bounds each domain's shared cache and TTL. Only
 // this deployment/domain's own indexed keys can be evicted; no FLUSH/scan job.
-func RedisWrite(ctx context.Context, client *Redis, key, index string, data []byte, ttl time.Duration, capacity int) {
+func RedisWrite(ctx context.Context, client *Redis, key, index string, data []byte, ttl time.Duration, capacity int) error {
 	if client == nil || ttl <= 0 {
-		return
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
 	defer cancel()
-	client.Eval(ctx, `
+	return client.Eval(ctx, `
 local clock=redis.call('TIME'); local now=clock[1]*1000+math.floor(clock[2]/1000)
 redis.call('SET',KEYS[1],ARGV[1],'PX',ARGV[2])
 redis.call('ZADD',KEYS[2],now+ARGV[2],KEYS[1])
@@ -150,5 +150,5 @@ if excess>0 then
  for _,key in ipairs(victims) do redis.call('DEL',key);redis.call('ZREM',KEYS[2],key) end
 end
 if redis.call('PTTL',KEYS[2])<tonumber(ARGV[2]) then redis.call('PEXPIRE',KEYS[2],ARGV[2]) end
-return 1`, []string{key, index}, data, ttl.Milliseconds(), capacity)
+return 1`, []string{key, index}, data, ttl.Milliseconds(), capacity).Err()
 }

@@ -104,19 +104,19 @@ func (q *Queries) SetGameShowcaseEligible(ctx context.Context, arg SetGameShowca
 
 const showcaseCandidates = `-- name: ShowcaseCandidates :many
 WITH settings AS (
- SELECT $2::text AS pool,$3::text AS language,$4::text AS keyword,
+ SELECT $1::text AS pool,$2::text AS language,$3::text AS keyword,
   (transaction_timestamp() AT TIME ZONE 'UTC')::date AS today
 ), candidates AS MATERIALIZED (
  SELECT g.id,g.public_id,g.slug,g.first_published_at,g.intake_display_source,g.showcase_eligible,
-   (p.id IS NOT NULL AND (NOT $1::boolean OR catalog_public_rating(p.content_rating)))::boolean AS visible
+   (p.id IS NOT NULL AND (NOT $4::boolean OR catalog_public_rating(p.content_rating)))::boolean AS visible
  FROM games g LEFT JOIN game_channel_published p ON p.id=g.id CROSS JOIN settings x
- WHERE (NOT $1::boolean OR (p.id IS NOT NULL AND catalog_public_rating(p.content_rating) AND g.showcase_eligible))
+ WHERE (NOT $4::boolean OR (p.id IS NOT NULL AND catalog_public_rating(p.content_rating) AND g.showcase_eligible))
    AND (x.keyword='' OR EXISTS (SELECT 1 FROM game_localizations l WHERE l.game_id=g.id AND strpos(lower(l.name),x.keyword)>0)
     OR EXISTS (SELECT 1 FROM game_published_localizations l WHERE l.game_id=g.id AND strpos(lower(l.name),x.keyword)>0))
 ), steam_sources AS MATERIALIZED (
  SELECT DISTINCT ON (c.id) c.id AS work,s.id
  FROM candidates c JOIN game_sources s ON s.game_id=c.id AND s.platform_code='steam' AND s.active CROSS JOIN settings x
- WHERE x.pool='growth' AND c.visible
+ WHERE x.pool IN ('growth','all') AND c.visible
   AND NOT game_steam_demo(s.id)
  ORDER BY c.id,(s.id=c.intake_display_source) DESC NULLS LAST,s.external_key
 ), hourly AS (
@@ -141,7 +141,7 @@ WITH settings AS (
    coalesce(avg(h.players) FILTER (WHERE h.utc_day<x.today-3),0) AS baseline_mean
  FROM hourly h CROSS JOIN settings x GROUP BY h.work
 ), evidence AS MATERIALIZED (
- SELECT c.id, c.public_id, c.slug, c.first_published_at, c.intake_display_source, c.showcase_eligible, c.visible,x.today,x.pool,
+ SELECT c.id, c.public_id, c.slug, c.first_published_at, c.intake_display_source, c.showcase_eligible, c.visible,x.today,
    f.release_state,f.release_day,f.release,
    CASE WHEN c.visible AND EXISTS (SELECT 1 FROM game_asset_presentations a WHERE a.game_id=c.id AND a.surface='published')
     THEN coalesce(game_public_image(c.id,x.language,'background'),game_public_image(c.id,x.language,'showcase_hero'),
@@ -155,11 +155,15 @@ WITH settings AS (
   FROM game_channel_facts(c.id,c.intake_display_source,
    CASE x.language WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,$6::text,$5::text)
   f(genres,systems,developers,release_state,release_day,release)
-  WHERE c.visible AND x.pool IN ('upcoming','released')
+  WHERE c.visible AND x.pool IN ('upcoming','released','all')
   OFFSET 0
  ) f ON true
+), pools AS (
+ SELECT e.id, e.public_id, e.slug, e.first_published_at, e.intake_display_source, e.showcase_eligible, e.visible, e.today, e.release_state, e.release_day, e.release, e.artwork, e.recent_days, e.baseline_days, e.recent, e.baseline, e.recent_mean, e.baseline_mean,p.pool FROM evidence e CROSS JOIN (
+  SELECT 'upcoming'::text AS pool UNION ALL SELECT 'released' UNION ALL SELECT 'growth' UNION ALL SELECT 'manual') p
+ WHERE $1::text=p.pool OR ($1::text='all' AND p.pool<>'manual')
 ), checked AS (
- SELECT e.id, e.public_id, e.slug, e.first_published_at, e.intake_display_source, e.showcase_eligible, e.visible, e.today, e.pool, e.release_state, e.release_day, e.release, e.artwork, e.recent_days, e.baseline_days, e.recent, e.baseline, e.recent_mean, e.baseline_mean,CASE
+ SELECT e.id, e.public_id, e.slug, e.first_published_at, e.intake_display_source, e.showcase_eligible, e.visible, e.today, e.release_state, e.release_day, e.release, e.artwork, e.recent_days, e.baseline_days, e.recent, e.baseline, e.recent_mean, e.baseline_mean, e.pool,CASE
   WHEN NOT e.visible THEN 'not_public'
   WHEN e.artwork IS NULL THEN 'missing_artwork'
   WHEN e.pool='upcoming' AND (e.release_state IS DISTINCT FROM 'upcoming' OR
@@ -174,22 +178,24 @@ WITH settings AS (
    OR e.recent_mean<1.5*e.baseline_mean) THEN 'growth_below_threshold'
   WHEN NOT e.showcase_eligible THEN 'not_enabled'
   ELSE 'ready' END AS reason
- FROM evidence e
-), selected AS (
- SELECT id, public_id, slug, first_published_at, intake_display_source, showcase_eligible, visible, today, pool, release_state, release_day, release, artwork, recent_days, baseline_days, recent, baseline, recent_mean, baseline_mean, reason FROM checked
- WHERE (NOT $1::boolean OR reason='ready')
+ FROM pools e
+), ranked AS (
+ SELECT id, public_id, slug, first_published_at, intake_display_source, showcase_eligible, visible, today, release_state, release_day, release, artwork, recent_days, baseline_days, recent, baseline, recent_mean, baseline_mean, pool, reason,row_number() OVER (PARTITION BY pool ORDER BY CASE reason WHEN 'ready' THEN 0 WHEN 'not_enabled' THEN 1 ELSE 2 END,
+  CASE WHEN $4::boolean THEN md5(public_id||today::text||pool) END,
+  CASE WHEN pool='upcoming' THEN game_release_order(release_day,release,false) END ASC NULLS LAST,
+  CASE WHEN pool='released' THEN game_release_order(release_day,release,true) END ASC NULLS LAST,
+  CASE WHEN pool='growth' THEN recent_mean-baseline_mean END DESC NULLS LAST,public_id) AS ordinal
+ FROM checked
+ WHERE (NOT $4::boolean OR reason='ready')
   AND CASE $7::text
     WHEN 'available' THEN reason='ready'
     WHEN 'pending' THEN reason='not_enabled'
     WHEN 'unqualified' THEN reason NOT IN ('ready','not_enabled') ELSE true END
- ORDER BY CASE reason WHEN 'ready' THEN 0 WHEN 'not_enabled' THEN 1 ELSE 2 END,
-  CASE WHEN $1::boolean THEN md5(public_id||today::text||pool) END,
-  CASE WHEN pool='upcoming' THEN game_release_order(release_day,release,false) END ASC NULLS LAST,
-  CASE WHEN pool='released' THEN game_release_order(release_day,release,true) END ASC NULLS LAST,
-  CASE WHEN pool='growth' THEN recent_mean-baseline_mean END DESC NULLS LAST,public_id
- LIMIT $9::integer OFFSET $8::integer
+), selected AS (
+ SELECT id, public_id, slug, first_published_at, intake_display_source, showcase_eligible, visible, today, release_state, release_day, release, artwork, recent_days, baseline_days, recent, baseline, recent_mean, baseline_mean, pool, reason, ordinal FROM ranked WHERE ordinal>$8::integer
+ AND ordinal<=$8::integer+$9::integer
 )
-SELECT s.public_id,s.showcase_eligible,s.reason::text AS reason,
+SELECT s.pool::text AS candidate_pool,s.public_id,s.showcase_eligible,s.reason::text AS reason,
  coalesce(p.name,d.name,s.slug)::text AS name,coalesce(game_public_cover(s.id,x.language),s.artwork)::jsonb AS image,
  s.release::jsonb AS release,s.recent_days,s.baseline_days,s.recent,s.baseline
 FROM selected s CROSS JOIN settings x
@@ -197,18 +203,14 @@ LEFT JOIN LATERAL (SELECT l.name FROM game_published_localizations l WHERE l.gam
  ORDER BY (l.locale=x.language) DESC,l.locale LIMIT 1) p ON true
 LEFT JOIN LATERAL (SELECT l.name FROM game_localizations l WHERE l.game_id=s.id
  ORDER BY (l.locale=x.language) DESC,l.locale LIMIT 1) d ON p.name IS NULL
-ORDER BY CASE s.reason WHEN 'ready' THEN 0 WHEN 'not_enabled' THEN 1 ELSE 2 END,
- CASE WHEN $1::boolean THEN md5(s.public_id||s.today::text||s.pool) END,
- CASE WHEN s.pool='upcoming' THEN game_release_order(s.release_day,s.release,false) END ASC NULLS LAST,
- CASE WHEN s.pool='released' THEN game_release_order(s.release_day,s.release,true) END ASC NULLS LAST,
- CASE WHEN s.pool='growth' THEN s.recent_mean-s.baseline_mean END DESC NULLS LAST,s.public_id
+ORDER BY s.pool,s.ordinal
 `
 
 type ShowcaseCandidatesParams struct {
-	ForComposition bool   `json:"for_composition"`
 	Pool           string `json:"pool"`
 	Locale         string `json:"locale"`
 	Keyword        string `json:"keyword"`
+	ForComposition bool   `json:"for_composition"`
 	Egress         string `json:"egress"`
 	Country        string `json:"country"`
 	Status         string `json:"status"`
@@ -217,6 +219,7 @@ type ShowcaseCandidatesParams struct {
 }
 
 type ShowcaseCandidatesRow struct {
+	CandidatePool    string  `json:"candidate_pool"`
 	PublicID         string  `json:"public_id"`
 	ShowcaseEligible bool    `json:"showcase_eligible"`
 	Reason           string  `json:"reason"`
@@ -231,10 +234,10 @@ type ShowcaseCandidatesRow struct {
 
 func (q *Queries) ShowcaseCandidates(ctx context.Context, arg ShowcaseCandidatesParams) ([]ShowcaseCandidatesRow, error) {
 	rows, err := q.db.Query(ctx, showcaseCandidates,
-		arg.ForComposition,
 		arg.Pool,
 		arg.Locale,
 		arg.Keyword,
+		arg.ForComposition,
 		arg.Egress,
 		arg.Country,
 		arg.Status,
@@ -249,6 +252,7 @@ func (q *Queries) ShowcaseCandidates(ctx context.Context, arg ShowcaseCandidates
 	for rows.Next() {
 		var i ShowcaseCandidatesRow
 		if err := rows.Scan(
+			&i.CandidatePool,
 			&i.PublicID,
 			&i.ShowcaseEligible,
 			&i.Reason,

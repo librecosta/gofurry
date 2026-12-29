@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
 	"golang.org/x/text/unicode/norm"
 )
@@ -335,7 +336,7 @@ func (s *Service) ListGameEvents(ctx context.Context, keyword, category, status,
 	})
 }
 
-func (s *Service) publicGameEvent(row dbgen.PublicGameEvent, locale string, now time.Time) (GameEvent, error) {
+func (s *Service) publicGameEvent(ctx context.Context, row dbgen.PublicGameEvent, locale string, now time.Time) (GameEvent, error) {
 	var text []Localization
 	if err := json.Unmarshal(row.Localizations, &text); err != nil {
 		return GameEvent{}, err
@@ -351,6 +352,12 @@ func (s *Service) publicGameEvent(row dbgen.PublicGameEvent, locale string, now 
 		}
 		from, until := row.StartDate.Time, row.EndDate.Time
 		out.StartDate, out.EndDate = from.Format(time.DateOnly), until.Format(time.DateOnly)
+		for _, day := range []time.Time{from, until} {
+			midnight := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, zone)
+			if midnight.After(now) {
+				maincache.LimitExpiry(ctx, midnight)
+			}
+		}
 		localToday := now.In(zone).Format(time.DateOnly)
 		out.TimeStatus = "ongoing"
 		if localToday < out.StartDate {
@@ -359,6 +366,11 @@ func (s *Service) publicGameEvent(row dbgen.PublicGameEvent, locale string, now 
 			out.TimeStatus = "ended"
 		}
 	} else {
+		if start.After(now) {
+			maincache.LimitExpiry(ctx, start)
+		} else if end.After(now) {
+			maincache.LimitExpiry(ctx, end)
+		}
 		out.StartAt, out.EndAt = &start, &end
 		out.StartDate, out.EndDate = start.Format(time.DateOnly), end.Add(-time.Nanosecond).AddDate(0, 0, 1).Format(time.DateOnly)
 		out.TimeStatus = "ongoing"

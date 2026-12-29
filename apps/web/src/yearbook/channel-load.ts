@@ -1,3 +1,4 @@
+import { readBudget } from '../catalog/read-budgets'
 import { withCampaign } from '../catalog/campaign'
 import { notFound, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
@@ -25,7 +26,7 @@ const readChannelYearbook = createServerFn({ method: 'GET' }).validator((input: 
   try {
     const url = new URL(`/api/v1/${channel}/yearbook`, config.api_origin)
     url.search = new URLSearchParams({ locale, year: String(year).padStart(4, '0') }).toString()
-    const response = await readCatalogAPI(url, AbortSignal.any([getRequest().signal, AbortSignal.timeout(4500)]))
+    const response = await readCatalogAPI(url, AbortSignal.any([getRequest().signal, AbortSignal.timeout(readBudget.yearbook)]))
     if (!response.ok) {
       await response.body?.cancel()
       if (response.status === 404) {

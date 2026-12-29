@@ -20,6 +20,7 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
 )
 
@@ -237,7 +238,7 @@ func read[T any](ctx context.Context, pool *pgxpool.Pool, fn func(context.Contex
 	if pool == nil {
 		return out, catalog.ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	err = database.PublicRead(ctx, pool, func(tx pgx.Tx) error {
 		var err error
@@ -259,6 +260,17 @@ func (s *Service) Directory(ctx context.Context, filters Filters, cursor string)
 	if err != nil {
 		return Directory{}, err
 	}
+	ttl := 30 * time.Minute
+	if f.Keyword != "" || cursor != "" {
+		ttl = 0
+	}
+	if f.Sort == "heat_7d" {
+		ttl = min(ttl, 15*time.Minute)
+	}
+	return maincache.Read(ctx, maincache.Policy{Scope: maincache.Sites, Name: "directory", TTL: ttl}, []any{f, s.interactions}, func(ctx context.Context) (Directory, error) { return s.directory(ctx, f, cursor) })
+}
+
+func (s *Service) directory(ctx context.Context, f Filters, cursor string) (Directory, error) {
 	fingerprint, _ := json.Marshal(f, json.Deterministic(true))
 	digest := sha256.Sum256(append(fingerprint, database.PublicMode(ctx)...))
 	key := hex.EncodeToString(digest[:16])
@@ -328,7 +340,7 @@ func (s *Service) Search(ctx context.Context, keyword, locale string, limit int3
 	if s.pool == nil {
 		return nil, catalog.ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	urls, origins, host := catalog.SiteSearchAddress(f.Keyword)
 	rows, err := database.PublicQueries(ctx, s.pool).NavigationSearch(ctx, dbgen.NavigationSearchParams{
@@ -351,6 +363,22 @@ func (s *Service) Search(ctx context.Context, keyword, locale string, limit int3
 }
 
 func (s *Service) Home(ctx context.Context) (Home, error) {
+	out, err := maincache.Read(ctx, maincache.Policy{Scope: maincache.Sites, Name: "discovery", TTL: 15 * time.Minute}, s.interactions, s.home)
+	if err != nil {
+		return Home{}, err
+	}
+	avoid := []string{}
+	for _, section := range [][]Card{out.Featured, out.Trending, out.Recent} {
+		for _, card := range section {
+			avoid = append(avoid, card.PublicID)
+		}
+	}
+	out.Random, err = read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) ([]Card, error) {
+		return s.randomSites(ctx, q, []string{}, avoid)
+	})
+	return out, err
+}
+func (s *Service) home(ctx context.Context) (Home, error) {
 	now := s.now().UTC()
 	return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (Home, error) {
 		out := Home{Version: 2, Featured: []Card{}, Trending: []Card{}, Recent: []Card{}, Interactions: s.interactions, Tags: catalog.NavigationTags()}
@@ -363,14 +391,12 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 		if err != nil {
 			return out, err
 		}
-		avoid := make([]string, 0, len(rows))
 		for _, row := range rows {
 			var projection cardProjection
 			if err := json.Unmarshal(row.Item, &projection); err != nil {
 				return out, err
 			}
 			card := s.project(projection)
-			avoid = append(avoid, card.PublicID)
 			switch row.Section {
 			case "featured":
 				out.Featured = append(out.Featured, card)
@@ -379,10 +405,6 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 			case "recent":
 				out.Recent = append(out.Recent, card)
 			}
-		}
-		out.Random, err = s.randomSites(ctx, q, []string{}, avoid)
-		if err != nil {
-			return out, err
 		}
 		totals, err := q.NavigationCategoryCounts(ctx)
 		if err != nil {

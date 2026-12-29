@@ -1,3 +1,4 @@
+import { readBudget } from '../catalog/read-budgets'
 import { text } from './messages'
 import { withCampaign } from '../catalog/campaign'
 import { webConfig } from '../web-config.server'
@@ -30,7 +31,7 @@ function validate<T extends Identity>(input: T): T {
 async function fetchProfile(input: Identity, suffix: string, query: URLSearchParams, limit = 0) {
   const url = new URL('/api/v1/games/' + input.id + suffix, webConfig().api_origin)
   url.search = query.toString()
-  const response = await readCatalogAPI(url, AbortSignal.any([AbortSignal.timeout(3000), getRequest().signal]))
+  const response = await readCatalogAPI(url, AbortSignal.any([AbortSignal.timeout(readBudget.catalog), getRequest().signal]))
   if (!response.ok) {
     await response.body?.cancel()
     if (response.status === 404) return null

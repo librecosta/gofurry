@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 type GameProfile struct {
@@ -268,7 +269,7 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 	if s.pool == nil {
 		return GameProfile{}, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	tx, q, err := s.channelRead(ctx)
 	if err != nil {
@@ -382,6 +383,11 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 					projected.PriceMinimums = make(map[string]ObservedGameMinimum)
 				}
 				projected.PriceMinimums[minimum.StoreCountry] = ObservedGameMinimum{Amount: minimum.Minimum, From: minimum.FromDay, Through: minimum.ThroughDay}
+			}
+		}
+		for _, quote := range projected.Quotes {
+			if expires := quote.ConfirmedAt.Add(48 * time.Hour); expires.After(time.Now()) {
+				maincache.LimitExpiry(ctx, expires)
 			}
 		}
 		if projected.Active && !projected.Delisted {

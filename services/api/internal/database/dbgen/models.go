@@ -905,6 +905,12 @@ type InboxState struct {
 	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
 }
 
+type MainContentVersion struct {
+	Scope      string             `json:"scope"`
+	Generation uuid.UUID          `json:"generation"`
+	ChangedAt  pgtype.Timestamptz `json:"changed_at"`
+}
+
 type ManagedGameImage struct {
 	ObjectKey       string    `json:"object_key"`
 	OwnerToken      uuid.UUID `json:"owner_token"`

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 type GameCalendarQuery struct {
@@ -45,7 +46,7 @@ func readPublicCalendar[T any](ctx context.Context, s *Service, read func(contex
 	if s.pool == nil {
 		return out, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	err = database.PublicRead(ctx, s.pool, func(tx pgx.Tx) error {
 		out, err = read(ctx, dbgen.New(tx))
@@ -92,7 +93,7 @@ func (s *Service) ReadGameCalendar(ctx context.Context, market ChannelMarket, in
 				return out, err
 			}
 			for _, row := range rows {
-				item, err := s.publicGameEvent(row, in.Locale, now)
+				item, err := s.publicGameEvent(ctx, row, in.Locale, now)
 				if err != nil {
 					return out, err
 				}
@@ -145,7 +146,7 @@ func (s *Service) ReadPublicGameEvent(ctx context.Context, id, locale string) (G
 		if err != nil {
 			return GameEvent{}, err
 		}
-		return s.publicGameEvent(row, locale, time.Now().UTC())
+		return s.publicGameEvent(ctx, row, locale, time.Now().UTC())
 	})
 }
 

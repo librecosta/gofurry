@@ -1,3 +1,4 @@
+import { readBudget } from '../catalog/read-budgets'
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import type { Locale } from '../locale-path'
@@ -20,7 +21,7 @@ export async function navigationAPI(path: 'discovery' | 'directory' | 'random' |
   const base = webConfig().api_origin
   const url = new URL('/api/v1/sites/' + path, base)
   url.search = query
-  const deadline = AbortSignal.timeout(3000)
+  const deadline = AbortSignal.timeout(readBudget.catalog)
   return readCatalogAPI(url, signal ? AbortSignal.any([deadline, signal]) : deadline)
 }
 

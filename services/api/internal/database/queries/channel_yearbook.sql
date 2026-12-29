@@ -22,13 +22,23 @@ WITH clock AS (
 ), official AS MATERIALIZED (
  SELECT min(published_at AT TIME ZONE 'UTC')::date AS day
  FROM game_yearbook_announcements(sqlc.arg(egress)::text) a(game_id,app_id,gid,article_id,published_at,language,observed_at,title,url) GROUP BY app_id,gid
+), player_days AS (
+ -- Only coverage is needed here. Each UTC slot belongs to its stored day.
+ SELECT DISTINCT s.game_id,d.utc_day
+ FROM bounds b CROSS JOIN LATERAL game_yearbook_sources(sqlc.arg(egress)::text,b.first_day,b.next_year) s(game_id,source_id,bindings)
+ JOIN game_player_daily d ON d.game_source_id=s.source_id
+ WHERE d.utc_day>=b.first_day AND d.utc_day<b.next_year AND d.utc_day<=b.today
+  AND EXISTS (SELECT FROM jsonb_each(d.samples) p
+    WHERE (d.egress_region=sqlc.arg(egress)::text OR p.value->>3=ANY(s.bindings))
+     AND (p.value->>1)::timestamptz<=b.now)
 ), annual_players AS (
- SELECT count(DISTINCT p.game_id) AS games,count(DISTINCT (p.game_id,p.utc_day)) AS game_days
- FROM bounds b CROSS JOIN LATERAL game_yearbook_player_samples(sqlc.arg(egress)::text,b.first_day,b.next_year) p(game_id,utc_day,players)
-), price_evidence AS NOT MATERIALIZED (
+ SELECT count(DISTINCT game_id) AS games,count(*) AS game_days FROM player_days
+), priced_sources AS MATERIALIZED (
+ SELECT v.id,s.id AS source_id FROM visible v JOIN game_sources s ON s.game_id=v.id
+ WHERE s.platform_code='steam' AND NOT game_steam_demo(s.id)
+), price_evidence AS MATERIALIZED (
  SELECT v.id,p.utc_day AS day
- FROM visible v JOIN game_sources s ON s.game_id=v.id AND s.platform_code='steam' AND NOT game_steam_demo(s.id)
- JOIN game_price_observations p ON p.game_source_id=s.id CROSS JOIN bounds b
+ FROM priced_sources v JOIN game_price_observations p ON p.game_source_id=v.source_id CROSS JOIN bounds b
  WHERE p.observed_at<=b.now AND (p.egress_region=sqlc.arg(egress)::text OR p.binding_id IN (SELECT id FROM v2_bindings))
 ), annual_prices AS (
  SELECT count(DISTINCT p.id) AS games,count(DISTINCT (p.id,p.day)) AS game_days

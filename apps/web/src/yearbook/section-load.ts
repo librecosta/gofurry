@@ -1,3 +1,4 @@
+import { readBudget } from '../catalog/read-budgets'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { readCatalogAPI } from '../catalog/read-api.server'
@@ -32,7 +33,7 @@ export const readYearbookSection = createServerFn({ method: 'GET' }).validator((
   url.search = new URLSearchParams({ year: String(data.year).padStart(4, '0'), locale: data.locale }).toString()
   if (data.category) url.searchParams.set('category', data.category)
   if (data.after) url.searchParams.set('after', data.after)
-  const response = await readCatalogAPI(url, AbortSignal.any([getRequest().signal, AbortSignal.timeout(4500)]))
+  const response = await readCatalogAPI(url, AbortSignal.any([getRequest().signal, AbortSignal.timeout(readBudget.yearbook)]))
   if (!response.ok) {
     await response.body?.cancel()
     throw new Error('Yearbook section unavailable')

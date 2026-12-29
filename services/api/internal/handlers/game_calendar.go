@@ -1,11 +1,14 @@
 package handlers
 
 import (
+	"context"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 func calendarParameters(c fiber.Ctx, allowed ...string) (map[string]string, error) {
@@ -44,8 +47,11 @@ func GameCalendar(service *catalog.Service, market catalog.ChannelMarket) fiber.
 		if err != nil {
 			return catalogResponse(c, nil, err)
 		}
-		out, err := service.ReadGameCalendar(c.Context(), market, query)
-		return catalogResponse(c, out, err)
+		ttl := time.Hour
+		if p["from"] != "" || query.From.Year() < time.Now().UTC().Year()-2 || query.From.Year() > time.Now().UTC().Year()+2 {
+			ttl = 0
+		}
+		return publicJSON(c, maincache.Games, "calendar", ttl, []any{market, query, time.Now().UTC().Format(time.DateOnly)}, func(ctx context.Context) (any, error) { return service.ReadGameCalendar(ctx, market, query) })
 	}
 }
 
@@ -102,8 +108,9 @@ func GameCalendarTBA(service *catalog.Service, market catalog.ChannelMarket) fib
 		if err != nil {
 			return catalogResponse(c, nil, err)
 		}
-		out, err := service.ReadGameCalendarTBA(c.Context(), market, calendarLocale(p), p["after"])
-		return catalogResponse(c, out, err)
+		return publicJSON(c, maincache.Games, "tba", firstPage(p["after"], time.Hour), []any{market, calendarLocale(p)}, func(ctx context.Context) (any, error) {
+			return service.ReadGameCalendarTBA(ctx, market, calendarLocale(p), p["after"])
+		})
 	}
 }
 
@@ -113,7 +120,7 @@ func GameEvent(service *catalog.Service, market catalog.ChannelMarket) fiber.Han
 		if err != nil {
 			return catalogResponse(c, nil, err)
 		}
-		out, err := service.ReadPublicGameEvent(c.Context(), c.Params("publicID"), calendarLocale(p))
-		return catalogResponse(c, out, err)
+		id, locale := strings.Clone(c.Params("publicID")), calendarLocale(p)
+		return publicJSON(c, maincache.Games, "event", time.Hour, []any{id, locale}, func(ctx context.Context) (any, error) { return service.ReadPublicGameEvent(ctx, id, locale) })
 	}
 }

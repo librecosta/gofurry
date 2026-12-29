@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 const ShowcasePageSize = 24
@@ -132,55 +133,75 @@ func (s *Service) ShowcasePicks(ctx context.Context, market ChannelMarket, local
 	if locale != "en" && locale != "zh" {
 		return nil, automatic, ErrInvalid
 	}
-	tx, q, err := s.channelRead(ctx)
-	if err != nil {
-		return nil, automatic, err
-	}
-	defer tx.Rollback(ctx)
-	country, _, egress := market.scope()
-	card := func(id string) (GameCard, error) {
-		raw, err := q.PromotedGameCard(ctx, dbgen.PromotedGameCardParams{PublicID: id, Locale: locale, Language: steamLocale(locale), Country: country, Egress: egress, RequireEligible: true})
-		if err != nil {
-			return GameCard{}, err
-		}
-		return s.decodeGameCard(raw)
-	}
-	rows, err := q.ShowcaseRecommendations(ctx, dbgen.ShowcaseRecommendationsParams{Locale: locale, OnlyLive: true, TakeRows: 24})
+	// Evaluate editorial windows on every draw. No advertising or delivery
+	// tokens are part of the cached candidate set.
+	rows, err := database.PublicQueries(ctx, s.pool).ShowcaseRecommendations(ctx, dbgen.ShowcaseRecommendationsParams{Locale: locale, OnlyLive: true, TakeRows: 24})
 	if err != nil {
 		return nil, automatic, classify(err)
 	}
-	manual := make([]ShowcasePick, 0, len(rows))
-	for _, row := range rows {
-		game, err := card(row.PublicID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			continue
-		}
-		if err != nil {
-			return nil, automatic, classify(err)
-		}
-		if game.Background != nil || game.Cover != nil {
-			manual = append(manual, ShowcasePick{Source: "manual", Position: int(row.Position), Game: game})
-		}
+	type pin struct {
+		ID       string
+		Position int32
 	}
-	for i, pool := range []string{"upcoming", "released", "growth"} {
-		rows, err := q.ShowcaseCandidates(ctx, dbgen.ShowcaseCandidatesParams{Locale: locale, Pool: pool, Country: country, Egress: egress, ForComposition: true, TakeRows: 8})
+	pins := make([]pin, 0, len(rows))
+	for _, r := range rows {
+		pins = append(pins, pin{r.PublicID, r.Position})
+	}
+	type selection struct {
+		Manual    []ShowcasePick
+		Automatic [3][]ShowcasePick
+	}
+	picks, err := maincache.Read(ctx, maincache.Policy{Scope: maincache.Games, Name: "showcase", TTL: 30 * time.Minute}, []any{market, locale, pins, time.Now().UTC().Format(time.DateOnly)}, func(ctx context.Context) (selection, error) {
+		var out selection
+		tx, q, err := s.channelRead(ctx)
 		if err != nil {
-			return nil, automatic, classify(err)
+			return out, err
 		}
-		for _, row := range rows {
-			game, err := card(row.PublicID)
-			if errors.Is(err, pgx.ErrNoRows) {
-				continue
-			}
+		defer tx.Rollback(context.Background())
+		country, _, egress := market.scope()
+		candidates, err := q.ShowcaseCandidates(ctx, dbgen.ShowcaseCandidatesParams{Locale: locale, Pool: "all", Country: country, Egress: egress, ForComposition: true, TakeRows: 8})
+		if err != nil {
+			return out, classify(err)
+		}
+		ids := make([]string, 0, len(pins)+len(candidates))
+		for _, r := range pins {
+			ids = append(ids, r.ID)
+		}
+		for _, r := range candidates {
+			ids = append(ids, r.PublicID)
+		}
+		slices.Sort(ids)
+		cards, err := q.PromotedGameCards(ctx, dbgen.PromotedGameCardsParams{PublicIds: slices.Compact(ids), Locale: locale, Language: steamLocale(locale), Country: country, Egress: egress, RequireEligible: true})
+		if err != nil {
+			return out, classify(err)
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return out, classify(err)
+		}
+		byID := make(map[string]GameCard, len(cards))
+		for _, row := range cards {
+			game, err := s.decodeGameCard(row.Card)
 			if err != nil {
-				return nil, automatic, classify(err)
+				return out, err
 			}
 			if game.Background != nil || game.Cover != nil {
-				automatic[i] = append(automatic[i], ShowcasePick{Source: pool, Game: game})
+				byID[row.PublicID] = game
 			}
 		}
-	}
-	return manual, automatic, nil
+		for _, r := range pins {
+			if game, ok := byID[r.ID]; ok {
+				out.Manual = append(out.Manual, ShowcasePick{Source: "manual", Position: int(r.Position), Game: game})
+			}
+		}
+		for _, r := range candidates {
+			i := slices.Index([]string{"upcoming", "released", "growth"}, r.CandidatePool)
+			if game, ok := byID[r.PublicID]; ok && i >= 0 {
+				out.Automatic[i] = append(out.Automatic[i], ShowcasePick{Source: r.CandidatePool, Game: game})
+			}
+		}
+		return out, nil
+	})
+	return picks.Manual, picks.Automatic, err
 }
 
 func SaveShowcaseEligibility(ctx context.Context, q *dbgen.Queries, id string, eligible bool) (ManagementResult, error) {

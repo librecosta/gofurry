@@ -1,11 +1,15 @@
 package handlers
 
 import (
+	"context"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, view string) fiber.Handler {
@@ -86,26 +90,47 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 		if invalid {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
-		ctx := c.Context()
-		switch view {
-		case "home":
-			if homepage {
-				data, err := service.HomepageGames(ctx, market, filters.Locale)
-				return catalogResponse(c, data, err)
-			}
-			data, err := service.GameHome(ctx, market, filters.Locale)
-			return catalogResponse(c, data, err)
-		case "directory":
-			data, err := service.GameDirectory(ctx, market, filters)
-			return catalogResponse(c, data, err)
-		case "collections":
-			data, err := service.GameCollections(ctx, market, filters)
-			return catalogResponse(c, data, err)
-		default:
-			data, err := service.PublicGameCollection(ctx, market, c.Params("publicID"), filters)
-			return catalogResponse(c, data, err)
+		scope := maincache.Games
+		if homepage {
+			scope = maincache.Home
 		}
+		ttl := gameChannelTTL(view, filters)
+		for _, values := range [][]string{filters.Genres, filters.Terms, filters.Languages} {
+			slices.Sort(values)
+		}
+		id := strings.Clone(c.Params("publicID"))
+		params := []any{market, filters, id, homepage, time.Now().UTC().Format(time.DateOnly)}
+		return publicJSON(c, scope, "games-"+view, ttl, params, func(ctx context.Context) (any, error) {
+			switch view {
+			case "home":
+				if homepage {
+					return service.HomepageGames(ctx, market, filters.Locale)
+				}
+				return service.GameHome(ctx, market, filters.Locale)
+			case "directory":
+				return service.GameDirectory(ctx, market, filters)
+			case "collections":
+				return service.GameCollections(ctx, market, filters)
+			default:
+				return service.PublicGameCollection(ctx, market, id, filters)
+			}
+		})
 	}
+}
+
+func gameChannelTTL(view string, f catalog.ChannelCriteria) time.Duration {
+	if f.Keyword != "" || f.After != "" || f.MinPrice != nil || f.MaxPrice != nil ||
+		f.ReleasedFrom != "" || f.ReleasedTo != "" || f.PlayableFrom != "" || f.PlayableTo != "" || f.PlannedFrom != "" || f.PlannedTo != "" {
+		return 0
+	}
+	if view == "collections" {
+		return 2 * time.Hour
+	}
+	if view == "directory" && (f.Sort != "" && f.Sort != "added_desc" || len(f.Genres)+len(f.Terms)+len(f.Languages) > 0 ||
+		f.Store != "" || f.System != "" || f.Phase != "" || f.Price != "" || f.Tag != "") {
+		return 10 * time.Minute
+	}
+	return maincache.Prices
 }
 
 func RandomGame(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {
@@ -146,11 +171,15 @@ func GameRankings(service *catalog.Service, market catalog.ChannelMarket, player
 			}
 			f.Budget = n
 		}
-		if players {
-			data, err := service.PlayerRankings(c.Context(), market, f)
-			return catalogResponse(c, data, err)
+		ttl := firstPage(f.After, maincache.Prices)
+		if f.Budget != 0 {
+			ttl = 0
 		}
-		data, err := service.MarketRankings(c.Context(), market, f)
-		return catalogResponse(c, data, err)
+		return publicJSON(c, maincache.Games, "rankings", ttl, []any{market, players, f}, func(ctx context.Context) (any, error) {
+			if players {
+				return service.PlayerRankings(ctx, market, f)
+			}
+			return service.MarketRankings(ctx, market, f)
+		})
 	}
 }

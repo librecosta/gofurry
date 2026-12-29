@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 type GameStory struct {
@@ -185,7 +186,7 @@ func (s *Service) PublicGameNews(ctx context.Context, market ChannelMarket, id, 
 	if s.pool == nil {
 		return ChannelPage[GameStory]{}, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	tx, q, err := s.channelRead(ctx)
 	if err != nil {
@@ -218,7 +219,7 @@ func (s *Service) PublicGameInsights(ctx context.Context, market ChannelMarket, 
 	if s.pool == nil {
 		return GameInsights{}, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	tx, q, err := s.channelRead(ctx)
 	if err != nil {

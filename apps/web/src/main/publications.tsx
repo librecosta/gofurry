@@ -1,3 +1,5 @@
+import { getRequest } from '@tanstack/react-start/server'
+import { readBudget } from '../catalog/read-budgets'
 import { createServerFn } from '@tanstack/react-start'
 import { notFound, redirect } from '@tanstack/react-router'
 import { Publisher, type Official, type Copy } from '@gofurry/account/notifications'
@@ -39,7 +41,7 @@ const read = createServerFn({ method: 'GET' })
     const url = new URL('/api/v1/announcements', webConfig().api_origin)
     url.searchParams.set('slug', data.slug)
     url.searchParams.set('page', String(data.page))
-    const r = await readCatalogAPI(url, AbortSignal.timeout(5000))
+    const r = await readCatalogAPI(url, AbortSignal.any([getRequest().signal, AbortSignal.timeout(readBudget.catalog)]))
     if (!r.ok) throw Error('Unable to load publications')
     return { origin: publicOrigin(), ...((await r.json()) as Result) }
   })

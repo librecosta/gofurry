@@ -1,3 +1,4 @@
+import { readBudget } from './read-budgets'
 import { readCatalogAPI } from './read-api.server'
 import { readMainContentPreference } from '../preferences'
 import { webConfig } from '../web-config.server'
@@ -17,7 +18,9 @@ export async function relayOverviewRead(request: Request, resource: Resource) {
     if (mode === 'NSFW') headers.set('Cache-Control', 'private, no-store')
     const url = new URL('/api/v1/' + resource, api_origin)
     url.search = query
-    const response = await readCatalogAPI(url, AbortSignal.any([request.signal, AbortSignal.timeout(3000)]))
+    const budget = resource === 'games/showcase' ? readBudget.showcase
+      : resource === 'advertising' ? readBudget.advertising : readBudget.catalog
+    const response = await readCatalogAPI(url, AbortSignal.any([request.signal, AbortSignal.timeout(budget)]))
     if (!response.ok) {
       await response.body?.cancel()
       const retry = response.headers.get('Retry-After')

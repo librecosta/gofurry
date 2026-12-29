@@ -1,3 +1,4 @@
+import { readBudget } from '../catalog/read-budgets'
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import type { Locale } from '../locale-path'
@@ -12,10 +13,10 @@ async function readOverviewResource<T>(request: Request, locale: Locale, resourc
   const url = new URL('/api/v1/' + resource, request.url)
   url.searchParams.set('locale', locale)
   if (resource === 'advertising') url.searchParams.set('placements', 'games.overview.sidebar')
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(resource === 'advertising' ? 1000 : 2300)])
-  const response = await relayOverviewRead(new Request(url, { signal }), resource)
-  if (!response.ok) return []
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(resource === 'advertising' ? readBudget.advertising : readBudget.initialShowcase)])
   try {
+    const response = await relayOverviewRead(new Request(url, { signal }), resource)
+    if (!response.ok) return []
     return await response.json() as T[]
   } catch {
     return []
@@ -74,7 +75,7 @@ export async function readGames(kind: Kind, locale: Locale, criteria: Criteria, 
   url.searchParams.set('locale', locale)
   if (kind === 'home' && homepage) url.searchParams.set('view', 'homepage')
   if (limit !== undefined) url.searchParams.set('limit', String(limit))
-  const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]))
+  const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(readBudget.catalog)]))
   if (!response.ok) {
     await response.body?.cancel()
     if (response.status === 400) return { state: 'invalid' } as const

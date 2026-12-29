@@ -235,6 +235,19 @@ WITH settings AS (
 ), discounts AS MATERIALIZED (
  SELECT DISTINCT ON (q.game_id) q.game_id,q.price,q.discount FROM markets q WHERE game_quote_discounted(q.price)
  ORDER BY q.game_id,q.discount DESC,q.confirmed_at DESC,q.game_source_id
+), steam_free AS (
+ SELECT DISTINCT ON (s.id) s.game_id,d.value
+ FROM steam_display_facts d JOIN collection_bindings b ON b.id=d.binding_id
+ JOIN game_sources s ON b.game_source_id=s.id AND b.game_id=s.game_id
+ JOIN collection_sources c ON c.id=b.source_id AND c.provider='steam' AND c.resource_type='app' AND c.external_key=s.external_key
+ WHERE NOT sqlc.arg(homepage)::boolean AND s.active AND NOT s.delisted AND s.platform_code='steam'
+  AND b.effective_until IS NULL AND b.purpose='steam' AND b.effective_from<=transaction_timestamp()
+  AND d.market='us' AND d.locale='en' AND d.kind='free' AND NOT game_steam_demo(s.id)
+ ORDER BY s.id,d.day DESC,d.observed_at DESC,d.observation_id DESC,d.binding_id DESC
+), free_sources AS MATERIALIZED (
+ SELECT s.game_id FROM game_sources s WHERE NOT sqlc.arg(homepage)::boolean AND s.active AND NOT s.delisted AND s.free_distribution
+ UNION
+ SELECT game_id FROM steam_free WHERE value='true'::jsonb
 ), lanes(kind,slot,ranking,id) AS (
  SELECT 'recent','',row_number() OVER (ORDER BY x.first_published_at DESC,x.public_id),x.id FROM (
   SELECT id,first_published_at,public_id FROM game_channel_public WHERE first_published_at IS NOT NULL
@@ -256,7 +269,7 @@ WITH settings AS (
  UNION ALL
  SELECT 'free','',row_number() OVER (ORDER BY x.first_published_at DESC,x.public_id),x.id FROM (
   SELECT g.id,g.first_published_at,g.public_id FROM game_channel_public g WHERE NOT sqlc.arg(homepage)::boolean AND
-  (game_free_distribution(g.id) OR EXISTS (SELECT 1 FROM markets q WHERE q.game_id=g.id AND q.price->>'state'='free'))
+  (g.id IN (SELECT game_id FROM free_sources) OR EXISTS (SELECT 1 FROM markets q WHERE q.game_id=g.id AND q.price->>'state'='free'))
   ORDER BY first_published_at DESC NULLS LAST,public_id LIMIT 4) x
  UNION ALL
  SELECT 'trending','',row_number() OVER (ORDER BY h.score DESC,g.public_id),g.id
@@ -268,7 +281,7 @@ SELECT l.kind,l.slot::text AS slot,l.ranking,(game_channel_card(g.id,g.public_id
  CASE l.kind WHEN 'offers' THEN d.price WHEN 'free' THEN free.price END)
  || jsonb_build_object('heat_score',round(h.score::numeric/64000000)::bigint)
  || CASE WHEN p.homepage THEN '{}'::jsonb ELSE jsonb_build_object(
-  'free_distribution',game_free_distribution(g.id) OR l.kind='free',
+  'free_distribution',g.id IN (SELECT game_id FROM free_sources) OR l.kind='free',
   'portrait',game_public_image(g.id,p.locale,'portrait'),'background',game_public_image(g.id,p.locale,'background')) END)::jsonb AS payload
 FROM lanes l JOIN game_channel_public g ON g.id=l.id CROSS JOIN settings p
 JOIN facts f ON f.id=g.id
@@ -295,7 +308,6 @@ WITH events AS (
   (e.language=CASE sqlc.arg(locale)::text WHEN 'zh' THEN 6 ELSE 0 END) DESC,e.observed_at DESC,e.id
 ), recent AS (
  SELECT * FROM events WHERE NOT suppressed AND url<>''
- ORDER BY published_at DESC,gid DESC,public_id
 ), diversified AS (
  SELECT *,row_number() OVER (PARTITION BY game_id ORDER BY published_at DESC,gid DESC) AS per_game FROM recent
 ), picked AS (

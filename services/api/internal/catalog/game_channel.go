@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -77,6 +78,7 @@ func (m ChannelMarket) referencePrices(ctx context.Context, q *dbgen.Queries, lo
 		if json.Unmarshal(row.Price, &quote) != nil {
 			return ErrUnavailable
 		}
+		maincache.LimitExpiry(ctx, quote.ConfirmedAt.Add(48*time.Hour))
 		prices[row.PublicID] = &quote
 	}
 	for _, g := range cards {
@@ -89,7 +91,7 @@ func (m ChannelMarket) referencePrices(ctx context.Context, q *dbgen.Queries, lo
 }
 
 func (s *Service) ReferencePrices(ctx context.Context, m ChannelMarket, locale string, cards []*GameCard) error {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	return m.referencePrices(ctx, database.PublicQueries(ctx, s.pool), locale, time.Now(), cards)
 }
@@ -413,7 +415,7 @@ func (s *Service) GameDirectory(ctx context.Context, market ChannelMarket, c Cha
 	if s.pool == nil {
 		return GameDirectoryPage{}, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	q := database.PublicQueries(ctx, s.pool)
 	if !c.recentDirectory() {
@@ -526,6 +528,9 @@ func (s *Service) channelCards(ctx context.Context, q *dbgen.Queries, market Cha
 		if err != nil {
 			return ChannelPage[GameCard]{}, err
 		}
+		if card.Price != nil {
+			maincache.LimitExpiry(ctx, card.Price.ConfirmedAt.Add(48*time.Hour))
+		}
 		result.Items = append(result.Items, card)
 	}
 	if !comparison {
@@ -625,7 +630,7 @@ func (s *Service) gameDiscovery(ctx context.Context, market ChannelMarket, local
 	if s.pool == nil {
 		return GameChannel{}, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
 	tx, q, err := s.channelRead(ctx)
 	if err != nil {
@@ -645,6 +650,9 @@ func (s *Service) gameDiscovery(ctx context.Context, market ChannelMarket, local
 		card, err := s.decodeGameCard(r.Payload)
 		if err != nil {
 			return GameChannel{}, err
+		}
+		if card.Price != nil {
+			maincache.LimitExpiry(ctx, card.Price.ConfirmedAt.Add(48*time.Hour))
 		}
 		if lane := lanes[r.Kind]; lane != nil {
 			*lane = append(*lane, card)
@@ -699,9 +707,12 @@ func (s *Service) gameDiscovery(ctx context.Context, market ChannelMarket, local
 
 func (s *Service) PromotedGame(ctx context.Context, market ChannelMarket, locale, id string, requireEligible bool) (GameCard, error) {
 	country, _, egress := market.scope()
-	raw, err := database.PublicQueries(ctx, s.pool).PromotedGameCard(ctx, dbgen.PromotedGameCardParams{PublicID: id, Locale: locale, Language: steamLocale(locale), Country: country, Egress: egress, RequireEligible: requireEligible})
+	rows, err := database.PublicQueries(ctx, s.pool).PromotedGameCards(ctx, dbgen.PromotedGameCardsParams{PublicIds: []string{id}, Locale: locale, Language: steamLocale(locale), Country: country, Egress: egress, RequireEligible: requireEligible})
 	if err != nil {
 		return GameCard{}, classify(err)
 	}
-	return s.decodeGameCard(raw)
+	if len(rows) == 0 {
+		return GameCard{}, ErrNotFound
+	}
+	return s.decodeGameCard(rows[0].Card)
 }
