@@ -122,9 +122,13 @@ func TestSupportGateway(t *testing.T) {
 	call("", "", reply, 200)
 	call("operator", base+"/resolve", `{"revision":5,"body":"fixed"}`, 200)
 	q := dbgen.New(a.pool)
-	b, err := q.InboxPage(t.Context(), dbgen.InboxPageParams{Owner: a.id, FilterBy: "system", PageSize: 20})
+	b, err := q.InboxPage(t.Context(), dbgen.InboxPageParams{Owner: a.id, FilterBy: "all", PageSize: 20})
 	if err != nil || strings.Count(string(b), id) != 2 || strings.Contains(string(b), "internal-secret") {
 		t.Fatal(string(b), err)
+	}
+	system, err := q.InboxPage(t.Context(), dbgen.InboxPageParams{Owner: a.id, FilterBy: "system", PageSize: 20})
+	if err != nil || strings.Contains(string(system), id) {
+		t.Fatal("support message in system category", err)
 	}
 	reopen := fmt.Sprintf(`{"action":"reopen","id":"%s","revision":5,"token":"%s"}`, id, uuid.NewV7())
 	call("", "", reopen, 400)

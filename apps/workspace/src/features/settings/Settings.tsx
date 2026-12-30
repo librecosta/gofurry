@@ -177,7 +177,7 @@ function GalleryFields({ locale }: { locale: Locale }) {
             ]}
           />
         </Row>
-        <Row label={zh ? '上传元数据' : 'Upload metadata'}>
+        <Row label={zh ? '上传元数据' : 'Upload metadata'} hint={zh ? '仅用于此浏览器中的当前账号。' : 'Only for this account in this browser.'}>
           <PrivacyField hideLabel locale={locale} value={p.privacy} onChange={v => p.update('privacy', v)} />
         </Row>
         <Row label={images.view}>

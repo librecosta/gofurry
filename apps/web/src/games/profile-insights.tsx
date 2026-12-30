@@ -9,6 +9,7 @@ import { Button, InternalLink, Link } from '../main/ui/actions'
 import { SegmentedControl } from '../main/ui/choices'
 import { Metric, Table } from '../main/ui/data-display'
 import { SectionHeader } from '../main/ui/editorial'
+import { MarketField, type PageMarket } from './page-market'
 import { SelectField } from '../main/ui/picker-fields'
 import type { TimeSeriesChart as Chart } from '../main/ui/time-series-chart'
 import chartStyles from '../main/ui/time-series-chart.module.scss'
@@ -186,7 +187,7 @@ function Timeline({ data, page }: { data: Insights; page: ReadyProfile }) {
         <span className={styles.eventIcon}><Icon size={16} aria-hidden /><span className={styles.accessible}>{c[event.kind]}</span></span>
         <div>
           {newsArticleID(article) ? <InternalLink variant="footer"
-            to={entityPath('games', profile.public_id, profile.slug, locale)} search={{ article }} hash="news">{event.title}</InternalLink>
+            to={entityPath('games', profile.public_id, profile.slug, locale)} search={prev => ({ market: 'market' in prev ? prev.market : undefined, article })} hash="news">{event.title}</InternalLink>
             : external ? <Link href={external} variant="footer" externalIcon target="_blank">{event.title}</Link>
               : <strong>{event.title}</strong>}
           {event.detail && <span className={styles.eventDetail}>{event.detail}</span>}
@@ -197,9 +198,9 @@ function Timeline({ data, page }: { data: Insights; page: ReadyProfile }) {
   </section>
 }
 
-function Charts({ data, playerData, page, source, market, setMarket, rangeControl, loading }: {
+function Charts({ data, playerData, page, source, market, selection, rangeControl, loading }: {
   data?: Insights; playerData?: Insights; page: ReadyProfile; source: GameSource; market: Country
-  setMarket: (market: Country) => void; rangeControl: React.ReactNode; loading: React.ReactNode
+  selection: PageMarket; rangeControl: React.ReactNode; loading: React.ReactNode
 }) {
   const { locale } = page
   const m = profileCopy[locale]
@@ -240,8 +241,7 @@ function Charts({ data, playerData, page, source, market, setMarket, rangeContro
     <section className={styles.section}>
       <div className={styles.heading}>
         <SectionHeader title={m.history} variant="compact" />
-        <SelectField size="compact" label={m.market} hideLabel value={market} options={marketOptions}
-          onValueChange={next => { const option = marketOptions.find(item => item.value === next); if (option) setMarket(option.value) }} />
+        <MarketField locale={locale} label={m.market} market={market} selection={selection} />
       </div>
       <div className={styles.currentPrice}><Price source={source} market={market} locale={locale} /></div>
       <TimeSeriesChart title={m.history} scope={source.external_key + '/' + market} dates={priceDates}
@@ -271,8 +271,8 @@ export type InsightsSample = (app: string, market: Country, range: number) => In
 export type InsightsCache = Map<string, { data: Insights; expiresAt: number }>
 const insightsReuseMs = 60_000
 
-export default function ProfileInsights({ page, sources, market, onMarketChange, sample, cache }: {
-  page: ReadyProfile; sources: GameSource[]; market: Country; onMarketChange: (market: Country) => void; sample?: InsightsSample; cache: InsightsCache
+export default function ProfileInsights({ page, sources, market, selection, sample, cache }: {
+  page: ReadyProfile; sources: GameSource[]; market: Country; selection: PageMarket; sample?: InsightsSample; cache: InsightsCache
 }) {
   const { id, locale } = page
   const m = profileCopy[locale]
@@ -333,7 +333,7 @@ export default function ProfileInsights({ page, sources, market, onMarketChange,
         {' · '}{c.coverage} {stats.days}/30</> : '\u00a0'}</p>
     </section>
     <Charts data={data} playerData={playerData} page={page} source={source} market={market}
-      setMarket={onMarketChange} rangeControl={rangeControl} loading={result?.key === key
+      selection={selection} rangeControl={rangeControl} loading={result?.key === key
         ? <div role="status" className={styles.chartLoading}><p>{m.historyError}</p>
           <Button size="compact" variant="secondary" onClick={() => { setResult(undefined); retry(value => value + 1) }}>{m.retry}</Button></div>
         : <span role="status">{m.loading}</span>} />

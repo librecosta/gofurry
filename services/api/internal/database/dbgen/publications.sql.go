@@ -96,7 +96,9 @@ WITH visible AS NOT MATERIALIZED (
     SELECT id, number, topic, priority, entry, version, episode, day_number, owner, tier, texts, published_at, expires_at, withdrawn_at, resolved_at, ticket, ticket_event, community_ref, community_key, read_at FROM visible e
     WHERE ($3::uuid IS NULL OR e.id=$3)
         AND CASE $4::text WHEN 'unread' THEN read_at IS NULL
-            WHEN 'official' THEN topic IN ('announcement','update') WHEN 'system' THEN topic IN ('storage','ticket','governance','community') ELSE true END
+            WHEN 'official' THEN topic='announcement'
+            WHEN 'system' THEN e.id IN (SELECT m.id FROM message_index($1) m WHERE m.source='system')
+            ELSE true END
         AND ($5::bigint=0 OR e.number<$5)
     ORDER BY number DESC LIMIT $2::int+1
 ), items AS (

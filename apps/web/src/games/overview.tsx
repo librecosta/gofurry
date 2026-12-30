@@ -10,6 +10,7 @@ import { GameUpdates, UpcomingGames } from './discovery-lists'
 import { GameCard } from './game-card'
 import { GameShowcase } from './game-showcase'
 import { GenreLinks } from './genre-links'
+import { usePageMarket } from './page-market'
 import { SteamRankings } from './steam-rankings'
 import { deliverOverview, type Page } from './load'
 import styles from './overview.module.scss'
@@ -49,6 +50,7 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
   const labels = copy[locale]
   const directory = gamePath('directory', locale)
   const games = { locale }
+  const rankingMarket = usePageMarket('ranking_market')
   const delivery = usePromotions(page)
   const { advertising: ads = [], showcase = [] } = delivery ?? {}
   const all = (criteria: Criteria) => ({ label: labels.all, href: directory + criteriaQuery(criteria), internal: true })
@@ -105,6 +107,6 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
       </section>}
     </aside>
     {/* Observe the rankings only after the showcase has established the page height. */}
-    <div id="steam-rankings" className={styles.rankings}>{delivery && <SteamRankings {...games} />}</div>
+    <div id="steam-rankings" className={styles.rankings}>{delivery && <SteamRankings {...games} selection={rankingMarket} />}</div>
   </div>
 }

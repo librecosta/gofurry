@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { useLocation } from '@tanstack/react-router'
-import { changeInbox, noticeText, type Notice } from '@gofurry/account/notifications'
+import { useSubscriptionRefresh, changeInbox, noticeText, type Notice } from '@gofurry/account/notifications'
 import { ChatsIcon } from '@phosphor-icons/react/dist/ssr/Chats'
 import { HeadsetIcon } from '@phosphor-icons/react/dist/ssr/Headset'
 import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/ssr/PaperPlaneTilt'
@@ -127,11 +127,13 @@ function More({ label, children }: { label: string; children: React.ReactNode })
 
 export function MessageCenter({ id }: { id?: string }) {
   const { session, t, locale, mode } = useCommunity()
+  const [subscription, refresh] = useReducer(version => version + 1, 0)
+  useSubscriptionRefresh(refresh)
   const key = new URLSearchParams(useLocation().searchStr).get('source')
   const source = key && key !== 'mine' && Object.hasOwn(sections, key) ? (key as Source) : undefined
   return session ? (
     <Workspace
-      key={[session, locale, mode, id, source].join('/')}
+      key={[session, locale, mode, id, source, subscription].join('/')}
       session={session}
       id={id}
       initial={source}

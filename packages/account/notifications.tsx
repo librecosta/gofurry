@@ -1,3 +1,4 @@
+import { announce, browserEvents } from './events'
 import { useState, useEffect, useSyncExternalStore } from 'react'
 import { accountPath, accountText } from './profile'
 import { BellIcon, StarIcon, SquaresFourIcon, ShieldCheckIcon, SealCheckIcon } from '@phosphor-icons/react'
@@ -64,17 +65,42 @@ export function destination(n: Notice, l: Locale) {
   return inboxPath(l) + '/' + n.id
 }
 
-// One page-local invalidation channel. Only explicit writes refresh mounted views.
+// Share only an invalidation hint. Fetch the authorized summary in each document.
+const subscriptions = 'gf-inbox-preferences'
+let bus: ReturnType<typeof browserEvents> | undefined
+let listeners = 0
+function invalidate() {
+  generation++
+  changes.dispatchEvent(new Event('change'))
+}
+export function useSubscriptionRefresh(refresh: () => void) {
+  useEffect(() => {
+    const subscription = browserEvents(subscriptions, refresh)
+    return () => subscription.close()
+  }, [refresh])
+}
 const changes = new EventTarget()
 const subscribe = (f: () => void) => {
+  if (listeners === 0) bus = browserEvents(subscriptions, invalidate)
+  listeners++
   changes.addEventListener('change', f)
-  return () => changes.removeEventListener('change', f)
+  return () => {
+    changes.removeEventListener('change', f)
+    listeners--
+    if (listeners === 0) {
+      bus?.close()
+      bus = undefined
+    }
+  }
 }
 let generation = 0
 export async function changeInbox(session: string, data: object) {
   await write(session, 'me/notifications', 'POST', data)
-  generation++
-  changes.dispatchEvent(new Event('change'))
+  invalidate()
+  if ('action' in data && data.action === 'preferences') {
+    if (bus) bus.post()
+    else announce(subscriptions)
+  }
 }
 const pending = new Map<string, Promise<Inbox>>()
 function load(session: string, query: string, version: number) {

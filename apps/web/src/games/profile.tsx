@@ -15,6 +15,7 @@ import { InteractionDwell } from '../navigation/site-interactions'
 import { gamePath } from './data'
 import { profileCopy } from './profile-copy'
 import { useStoreRegion } from '../preferences'
+import { usePageMarket, type PageMarket } from './page-market'
 import { priceMarkets, type Country } from './markets'
 import { marketOffer, newsArticleID, profileMediaURL, profileTab, profileTabs, storyURL, utcDate, validApp, type NewsArticle, type Profile, type ProfileTab, type PublicGameGallery, type Story } from './profile-data'
 import Insights, { type InsightsCache, type InsightsSample } from './profile-insights'
@@ -65,7 +66,7 @@ function News({ profile, page, articleID }: { profile: Profile; page: ReadyProfi
       <div>
         {newsArticleID(item.article_id) ? <InternalLink className={styles.newsTitle} variant="footer"
           to={entityPath('games', profile.public_id, profile.slug, page.locale)}
-          search={{ article: item.article_id }} hash="news" lang={item.locale}>{item.title}</InternalLink>
+          search={prev => ({ market: 'market' in prev ? prev.market : undefined, article: item.article_id })} hash="news" lang={item.locale}>{item.title}</InternalLink>
           : <MainLink className={styles.newsTitle} variant="footer" externalIcon href={href} target="_blank">{item.title}</MainLink>}
         <p className={styles.newsMeta}><span>Steam</span><time dateTime={item.published_at}>{utcDate(item.published_at, page.locale)}</time>
           {newsArticleID(item.article_id) && <MainLink variant="footer" externalIcon href={href} target="_blank">{page.locale === 'zh' ? '原文' : 'Original'}</MainLink>}
@@ -101,21 +102,22 @@ function PublishedProfile({ page }: { page: ReadyProfile }) {
   const navigate = useNavigate()
   const location = useLocation()
   const params = new URLSearchParams(location.searchStr)
+  const market = usePageMarket('market')
   const article = params.get('article')
   const articleID = newsArticleID(article) ? article : undefined
   const tab = articleID || location.hash === 'news' ? 'news' : profileTab(params.get('tab'))
-  return <GameProfileComposition page={page} ads={ads} tab={tab} articleID={articleID}
-    mediaPath={{ to: '.', search: { tab: 'media' } }}
+  return <GameProfileComposition page={page} selection={market} ads={ads} tab={tab} articleID={articleID}
+    mediaPath={{ to: '.', search: { tab: 'media', market: market.selected } }}
     loadMedia={after => readGameGallery({ data: { id, locale, after } })}
     onTabChange={next => {
-      if (tab !== next) void navigate({ to: '.', search: next === 'overview' ? {} : { tab: next }, hash: '', resetScroll: false })
+      if (tab !== next) void navigate({ to: '.', search: { market: market.selected, tab: next === 'overview' ? undefined : next }, hash: '', resetScroll: false })
     }} />
 }
 
-export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadMedia, mediaPath, insightSample, articleID }: {
+export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadMedia, mediaPath, insightSample, articleID, selection }: {
   page: ReadyProfile; tab: ProfileTab; onTabChange: (tab: ProfileTab) => void; ads?: Delivery[]; articleID?: string
   loadMedia: (after: string) => Promise<PublicGameGallery | null>
-  mediaPath?: { to: string; search: { tab: 'media' } }; insightSample?: InsightsSample
+  selection?: PageMarket; mediaPath?: { to: string; search: { tab: 'media'; market?: Country } }; insightSample?: InsightsSample
 }) {
   const { profile, id, locale } = page
   const zh = locale === 'zh'
@@ -126,8 +128,9 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
   const labels = { overview: m.about, media: m.media, information: m.details, insights: m.insights, news: m.news, reviews: zh ? '评价' : 'Reviews' }
   const context = { profile, locale }
   const stores = priceMarkets(locale, useStoreRegion())
-  const [selectedMarket, setMarket] = useState<Country>()
-  const market = selectedMarket ?? stores.find(country => steam.some(source => marketOffer(source, country).quote)) ?? stores[0]
+  const [sample, change] = useState<Country>()
+  const choice = selection ?? { selected: sample, change }
+  const market = choice.selected ?? stores.find(country => steam.some(source => marketOffer(source, country).quote)) ?? stores[0]
   const insightsCache = useRef<InsightsCache>(new Map())
   const viewMedia = zh ? '查看全部媒体' : 'View all media'
   const mediaLink = mediaPath ? <InternalLink variant="section" {...mediaPath} resetScroll={false}>{viewMedia}</InternalLink>
@@ -143,7 +146,7 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
     <div className={styles.layout}>
       {profile.sources.length > 0 && <div className={styles.railTop}>
         <RestrictedActions value={restricted}>
-          <DistributionChannels {...context} market={market} onMarketChange={setMarket} />
+          <DistributionChannels {...context} market={market} selection={choice} />
         </RestrictedActions>
       </div>}
       <div className={styles.content}>
@@ -160,7 +163,7 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
             </>}
             {tab === 'information' && <GameInformation profile={profile} locale={locale} />}
             {!restricted && tab === 'insights' && (steam.length
-              ? <Insights page={page} sources={steam} market={market} onMarketChange={setMarket}
+              ? <Insights page={page} sources={steam} market={market} selection={choice}
                 sample={insightSample} cache={insightsCache.current} />
               : <p className={styles.muted}>{m.noSteam}</p>)}
             {!restricted && tab === 'reviews' && <Reviews kind="game" target={id} />}

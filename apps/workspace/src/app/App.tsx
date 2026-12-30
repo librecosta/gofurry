@@ -107,10 +107,10 @@ export function App({ initialPath, origin }: { initialPath: string; origin: stri
     () => true,
     () => false,
   )
-  const device = useDeviceGallery()
   const { locale } = preferences
   const href = locale === 'zh' ? '/zh/account' : '/account'
   const account = useCurrentAccount(() => location.assign(href))
+  const device = useDeviceGallery(account.entry.profile?.uid)
   return (
     <GalleryPreferences.Provider value={device}>
       {article ? (

@@ -28,6 +28,7 @@ async function fixture(page: Page) {
     cancelled = 0,
     tag = 'first'
   await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+  await page.route('**/api/v1/me/notifications*', r => r.fulfill({ json: { unread: false, items: [] } }))
   await page.route('**/api/v1/me', (r) => r.fulfill({ json: { ...profile, session_tag: tag } }))
   await page.route('**/api/v1/gallery/tags', route => route.fulfill({ json: { tags: [] } }))
   await page.route('**/api/v1/gallery/images**', route => route.fulfill({ json: {
@@ -639,7 +640,11 @@ for (const mode of ['keep', 'location', 'clear']) {
   test(
     'private metadata ' + mode + ' handles orientation, GPS, nested rights, thumbnails and camera time',
     async ({ page }) => {
-      await page.addInitScript(m => localStorage.setItem('gofurry.workspace.gallery.privacy', m), mode)
+      await page.addInitScript(({ uid, mode }) => {
+        localStorage.setItem('gofurry.workspace.gallery.privacy', 'clear')
+        localStorage.setItem('gofurry.workspace.gallery.privacy.v1.99999999', 'clear')
+        if (mode !== 'keep') localStorage.setItem('gofurry.workspace.gallery.privacy.v1.' + uid, mode)
+      }, { uid: profile.uid, mode })
       const f = await fixture(page)
       await select(page).setInputFiles(file('privacy.jpg'))
       await confirmUpload(page, 1)
@@ -699,7 +704,7 @@ test('private cleaning refuses unsupported originals without blocking animation 
   expect(f.bodies.get('1-original')!.includes('Secret')).toBe(false)
   for (const { original } of f.requests)
     expect(original.animation).toMatchObject({ frames: 2, duration_ms: 200 })
-  expect(await page.evaluate(() => localStorage.getItem('gofurry.workspace.gallery.privacy'))).toBeNull()
+  expect(await page.evaluate(uid => localStorage.getItem('gofurry.workspace.gallery.privacy.v1.' + uid), profile.uid)).toBeNull()
 })
 
 test('private metadata in WebP preserves camera-local time or removes it and rejects invalid dates', async ({

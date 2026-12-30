@@ -6,7 +6,7 @@ import { Button } from '../main/ui/actions'
 import { FilterChip, SegmentedControl } from '../main/ui/choices'
 import { Dialog, DialogClose } from '../main/ui/dialogs'
 import { TextField } from '../main/ui/fields'
-import { SelectField } from '../main/ui/picker-fields'
+import { MarketField } from './page-market'
 import { LanguageFilters } from '../navigation/directory-filters'
 import { siteLanguageLimit, siteLanguageName } from '../navigation/site-language'
 import type { Locale } from '../locale-path'
@@ -108,9 +108,9 @@ function PriceFilter({ value, locale, onChange }: Pick<FilterProps, 'value' | 'l
   const amount = (minor?: string) => minor === undefined ? '' : String(Number(minor) / 100)
   return <FilterGroup label={copy.price}>
     <div className={styles.price}>
-      <SelectField label={m.market} options={markets} value={market.value} onValueChange={market => {
-        if (market) onChange({ market, min_price: undefined, max_price: undefined })
-      }} size="compact" />
+      <MarketField label={m.market} hideLabel={false} locale={locale} market={market.value}
+        selection={{ selected: value.market ? market.value : undefined,
+          change: market => onChange({ market, min_price: undefined, max_price: undefined }) }} />
       <SegmentedControl label={copy.price} value={value.price ?? 'all'}
         choices={(['all', 'free', 'discount'] as const).map(key => ({ value: key, label: copy[key] }))}
         onChange={price => onChange({ price: price === 'all' ? undefined : price })} />

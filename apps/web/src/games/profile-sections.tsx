@@ -13,14 +13,14 @@ import { ButtonLink, Link as ExternalLink } from '../main/ui/actions'
 import { Table, Tag } from '../main/ui/data-display'
 import { SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
-import { SelectField } from '../main/ui/picker-fields'
+import { MarketField, type PageMarket } from './page-market'
 import { SharePopover } from '../main/ui/share-popover'
 import { gameOutbound } from '../navigation/site-interactions'
 import { displayCopy, gamePath, stores } from './data'
 import { GameCard, GameGenres, GamePlatforms, GamePrice } from './game-card'
 import { text } from './messages'
 import { profileCopy } from './profile-copy'
-import { countries, type Country, marketOptions } from './markets'
+import { countries, type Country } from './markets'
 import { marketOffer, money, profileMediaURL, sourceURL, utcDate, type Profile } from './profile-data'
 import styles from './profile.module.scss'
 
@@ -65,8 +65,8 @@ export function GameIdentity({ profile, locale, origin }: Context & { origin: st
   </header>
 }
 
-export function DistributionChannels({ profile, locale, market, onMarketChange }: Context & {
-  market: Country; onMarketChange: (value: Country) => void
+export function DistributionChannels({ profile, locale, market, selection }: Context & {
+  market: Country; selection: PageMarket
 }) {
   const zh = locale === 'zh'
   const m = profileCopy[locale]
@@ -77,8 +77,7 @@ export function DistributionChannels({ profile, locale, market, onMarketChange }
   return <section className={styles.distribution} aria-label={m.stores}>
     <div className={styles.railHeading}>
       <SectionHeader title={m.stores} variant="compact" />
-      {steam && <SelectField label={m.market} hideLabel size="compact" options={marketOptions} value={market}
-        onValueChange={value => { const next = marketOptions.find(option => option.value === value); if (next) onMarketChange(next.value) }} />}
+      {steam && <MarketField locale={locale} label={m.market} market={market} selection={selection} />}
     </div>
     <ul className={styles.stores}>{profile.sources.map(source => {
       const code = stores.find(item => item === source.platform_code)

@@ -99,6 +99,22 @@ test('confirmation opens without disclosing restricted data and resets on dismis
   await expect(page.getByText('Restricted artwork')).toBeVisible()
 })
 
+test('a late enable response cannot undo SFW and acceptance still allows an explicit resume', async ({ context }) => {
+  await setContentMode(context.request, preview, 'NSFW')
+  const previous = (await context.cookies(preview)).find(c => c.name === 'gf-nsfw-confirmation')!
+  await setContentMode(context.request, preview, 'SFW')
+  // Simulate a delayed response setting only the signed preference.
+  await context.addCookies([previous])
+  const endpoint = preview + mainContentEndpoint
+  const result = await (await context.request.get(endpoint)).json()
+  expect(result.mode).toBe('SFW')
+  expect(result.expiresAt).toBeGreaterThan(Date.now())
+  const resume = await context.request.post(endpoint, { headers: { Origin: preview }, data: { mode: 'NSFW' } })
+  expect(resume.status()).toBe(204)
+  expect((await (await context.request.get(endpoint)).json()).mode).toBe('NSFW')
+  await setContentMode(context.request, preview, 'SFW')
+})
+
 test('long-lived tabs recheck signed mode without reloading the document', async ({ context, page }) => {
   await setContentMode(context.request, preview, 'NSFW')
   await page.clock.install()

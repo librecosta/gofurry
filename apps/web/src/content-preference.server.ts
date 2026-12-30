@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { deleteCookie, getCookie, getRequestUrl, setCookie } from '@tanstack/react-start/server'
 import type { MainContentPreference } from './content-preference'
 import { contentAccessVersion, renewalWindowSeconds } from './content-preference'
@@ -19,6 +19,17 @@ function requestOrigin() {
   return request.host === new URL(configured).host ? configured : undefined
 }
 
+// A new generation can demote the mode only. It never grants or destroys acceptance.
+function browserScope(origin: string) {
+  const prefix = origin.startsWith('https://') ? '__Host-' : ''
+  const name = prefix + 'gf_content_scope'
+  const raw = getCookie(name)
+  const session = !!getCookie(prefix + 'gf_session')
+  const expired = raw?.startsWith('u') && !session
+  const scope = raw && /^[ug][\w-]{42}$/.test(raw) ? raw.slice(1) : '0'.repeat(42)
+  return { name, scope, session, expired }
+}
+
 function nowSeconds() { return Math.floor(Date.now() / 1000) }
 
 function sign(payload: string, origin: string) {
@@ -26,31 +37,33 @@ function sign(payload: string, origin: string) {
   return createHmac('sha256', Buffer.from(key, 'base64url')).update(origin).update('\n').update(payload).digest('base64url')
 }
 
-function verify(origin: string): (Acceptance & { termsID: string }) | undefined {
+function verify(origin: string): (Acceptance & { termsID: string; demoted: boolean }) | undefined {
   const cookie = getCookie(confirmationCookie)
   if (!cookie || cookie.length > 512) return
   const [payload, signature, extra] = cookie.split('.')
   if (!payload || extra !== undefined || !/^[\w-]+$/.test(payload) || !signature || !/^[\w-]{43}$/.test(signature)) return
   if (!timingSafeEqual(Buffer.from(signature), Buffer.from(sign(payload, origin)))) return
   try {
-    const { mode, ageConfirmed, termsAccepted, termsID, issuedAt, expiresAt } = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))
+    const { mode, ageConfirmed, termsAccepted, termsID, issuedAt, expiresAt, signedIn, scope = '0'.repeat(42) } = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))
     const now = nowSeconds()
     if ((mode === 'NSFW' || mode === 'SFW') && ageConfirmed === true && termsAccepted === true && typeof termsID === 'string' && termsID.length > 0 &&
         Number.isSafeInteger(issuedAt) && issuedAt <= now && Number.isSafeInteger(expiresAt) &&
         expiresAt <= issuedAt + maxAge && expiresAt > now) {
-      return { mode, issuedAt, expiresAt, termsID }
+      const current = browserScope(origin)
+      const demoted = mode === 'NSFW' && (current.expired || (signedIn && !current.session) || scope !== current.scope)
+      return { mode: demoted ? 'SFW' : mode, issuedAt, expiresAt, termsID, demoted }
     }
   } catch {
     // Malformed credentials always use the default visibility.
   }
 }
 
-function save(origin: string, mode: MainContentPreference, accepted?: Acceptance) {
+function save(origin: string, mode: MainContentPreference, accepted?: Acceptance, scope = browserScope(origin).scope) {
   const now = nowSeconds()
   const { issuedAt, expiresAt } = accepted && accepted.expiresAt - now > renewalWindowSeconds
     ? accepted : { issuedAt: now, expiresAt: now + maxAge }
   const payload = Buffer.from(JSON.stringify({
-    mode, ageConfirmed: true, termsAccepted: true, termsID: contentAccessVersion, issuedAt, expiresAt,
+    mode, scope, signedIn: browserScope(origin).session, ageConfirmed: true, termsAccepted: true, termsID: contentAccessVersion, issuedAt, expiresAt,
   })).toString('base64url')
   setCookie(confirmationCookie, payload + '.' + sign(payload, origin), {
     path: '/', httpOnly: true, secure: origin.startsWith('https://'), sameSite: 'lax', maxAge: expiresAt - now,
@@ -68,7 +81,8 @@ export function readContentConfirmation(renew = false): Confirmation {
   if (accepted.termsID !== contentAccessVersion) {
     return mode === 'NSFW' ? { mode: 'SFW', renewalExpiresAt: expiresAt * 1000 } : { mode: 'SFW' }
   }
-  const expiry = renew && expiresAt - nowSeconds() <= renewalWindowSeconds ? save(origin, mode) : expiresAt
+  const expiry = renew && (accepted.demoted || expiresAt - nowSeconds() <= renewalWindowSeconds)
+    ? save(origin, mode, accepted) : expiresAt
   return { mode, expiresAt: expiry * 1000 }
 }
 
@@ -95,7 +109,13 @@ export async function changeContentPreference(request: Request) {
   const credential = verify(origin)
   const accepted = credential?.termsID === contentAccessVersion ? credential : undefined
   if (body?.mode === 'SFW') {
-    if (accepted) save(origin, 'SFW', accepted)
+    // An older enable/renewal response arriving later cannot undo a downgrade.
+    const { name, session } = browserScope(origin)
+    const scope = randomBytes(32).toString('base64url').slice(0, 42)
+    setCookie(name, (session ? 'u' : 'g') + scope, {
+      path: '/', httpOnly: true, secure: origin.startsWith('https://'), sameSite: 'lax', maxAge: 400 * day,
+    })
+    if (accepted) save(origin, 'SFW', accepted, scope)
     else if (credential) deleteCookie(confirmationCookie, {
       path: '/', httpOnly: true, secure: origin.startsWith('https://'), sameSite: 'lax',
     })

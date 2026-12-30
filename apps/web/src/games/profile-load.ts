@@ -14,7 +14,7 @@ import { defaultLocale } from '../locale-path'
 import type { Locale } from '../locale-path'
 import { publicSlug, type List } from './data'
 import { galleryCursor, selectPublishedGallery } from './published-media'
-import { countries, type Country } from './markets'
+import { countries, isMarket, type Country } from './markets'
 import { newsArticleID, profileMediaURL, profileTab, storyURL, validApp, type NewsArticle, type Insights, type Profile, type Related, type Story } from './profile-data'
 
 type Identity = { id: string; locale: Locale }
@@ -143,7 +143,12 @@ export async function loadGameProfile(params: CatalogParams, pathname: string, s
   if (result.state !== 'ready') return { state: 'unavailable', locale, id }
   const canonicalPath = entityPath('games', id, result.profile.slug, locale)
   const tab = profileTab(paramsSearch.get('tab'))
-  const articlePath = articleID ? '?article=' + articleID + '#news' : tab === 'overview' ? '' : '?tab=' + tab
+  const local = new URLSearchParams()
+  const market = paramsSearch.get('market')
+  if (isMarket(market)) local.set('market', market)
+  if (articleID) local.set('article', articleID)
+  else if (tab !== 'overview') local.set('tab', tab)
+  const articlePath = (local.size ? '?' + local : '') + (articleID ? '#news' : '')
   if (pathname !== canonicalPath) throw redirect({ href: withCampaign(canonicalPath + articlePath, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   const fullArticle = articleID && !result.profile.restricted ? await readGameArticle({ data: { id, locale, article: articleID }, signal }) : undefined
   return { ...result, locale, id, articleID, article: fullArticle }

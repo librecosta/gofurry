@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { checkSessionFailure } from '../../account/client'
 import type { ProductTier } from '../../account/profile'
 import { CurrentAccount, signIn } from '../../account/current'
 import { usePreferences } from '../../preferences'
@@ -60,6 +61,7 @@ export async function send<T>(
   })
   if (!res.ok) {
     const key = (await res.json().catch(() => null))?.error?.message
+    if (!signal?.aborted) checkSessionFailure(session, res.status, key)
     const msg: Record<string, string[]> = {
       support_active: [
         '最多同时处理 5 份投稿，请先完成或撤回一份。',

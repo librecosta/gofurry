@@ -112,13 +112,14 @@ export function SettingsPanel({ profile = false }: { profile?: boolean }) {
   const { entry } = useContext(CurrentAccount)!
   const { session, locale, t } = useCommunity()
   const controls = useContext(BrowserPreferences)!
+  const returnFocus = () => document.activeElement instanceof HTMLElement ? document.activeElement : null
   const messages = new URLSearchParams(useLocation().searchStr).get('tab') === 'messages'
   const { data, previous, error, reload } = useRead<Settings>(session ? { action: 'settings' } : null)
   useProfileRefresh(reload)
   const values = data ?? previous
   async function save(field: Field, enabled: boolean) {
     await send(locale, session, { action: 'preferences', field, enabled })
-    reload()
+    if (typeof BroadcastChannel !== 'function') reload()
     visibilityChanged()
   }
   const loaded = error ? (
@@ -176,9 +177,11 @@ export function SettingsPanel({ profile = false }: { profile?: boolean }) {
       {messages ? (
         <>
           <div className={s.group}>
+            <h2>{t('公告与更新', 'Announcements and updates')}</h2>
             <Subscriptions session={session!} />
           </div>
           <div className={s.group}>
+            <h2>{t('社区互动', 'Community interactions')}</h2>
             {loaded ??
               (values && (
                 <Toggle
@@ -199,26 +202,23 @@ export function SettingsPanel({ profile = false }: { profile?: boolean }) {
       ) : (
         <>
           <div className={s.group}>
-            <h2>{t('浏览器设置', 'Browser preferences')}</h2>
-            <p>
-              {t(
-                '以下设置仅应用于此浏览器，界面语言随页面地址切换。',
-                'These settings apply to this browser. The page address determines the language.',
-              )}
-            </p>
-            <HeaderPreferencesPanel
-              {...controls}
-              closePreferences={() =>
-                document.activeElement instanceof HTMLElement ? document.activeElement : null
-              }
-            />
+            <h2>{t('界面与显示', 'Interface and display')}</h2>
+            <p>{t('以下设置仅应用于此浏览器。语言由当前页面地址决定。',
+              'These settings apply to this browser. The page URL determines the language.')}</p>
+            <HeaderPreferencesPanel {...controls} section="display" closePreferences={returnFocus} />
           </div>
           <div className={s.group}>
-            <h2>{t('社区设置 · 当前账号', 'Community · This account')}</h2>
+            <h2>{t('浏览偏好', 'Browsing')}</h2>
+            <HeaderPreferencesPanel {...controls} section="browsing" closePreferences={returnFocus} />
+          </div>
+          <div className={s.group}>
+            <h2>{t('社区偏好', 'Community preferences')}</h2>
             {loaded ??
               (values && (
                 <Toggle
                   field="credit"
+                  description={t('跟随当前账号，仅影响新投稿，不会更改已有贡献的署名。',
+                    'Applies to new submissions on this account. Existing credits stay unchanged.')}
                   label={t('新投稿默认公开署名', 'Public credit by default on new submissions')}
                   settings={values}
                   save={save}

@@ -1,16 +1,16 @@
 .settings,
 .group {
   display: grid;
-  gap: 18px;
+  gap: 0;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }
 .settings {
-  gap: 28px;
+  gap: 26px;
 }
 .group {
   h2 {
-    margin: 0;
+    margin: 0 0 8px;
     font-size: 17px;
     font-weight: 600;
   }
@@ -20,12 +20,20 @@
     font-size: 14px;
     line-height: 1.65;
   }
-  h2 + p {
-    margin-top: -10px;
+  > p:last-child { margin-top: 6px; }
+  > div, > label {
+    min-height: 60px;
+    padding-block: 12px;
+    font-size: 15px;
+    min-width: 0;
+    &:has(+ div, + label) { border-bottom: 1px solid var(--divider); }
   }
-  & + .group {
-    padding-top: 24px;
-    border-top: 1px solid var(--divider);
+  small {
+    display: block;
+    margin-top: 4px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.6;
   }
 }
 

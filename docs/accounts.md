@@ -40,6 +40,10 @@ Use same-origin requests. Keep these responses out of shared caches, HTML loader
 
 Main reads the profile after hydration. Start and [Workspace](workspace.md) use the same account client on mount. The localized `/account` shell (overview, `profile`, `reviews`, `contributions`, `tickets`, `preferences` and `security`) is private and excluded from indexing. No user data is included in server-rendered HTML. Foreground tabs recheck after an account change or a return to the page. The `gf-account` channel only signals invalidation. Start keeps its search draft in the current tab across sign-in and consumes it on return. The UI Gallery uses isolated examples.
 
+Main language follows each tab's URL. The header and account settings share browser defaults for appearance (system unless explicitly set), [Steam market](catalog.md) and optional external-link warnings. These survive sign-out and account switches. Start and Workspace keep separate device preferences. Workspace scopes the local upload default to the [current UID](workspace.md).
+
+Community visibility, default submission credit, like messages, subscriptions and source preferences belong to the GoFurry account. Changing a default leaves individual credits and read receipts intact. Tabs send invalidation hints and fetch authorized data again. A failed account check hides the unverified snapshot until retry. See [content mode recovery](main-content-confirmation.md#credential-lifecycle).
+
 [Workspace folders](workspace.md#gallery-and-folders) and [gallery uploads](gallery-storage.md) use the same session and lifecycle checks. They require an active product account outside the closure grace period.
 
 ## Private notifications
@@ -54,7 +58,7 @@ returns up to 20 messages around a visible event or the first unread assistant
 message. Older and newer pages use the exact publication timestamp and number.
 Announcements and system messages open newest first. `message_index` applies
 `inbox_visible` and classifies deliveries using topic, ticket kind and event
-metadata. The original list and detail API remains available.
+metadata. Product updates belong to System messages. The original list filters use the same classification, with only announcement deliveries under `official`.
 
 Source preferences are private to an account. POST `pin`, `unpin`, `mute`,
 `unmute` or `hide` to `/api/v1/me/notifications` with `source` set to
@@ -211,7 +215,7 @@ and operation. A State failure denies the write.
   all its links. Revoke before reprocessing an erroneous acceptance.
   The credit preference starts off. A successful submission remembers the
   choice for future forms. Edit each accepted credit separately.
-- Send community `preferences` with one `field` (`profile`, `history`, `credit` or `likes`) and boolean `enabled`. Keep the per-ticket `credit` action separate. The private contribution list returns overall `all` and `sites` counts and a filtered `total` for `kind=site` or `kind=game`, including corrections. List URLs start at page 1. Community requests start at 0, support requests at 1.
+- Send community `preferences` with one `field` (`profile`, `history`, `credit`, `likes`, `show_membership` or `show_contribution_history`) and boolean `enabled`. Keep the per-ticket `credit` action separate. The private contribution list returns overall `all` and `sites` counts and a filtered `total` for `kind=site` or `kind=game`, including corrections. List URLs start at page 1. Community requests start at 0, support requests at 1.
 - `POST /community-data` with action `overview` and the UI locale uses the current product session and signed content mode. It returns the visible non-deleted review count and recommended subset, accepted tickets once each and their site subset, and owned ticket totals. Active includes open, in progress and waiting. Waiting counts only tickets awaiting a reply. Read capacity separately with `GET /api/v1/gallery/storage`.
 - `show_contribution_history` and `show_membership` use the same single-field community command, defaulting to true even without a preferences row. Disabled history omits contribution rows and totals from `profile`. Individual bylines remain independent. Hidden membership returns a null author tier. Owner preview at `/users/{uid}?preview=visitor` omits the session header on both public reads. Share only the canonical address.
 - Profiles default to public with written history off. A private profile

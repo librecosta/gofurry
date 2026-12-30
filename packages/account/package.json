@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./current.ts",
+    "./events": "./events.ts",
     "./notifications": "./notifications.tsx",
     "./notifications.css": "./notifications.css",
     "./client": "./client.ts",

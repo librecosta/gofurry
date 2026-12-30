@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { read, save } from './preferences'
 
 export const imageSorts = [
@@ -37,24 +37,50 @@ const defaults: GalleryOptions = {
 const keys = Object.keys(defaults) as (keyof GalleryOptions)[]
 const prefix = 'gofurry.workspace.gallery.'
 
-function initial() {
-  return Object.fromEntries(
-    keys.map(key => {
-      const raw = read(prefix + key)
-      return [key, choices[key].find(option => String(option) === raw) ?? defaults[key]]
-    }),
-  ) as GalleryOptions
+// The old shared privacy key has no reliable owner. Never import it.
+function storageKey(key: keyof GalleryOptions, uid?: number) {
+  if (key !== 'privacy') return prefix + key
+  return uid && Number.isSafeInteger(uid) && uid > 0 ? prefix + 'privacy.v1.' + uid : undefined
 }
 
-export function useDeviceGallery() {
-  const [options, set] = useState(initial)
+function load(key: keyof GalleryOptions, uid?: number) {
+  const name = storageKey(key, uid)
+  const raw = name && read(name)
+  return choices[key].find(option => String(option) === raw) ?? defaults[key]
+}
+
+function initial(uid?: number) {
+  return Object.fromEntries(keys.map(key => [key, load(key, uid)])) as GalleryOptions
+}
+
+export function useDeviceGallery(uid?: number) {
+  const [options, set] = useState(() => initial(uid))
+  const [owner, setOwner] = useState(uid)
+  // Switch before rendering the next session, retaining device-only layout choices.
+  if (owner !== uid) {
+    setOwner(uid)
+    set({ ...options, privacy: load('privacy', uid) as GalleryOptions['privacy'] })
+  }
+  useEffect(() => {
+    const key = storageKey('privacy', uid)
+    if (!key) return
+    const sync = (event: StorageEvent) => {
+      if (event.key === key) set(old => ({ ...old, privacy: load('privacy', uid) as GalleryOptions['privacy'] }))
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [uid])
   function update<K extends keyof GalleryOptions>(key: K, value: GalleryOptions[K]) {
-    if (!choices[key].some(item => item === value)) return
-    save(prefix + key, String(value))
+    const name = storageKey(key, uid)
+    if (!name || !choices[key].some(item => item === value)) return
+    save(name, String(value))
     set(old => ({ ...old, [key]: value }))
   }
   function restore() {
-    for (const key of keys) save(prefix + key, String(defaults[key]))
+    for (const key of keys) {
+      const name = storageKey(key, uid)
+      if (name) save(name, String(defaults[key]))
+    }
     set(defaults)
   }
   return { ...options, update, restore, isDefault: keys.every(k => options[k] === defaults[k]) }

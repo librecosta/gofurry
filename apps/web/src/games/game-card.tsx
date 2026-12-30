@@ -16,6 +16,8 @@ import { displayCopy, mediaURL, stores, type Game, type GameCardSummary, type Ga
 import { genrePalette } from './genre-palette'
 import { money, utcDate } from './profile-data'
 import { text } from './messages'
+import { priceMarkets, type Country } from './markets'
+import { useStoreRegion } from '../preferences'
 import styles from './game-card.module.scss'
 
 type Presentation = 'released' | 'added' | 'free' | 'offer' | 'trending' | 'upcoming' | 'updated'
@@ -54,10 +56,11 @@ export function GameGenres({ game, plain = false }: { game: CardGame; plain?: bo
   </span>)}</span>
 }
 
-export function GamePrice({ amount, locale, discount = false, showOriginal = true }: {
-  amount: NonNullable<NonNullable<Game['price_summary']>['amounts']>; locale: Locale; discount?: boolean; showOriginal?: boolean
+export function GamePrice({ amount, locale, fallbackMarket, discount = false, showOriginal = true }: {
+  amount: NonNullable<NonNullable<Game['price_summary']>['amounts']>; locale: Locale; fallbackMarket?: Country; discount?: boolean; showOriginal?: boolean
 }) {
   return <span className={styles.price}>
+    {fallbackMarket && <small>{fallbackMarket.toUpperCase()}</small>}
     {discount && amount.discount_percent > 0 && amount.initial > amount.final && <>
       <span className={styles.discount}>−{amount.discount_percent}%</span>
       {showOriginal && <del>{money(amount.initial, amount.currency, locale, 'symbol')}</del>}
@@ -68,6 +71,7 @@ export function GamePrice({ amount, locale, discount = false, showOriginal = tru
 
 export function GameCardValue({ game, presentation, locale }: { game: CardGame; presentation?: Presentation; locale: Locale }) {
   const copy = text[locale]
+  const store = useStoreRegion()
   if (presentation === 'trending') return <HeatScore value={game.heat_score} locale={locale} />
   if (presentation === 'added' && game.first_published_at) return <time dateTime={game.first_published_at}>{utcDate(game.first_published_at, locale)}</time>
   if (presentation === 'updated' && game.last_update) return <time dateTime={game.last_update}>{utcDate(game.last_update, locale)}</time>
@@ -79,7 +83,8 @@ export function GameCardValue({ game, presentation, locale }: { game: CardGame; 
   const quote = game.price_summary
   const amount = quote?.amounts
   if ((game.free_distribution || quote?.state === 'free') && presentation !== 'offer') return <strong className={styles.free}>{copy.free}</strong>
-  return amount && <GamePrice amount={amount} locale={locale} discount />
+  const fallback = store === 'auto' && quote?.store_country !== priceMarkets(locale, store)[0]
+  return amount && <GamePrice amount={amount} locale={locale} discount fallbackMarket={fallback ? quote?.store_country : undefined} />
 }
 
 const timelineLabels = {

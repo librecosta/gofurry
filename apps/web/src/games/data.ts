@@ -2,7 +2,7 @@ import { businessQuery } from '../catalog/campaign'
 import { localizedPath } from '../locale-path'
 import type { Locale } from '../locale-path'
 import type { TimelinePrecision } from '../main/ui/timeline-date'
-import { countries, type Country, type Currency } from './markets'
+import { countries, isMarket, type Country, type Currency } from './markets'
 
 export const stores = ['steam', 'itch_io', 'epic', 'gog', 'google_play', 'app_store', 'roblox', 'website', 'other'] as const
 export const systems = ['windows', 'macos', 'linux', 'android', 'ios', 'web', 'nintendo_switch', 'playstation', 'xbox'] as const
@@ -89,6 +89,8 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
     : kind === 'collections' ? ['q','sort','after'] : kind === 'members' ? ['view','after'] : []
   const seen = new Set<string>()
   for (const [key, value] of new URLSearchParams(businessQuery(raw))) {
+    if (kind === 'home' && key === 'ranking_market') continue
+    if (kind === 'directory' && key === 'market' && !isMarket(value)) continue
     if (!allowed.includes(key) || seen.has(key) || /[\p{Cc}\uFFFD]/u.test(value)) return null
     seen.add(key)
     if (key === 'q') {

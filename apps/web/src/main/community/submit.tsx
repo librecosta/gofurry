@@ -1,4 +1,5 @@
 import { accountPath } from '@gofurry/account/profile'
+import { useProfileRefresh, visibilityChanged } from './visibility'
 import { TargetPicker } from './target'
 import { ReturnToHub } from '../support-navigation'
 import { ErrorState, LoadingRegion } from '../ui/feedback'
@@ -40,21 +41,29 @@ export function Submit() {
   const params = new URLSearchParams(useLocation().searchStr)
   const initial = params.get('kind') ?? ''
   const type = Object.hasOwn(kinds, initial) ? (initial as Type) : 'site'
-  const { data, error } = useRead<Settings>(session ? { action: 'settings' } : null)
+  const { data: current, previous, error, reload } = useRead<Settings>(session ? { action: 'settings' } : null)
+  const formKey = JSON.stringify([mode, session, type, params.get('target')])
+  const [draft, setDraft] = useState<{ key: string; credit: boolean }>()
+  // A cross-tab change can initialize a pristine form, never change attribution mid-draft.
+  const started = draft?.key === formKey ? draft : undefined
+  useProfileRefresh(() => { if (!started) reload() })
+  const data = started ?? current ?? previous
   return (
-    <section className={s.page}>
+    <section className={s.page} onInputCapture={() => {
+      if (data && !started) setDraft({ key: formKey, credit: data.credit })
+    }}>
       <header className={s.pageHeader}>
         <h1>{t('内容投稿', 'Submit content')}</h1>
         <ReturnToHub />
       </header>
       {!session ? (
         <Login />
-      ) : error ? (
+      ) : error && !started ? (
         <ErrorState title={error} />
       ) : (
         data ? (
           <Form
-            key={[mode, session, type, params.get('target')].join('/')}
+            key={formKey}
             initial={type}
             original={params.get('target') ?? ''}
             preference={data.credit}
@@ -67,7 +76,7 @@ export function Submit() {
 function Form({ initial, original, preference }: { initial: Type; original: string; preference: boolean }) {
   const { t, zh } = useCommunity()
   const [type, choose] = useState(initial)
-  const [credit, setCredit] = useState(preference)
+  const [credit, setCredit] = useState<boolean>()
   return (
     <>
       <SelectField
@@ -82,7 +91,7 @@ function Form({ initial, original, preference }: { initial: Type; original: stri
         key={type}
         type={type}
         original={type === initial ? original : ''}
-        credit={credit}
+        credit={credit ?? preference}
         setCredit={setCredit}
       />
     </>
@@ -133,7 +142,10 @@ function Proposal({
     void run<{ id: string; existing?: boolean; duplicate?: Target }>({ ...payload, token: key }, (r) => {
       if (r.existing || r.duplicate) {
         setExisting(r)
-      } else location.assign(accountPath(locale, 'tickets', r.id))
+      } else {
+        visibilityChanged()
+        location.assign(accountPath(locale, 'tickets', r.id))
+      }
     })
   }
   return (

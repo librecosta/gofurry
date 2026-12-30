@@ -40,7 +40,8 @@ test('signed-in account navigation clears public metadata and restores it on Bac
 })
 
 test('one foreground read serves the menu and account route, including retries and revocation', async ({ page }) => {
-  // The synthetic session must never be revalidated against the real storage endpoint.
+  // Keep all session-tagged reads on the same simulated authority.
+  await page.route('**/api/v1/me/notifications*', r => r.fulfill({ json: { unread: false, items: [] } }))
   await page.route('**/api/v1/gallery/storage', route => route.fulfill({ json: { used_bytes: 0, limit_bytes: 2e9 } }))
   await page.route('**/community-data', route => route.fulfill({ status: 503, json: {} }))
   let reads = 0
@@ -63,7 +64,8 @@ test('one foreground read serves the menu and account route, including retries a
   const resume = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
   await resume()
   await expect.poll(() => reads).toBe(3)
-  await expect(page.getByRole('link', { name: 'Edit profile' })).toBeVisible()
+  await expect(page.getByText('LibreCosta sign-in is temporarily unavailable')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Edit profile' })).toHaveCount(0)
   await resume()
   await expect(page.getByText('Your session has expired.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Edit profile' })).toHaveCount(0)

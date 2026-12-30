@@ -13,7 +13,8 @@ import { displayCopy, mediaURL } from './data'
 import type { GameCardSummary, Game } from './data'
 import { money } from './profile-data'
 import { useStoreRegion } from '../preferences'
-import { priceMarkets, budgets, countries, marketOptions, type Country } from './markets'
+import { MarketField, type PageMarket } from './page-market'
+import { priceMarkets, budgets, countries, type Country } from './markets'
 import styles from './steam-rankings.module.scss'
 
 export type SteamRank = Omit<GameCardSummary, 'editorial_tags'> & {
@@ -42,7 +43,7 @@ const readRankings: RankingRead = async (kind, query, signal) => {
   return await response.json() as Results
 }
 
-export function SteamRankings({ locale, read = readRankings }: { locale: Locale; read?: RankingRead }) {
+export function SteamRankings({ locale, selection, read = readRankings }: { locale: Locale; selection?: PageMarket; read?: RankingRead }) {
   const id = useId()
   const region = useStoreRegion()
   const ref = useRef<HTMLElement>(null)
@@ -60,24 +61,32 @@ export function SteamRankings({ locale, read = readRankings }: { locale: Locale;
     <SectionHeader id={id} title={copy[locale].title} />
     <div className={styles.pair}>
       <Ranking key={'players-' + locale} locale={locale} visible={visible} kind="players" read={read} />
-      <Ranking key={locale + region} locale={locale} visible={visible} kind="market" read={read} />
+      <Ranking key={locale + region} locale={locale} visible={visible} kind="market" selection={selection} read={read} />
     </div>
   </section>
 }
 
-function Ranking({ locale, visible, kind, read }: {
-  locale: Locale; visible: boolean; kind: 'players' | 'market'; read: RankingRead
+function Ranking({ locale, visible, kind, read, selection }: {
+  locale: Locale; visible: boolean; kind: 'players' | 'market'; read: RankingRead; selection?: PageMarket
 }) {
   const t = copy[locale]
   const [mode, setMode] = useState<Sort>(kind === 'players' ? 'latest' : 'discount')
   const region = useStoreRegion()
-  const [market, setMarket] = useState<Country>(() => priceMarkets(locale, region)[0])
+  const [sample, change] = useState<Country>()
+  const choice = selection ?? { selected: sample, change }
+  const market = priceMarkets(locale, region, choice.selected)[0]
+  const [previousMarket, remember] = useState(market)
   const thresholds = budgets[countries[market]]
   const [budget, setBudget] = useState(thresholds[0])
   const [cursors, setCursors] = useState([''])
   const [page, setPage] = useState(0)
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<{ key: string; page: number; list?: Results }>()
+  if (previousMarket !== market) {
+    remember(market)
+    setBudget(thresholds[0])
+    first()
+  }
   const query = new URLSearchParams({ locale, sort: mode, limit: String(pageSize) })
   if (kind === 'market') query.set('market', market)
   if (mode === 'budget') query.set('budget', String(budget * 100))
@@ -127,15 +136,7 @@ function Ranking({ locale, visible, kind, read }: {
     <div className={styles.header}>
       <SectionHeader title={t[kind]} variant="compact" as="h3" />
       {kind === 'market' && <div className={styles.controls}>
-        <SelectField label={t.currency} hideLabel size="compact" value={market}
-          options={marketOptions}
-          onValueChange={value => {
-            const next = marketOptions.find(option => option.value === value)
-            if (!next || next.value === market) return
-            setMarket(next.value)
-            setBudget(next.caps[0])
-            first()
-          }} />
+        <MarketField label={t.currency} locale={locale} market={market} selection={choice} />
         {mode === 'budget' && <SelectField label={t.max} hideLabel size="compact" value={String(budget)}
           options={thresholds.map((price, i) => {
             const display = (value: number) => money(value * 100, countries[market], locale, 'symbol').replace(/\.00$/, '')

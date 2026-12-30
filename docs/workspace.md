@@ -41,7 +41,7 @@ Click to preview or, with a docked Inspector, click to inspect and double-click 
 
 [Search and filters](gallery-storage.md#search-and-organization) apply to all images in the current scope, including unloaded pages. Search waits 300 ms after typing and cancels superseded queries. Filter by all selected tags, author, source host, format, orientation and protection. The filter panel holds a draft until Apply. Remove individual applied conditions or clear filters without losing search or sort. Sort by added time, capture time, filename or size in either direction. Use Manage tags for the account library and Edit details in the preview to change author, source and tags.
 
-Review defaults to `gofurry.workspace.gallery.privacy` (keep, location or clear). A change in the dialog applies only to that batch. The [format and privacy contract](gallery-storage.md#browser-processing) describes limits and rejected combinations. Queue results group failures and duplicates. Use View image, Open folder or an explicit Move here on an existing match.
+Review reads `gofurry.workspace.gallery.privacy.v1.{uid}` for the signed-in GoFurry user in this browser (keep, location or clear). The old shared privacy key has no reliable owner and is ignored. With no UID or saved value, Review starts with Keep. A change in the dialog applies only to that batch. The [format and privacy contract](gallery-storage.md#browser-processing) describes limits and rejected combinations. Queue results group failures and duplicates. Use View image, Open folder or an explicit Move here on an existing match.
 
 Motion uses static grid and list covers. `gofurry.workspace.gallery.playback` defaults to `manual`. The optional `hover` setting waits 400 ms for a mouse, stops on selection or departure and respects reduced motion. Grid playback is exclusive. Stop returns to the cover. The viewer can play the authorized original. HEIC uses its compatible preview and retains an original download.
 
@@ -89,11 +89,11 @@ Use Download selected or Export folder for original files and JSON metadata. Sin
 ### Workspace settings
 
 - `/workspace/settings/` shares appearance, language and scroll behavior with the guest controls.
-- `/workspace/settings/gallery/` and the gallery controls share [local values](../apps/workspace/src/i18n/galleryPreferences.ts). Under `gofurry.workspace.gallery.`, `browseMode` defaults to `continuous` with `pagination` optional. `pageSize` accepts 24, 48 (default) or 96 and applies only to pagination. `imageSort` accepts the [eight list orders](gallery-storage.md#search-and-organization) and defaults to `newest`. Restore defaults affects only the open category. It leaves saved folder positions and uploads intact.
+- `/workspace/settings/gallery/` and the gallery controls share [local values](../apps/workspace/src/i18n/galleryPreferences.ts). Under `gofurry.workspace.gallery.`, `browseMode` defaults to `pagination` with `continuous` optional. `pageSize` accepts 24, 48 (default) or 96 and applies only to pagination. `imageSort` accepts the [eight list orders](gallery-storage.md#search-and-organization) and defaults to `newest`. Restore defaults affects only the open category. It leaves saved folder positions and uploads intact.
 - `/workspace/settings/storage/` shows authoritative account capacity, reservations, protected storage, active resource totals, trash usage and remaining weekly bytes and files net of reservations. The next UTC reset appears in local time.
 - `/workspace/settings/data/` shows protected usage, exports and any active overage plan. The gallery still accepts `/workspace/gallery/?protected=true` and supports protection in the item menu, selection menu and Inspector. Folder menus act on current contents. The [account policy](gallery-storage.md#protection-and-overage) applies across devices.
 
-Only device preferences enter local storage. The active signed session can keep the last gallery query and position in memory during a settings visit. Changing accounts discards the snapshot.
+Gallery display preferences remain device-wide across sign-outs. Upload privacy is local to each UID. The active signed session can keep the last gallery query and position in memory during a settings visit. Changing accounts discards the snapshot.
 
 ## Albums and links
 

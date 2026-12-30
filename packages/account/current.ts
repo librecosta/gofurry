@@ -1,7 +1,11 @@
 import { createContext, useCallback, useEffect, useRef, useState } from 'react'
-import { AccountError, request, type Self, type Signed } from './client'
+import { browserEvents } from './events'
+import { AccountError, request, sessionFailures, type Self, type Signed } from './client'
 import type { AccountEntry, AccountState } from './profile'
 
+// Main verifies the server's visibility decision on session boundaries.
+export const sessionBoundary = 'gf-session-boundary'
+const recheckMode = () => window.dispatchEvent(new Event(sessionBoundary))
 const returning = 'gf-login-return'
 
 export function signIn(verify = false) {
@@ -28,7 +32,8 @@ export function useCurrentAccount(onAccount: () => void) {
   const self = typeof snapshot === 'string' ? undefined : snapshot
   // Invalidate late async completions as soon as the session changes.
   const activeTag = useRef<string | undefined>(undefined)
-  const channel = useRef<BroadcastChannel | null>(null)
+  const subject = useRef<number | undefined>(undefined)
+  const channel = useRef<ReturnType<typeof browserEvents> | null>(null)
   const pending = useRef<{ controller: AbortController; promise: Promise<Self | undefined> } | null>(null)
   const checked = useRef(0)
 
@@ -37,20 +42,30 @@ export function useCurrentAccount(onAccount: () => void) {
     const controller = new AbortController()
     const promise = request<Self>('me', { signal: controller.signal }).then(value => {
       if (controller.signal.aborted) return
+      const before = subject.current
+      const after = value.authenticated ? value.uid : undefined
+      subject.current = after
       activeTag.current = value.session_tag
-      setSnapshot(previous => typeof previous !== 'string' && previous.session_tag && !value.session_tag
-        ? 'expired' : value)
+      if ((before !== undefined && before !== after) || (!value.authenticated && value.closure_at)) {
+        recheckMode()
+        if (before !== undefined) channel.current?.post(after ? 'session' : 'ended')
+      }
+      setSnapshot(before !== undefined && !value.authenticated && !value.closure_at ? 'expired' : value)
       return value
     }).catch((error): undefined => {
       if (controller.signal.aborted) return
       if (error instanceof AccountError && ['session_inactive', 'sign_in_required', 'account_unavailable'].includes(error.message)
         && (error.status === 401 || error.status === 403)) {
         activeTag.current = undefined
+        if (subject.current !== undefined) channel.current?.post('ended')
+        subject.current = undefined
         setSnapshot('expired')
+        recheckMode()
       } else {
         const reason = !navigator.onLine ? 'offline'
           : error instanceof AccountError && error.message === 'authorization_unavailable' ? 'issuer' : 'error'
-        setSnapshot(previous => typeof previous !== 'string' && previous.session_tag ? previous : reason)
+        activeTag.current = undefined
+        setSnapshot(reason)
       }
     }).finally(() => {
       if (pending.current?.controller !== controller) return
@@ -62,16 +77,16 @@ export function useCurrentAccount(onAccount: () => void) {
   }, [])
 
   useEffect(() => {
-    const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('gf-account') : null
+    const bus = browserEvents('gf-account', changed)
     channel.current = bus
     try {
       if (sessionStorage.getItem(returning)) {
         sessionStorage.removeItem(returning)
-        bus?.postMessage('session')
+        bus.post('session')
       }
     } catch { /* Revalidate on foreground even without storage. */ }
     function visible() {
-      if (!document.hidden && Date.now() - checked.current >= 5000) void refresh()
+      if (!document.hidden && (typeof BroadcastChannel !== 'function' || Date.now() - checked.current >= 5000)) void refresh()
     }
     function invalidate() {
       checked.current = 0
@@ -79,16 +94,23 @@ export function useCurrentAccount(onAccount: () => void) {
       pending.current = null
       visible()
     }
-    function changed(event: MessageEvent) {
-      // A different login or explicit logout invalidates open forms, even in hidden tabs.
-      if (event.data === 'session') {
+    function changed(hint: string | null) {
+      // Profile edits re-read in place. Never retain private forms across a login boundary.
+      if (hint === 'session' || hint === 'ended') {
         activeTag.current = undefined
+        subject.current = undefined
         setSnapshot('checking')
+        recheckMode()
       }
       invalidate()
     }
-    function restore(event: PageTransitionEvent) { if (event.persisted) invalidate() }
-    bus?.addEventListener('message', changed)
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) {
+        activeTag.current = undefined
+        setSnapshot('checking')
+        invalidate()
+      }
+    }
     window.addEventListener('pageshow', restore)
     window.addEventListener('online', invalidate)
     document.addEventListener('visibilitychange', visible)
@@ -107,10 +129,31 @@ export function useCurrentAccount(onAccount: () => void) {
     }
   }, [refresh])
 
+  // Bound retries if a downstream endpoint and /me temporarily disagree.
+  const rejected = useRef<{ tag: string; at: number } | null>(null)
+  const tag = self?.session_tag
+  useEffect(() => {
+    if (!tag) return
+    function revalidate() {
+      if (!tag || activeTag.current !== tag) return
+      if (rejected.current?.tag === tag && Date.now() - rejected.current.at < 5000) return
+      rejected.current = { tag, at: Date.now() }
+      activeTag.current = undefined
+      pending.current?.controller.abort()
+      pending.current = null
+      setSnapshot('checking')
+      void refresh()
+    }
+    sessionFailures.addEventListener(tag, revalidate)
+    return () => sessionFailures.removeEventListener(tag, revalidate)
+  }, [tag, refresh])
+
   function commit(value: Self | Pick<Signed, 'avatar'>) {
     if (!self?.session_tag || self.session_tag !== activeTag.current) return false
     if ('authenticated' in value) activeTag.current = value.session_tag
-    channel.current?.postMessage(activeTag.current ? null : 'session')
+    if ('authenticated' in value) subject.current = value.authenticated ? value.uid : undefined
+    if (!activeTag.current) recheckMode()
+    channel.current?.post(activeTag.current ? null : 'ended')
     pending.current?.controller.abort()
     pending.current = null
     checked.current = Date.now()
