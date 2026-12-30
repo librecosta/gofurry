@@ -44,7 +44,7 @@ type Config struct {
 	GeoIP             *GeoIPConfig             `mapstructure:"geoip"`
 	QWeather          *QWeatherConfig          `mapstructure:"qweather"`
 	Cities            *CitiesConfig            `mapstructure:"cities"`
-	Redis             *RedisConfig             `mapstructure:"redis"`
+	Valkey            *ValkeyEndpoints         `mapstructure:"valkey"`
 	Database          *DatabaseConfig          `mapstructure:"database"`
 	Management        *ManagementConfig        `mapstructure:"management"`
 	Harvest           *HarvestConfig           `mapstructure:"harvest" json:"-"`
@@ -56,7 +56,12 @@ type YearbookConfig struct {
 	Enabled bool `mapstructure:"enabled"`
 }
 
-type RedisConfig struct {
+type ValkeyEndpoints struct {
+	Cache *ValkeyConfig `mapstructure:"cache"`
+	State *ValkeyConfig `mapstructure:"state"`
+}
+
+type ValkeyConfig struct {
 	KeyPrefix string `mapstructure:"key_prefix"`
 	URL       string `mapstructure:"url" json:"-"`
 	Address   string `mapstructure:"address" json:"-"`
@@ -138,8 +143,15 @@ func LoadConfig(path string) (Config, error) {
 	if !v.IsSet("search_suggestions.enabled") {
 		cfg.SearchSuggestions.Enabled = true
 	}
-	if _, err := redisOptions(cfg.Redis); err != nil {
-		return cfg, err
+	if cfg.Valkey != nil {
+		for _, c := range []*ValkeyConfig{cfg.Valkey.Cache, cfg.Valkey.State} {
+			if _, err := valkeyOptions(c); err != nil {
+				return cfg, err
+			}
+		}
+		if cfg.Valkey.State == nil || cfg.Valkey.State.Address == "" && cfg.Valkey.State.URL == "" {
+			return cfg, fmt.Errorf("valkey.state is required when Valkey is configured")
+		}
 	}
 	host, port, err := net.SplitHostPort(cfg.Server.Address)
 	if err != nil || net.ParseIP(host) == nil {

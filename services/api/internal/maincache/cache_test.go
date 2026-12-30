@@ -44,17 +44,17 @@ func TestContentBoundaries(t *testing.T) {
 	}
 }
 
-var fixture = flag.String("main-cache-config", "", "isolated migrated PostgreSQL and Redis YAML")
+var fixture = flag.String("main-cache-config", "", "isolated migrated PostgreSQL and Valkey YAML")
 
 func TestNativeMainCache(t *testing.T) {
 	if *fixture == "" {
-		t.Skip("requires isolated PostgreSQL and Redis")
+		t.Skip("requires isolated PostgreSQL and Valkey")
 	}
 	cfg, err := platform.LoadConfig(*fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !filepath.IsAbs(*fixture) || cfg.Database == nil || cfg.Database.Host != "127.0.0.1" || !strings.HasSuffix(cfg.Database.Name, "_native_test") || cfg.Redis == nil || cfg.Redis.URL != "" || !strings.HasPrefix(cfg.Redis.Address, "127.0.0.1:") {
+	if !filepath.IsAbs(*fixture) || cfg.Database == nil || cfg.Database.Host != "127.0.0.1" || !strings.HasSuffix(cfg.Database.Name, "_native_test") || cfg.Valkey == nil || cfg.Valkey.Cache.URL != "" || !strings.HasPrefix(cfg.Valkey.Cache.Address, "127.0.0.1:") {
 		t.Fatal("expected an isolated loopback fixture")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
@@ -64,10 +64,10 @@ func TestNativeMainCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	cfg.Redis.KeyPrefix = "gofurry:v1:{test-" + uuid.NewV7().String() + "}:"
-	client := platform.NewRedis(cfg.Redis)
+	cfg.Valkey.Cache.KeyPrefix = "gofurry:v1:{test-" + uuid.NewV7().String() + "}:"
+	client := platform.NewValkey(cfg.Valkey.Cache)
 	if client == nil || client.Ping(ctx).Err() != nil {
-		t.Fatal("Redis fixture missing")
+		t.Fatal("Valkey fixture missing")
 	}
 	defer client.Close()
 	s := New(pool, client, zerolog.Nop())
@@ -196,13 +196,13 @@ func TestNativeMainCache(t *testing.T) {
 		client.Close()
 		return load(ctx)
 	})
-	if err != nil || value != 12 || s.Stats().RedisErrors == 0 {
+	if err != nil || value != 12 || s.Stats().ValkeyErrors == 0 {
 		t.Fatal("failed cache save affected the result", value, err)
 	}
 	clock.Add(int64(3 * time.Second))
 	read("offline", 13)
 	read("offline", 14)
-	if s.Stats().RedisErrors != 2 {
-		t.Fatal("missing Redis failure")
+	if s.Stats().ValkeyErrors != 2 {
+		t.Fatal("missing Valkey failure")
 	}
 }

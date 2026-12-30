@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
+	"strings"
 	"time"
 	"uuid"
 
@@ -17,7 +18,7 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
-	"github.com/redis/go-redis/v9"
+	valkey "github.com/valkey-io/valkey-go/valkeycompat"
 )
 
 const DetailView = "detail_view"
@@ -59,12 +60,12 @@ func interactionFailure(reason, cause error) *InteractionFailure {
 		if network.Timeout() {
 			f.Class = "timeout"
 		}
-	case redis.HasErrorPrefix(cause, "NOPERM"):
+	case cause != nil && strings.HasPrefix(cause.Error(), "NOPERM"):
 		f.Class = "permission_denied"
-	case redis.HasErrorPrefix(cause, "NOAUTH"), redis.HasErrorPrefix(cause, "WRONGPASS"):
+	case cause != nil && strings.HasPrefix(cause.Error(), "NOAUTH"), cause != nil && strings.HasPrefix(cause.Error(), "WRONGPASS"):
 		f.Class = "authentication"
 	case reason == ErrReservation:
-		f.Class = "redis"
+		f.Class = "valkey"
 	default:
 		f.Class = "database"
 	}
@@ -73,17 +74,17 @@ func interactionFailure(reason, cause error) *InteractionFailure {
 
 type Counter struct {
 	service *Service
-	redis   *platform.Redis
+	valkey  *platform.Valkey
 	secret  []byte
 	prefix  string
 }
 
-func NewCounter(service *Service, client *platform.Redis, secret []byte) *Counter {
+func NewCounter(service *Service, client *platform.Valkey, secret []byte) *Counter {
 	return &Counter{service, client, append([]byte(nil), secret...), client.Namespace("nav")}
 }
 
 func (c *Counter) Enabled() bool {
-	return c.redis != nil && len(c.secret) == 32 && c.service.pool != nil
+	return c.valkey != nil && len(c.secret) == 32 && c.service.pool != nil
 }
 
 func (c *Counter) key(kind, data string) string {
@@ -94,7 +95,7 @@ func (c *Counter) key(kind, data string) string {
 
 // Reserve both attempt budgets first, then apply the per-entity rolling gate.
 // Both half-hour keys are checked at the exact timestamp, including across UTC midnight.
-var reserve = redis.NewScript(`
+var reserve = valkey.NewScript(`
 local function attempt(key, max, ttl)
  local n=tonumber(redis.call('GET',key) or '0')
  if n>=max then return false end
@@ -196,7 +197,7 @@ func (c *Counter) reserve(ctx context.Context, ip netip.Addr, subject string, no
 		c.key("day", event+now.Format(time.DateOnly)),
 	}
 	gate, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
-	accepted, err := reserve.Eval(gate, c.redis, keys, now.Unix()).Int()
+	accepted, err := reserve.Eval(gate, c.valkey, keys, now.Unix()).Int()
 	cancel()
 	if err != nil {
 		return false, interactionFailure(ErrReservation, err)

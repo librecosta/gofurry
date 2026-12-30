@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GitHub-hosted runner only. Both services belong exclusively to this job.
 set -euo pipefail
-[[ "$GITHUB_ACTIONS" == true && -n "$POSTGRES_CONTAINER" && -n "$REDIS_CONTAINER" ]]
+[[ "$GITHUB_ACTIONS" == true && -n "$POSTGRES_CONTAINER" && -n "$VALKEY_CONTAINER" ]]
 umask 077
 dir=$(mktemp -d "$RUNNER_TEMP/account.XXXXXXXX")
 trap 'rm -rf -- "$dir"' EXIT
@@ -26,11 +26,14 @@ database:
   min_connections: 0
   max_connection_lifetime: 30m
   max_connection_idle_time: 5m
-redis:
-  address: 127.0.0.1:6379
+valkey:
+  cache:
+    address: 127.0.0.1:6380
+  state:
+    address: 127.0.0.1:6379
 EOF
 }
-docker exec "$REDIS_CONTAINER" redis-cli ping | grep -qx PONG
+docker exec "$VALKEY_CONTAINER" valkey-cli ping | grep -qx PONG
 pg postgres postgres < deploy/database/provision.sql
 owner=$(openssl rand -hex 24)
 app=$(openssl rand -hex 24)
@@ -97,12 +100,12 @@ go -C services/api test -count=1 -tags integration -json ./internal/account -arg
   node .github/scripts/account-results.mjs
 # These live tests opt out without -d1-config. Require each observed pass.
 go -C services/api test -count=1 -json ./internal/middleware ./internal/platform \
-  -run '^(TestShareAdmissionRedis|TestRedisLimitLive|TestRedisLiveBoundsTTLAndLease)$' -args -d1-config "$dir/runtime.yaml" |
+  -run '^(TestShareAdmissionValkey|TestValkeyLimitLive|TestValkeyLiveBoundsTTLAndLease)$' -args -d1-config "$dir/runtime.yaml" |
   jq -ser '
-    if any(.[]; .Action == "skip" or .Action == "fail") then error("Redis tests incomplete") else . end |
+    if any(.[]; .Action == "skip" or .Action == "fail") then error("Valkey tests incomplete") else . end |
     [.[] | select(.Action == "pass" and .Test) | .Test] | sort |
-    if . != ["TestRedisLimitLive","TestRedisLiveBoundsTTLAndLease","TestShareAdmissionRedis"]
-    then error("Missing live Redis checks") else .[] end'
+    if . != ["TestShareAdmissionValkey","TestValkeyLimitLive","TestValkeyLiveBoundsTTLAndLease"]
+    then error("Missing live Valkey checks") else .[] end'
 if [[ "${GITHUB_BASE_REF:-}" == master ]]; then
   go -C services/api test -count=1 -race -tags integration ./internal/account \
     -run '^Test(AccountDependencies|ShareStatsRecovery|ShareGeneration|ReadSnapshotFences|ConcurrentSnapshotCancellation|GalleryCleanupSlotAndLeaseRecovery)$' -args "${args[@]}"

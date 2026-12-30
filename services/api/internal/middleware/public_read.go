@@ -10,8 +10,8 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/limiter"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
-	"github.com/redis/go-redis/v9"
 	"github.com/rs/zerolog"
+	valkey "github.com/valkey-io/valkey-go/valkeycompat"
 )
 
 const (
@@ -62,7 +62,7 @@ func readIP(raw string) (string, bool) {
 
 // Reject before consuming capacity so one rate-limited visitor cannot drain the
 // healthy budget for the other visitors. All keys use the deployment hash tag.
-var admitRead = redis.NewScript(`
+var admitRead = valkey.NewScript(`
 local visitor=tonumber(redis.call('GET',KEYS[1]) or '0')
 if visitor>=tonumber(ARGV[1]) then return 1 end
 if KEYS[3] and tonumber(redis.call('GET',KEYS[3]) or '0')>=tonumber(ARGV[3]) then return 3 end
@@ -74,15 +74,15 @@ end
 return 0`)
 
 // PublicReadLimit shares one budget between authenticated Web calls and direct
-// clients. Fiber provides the same bounds locally only if Redis is unavailable.
-func PublicReadLimit(client *platform.Redis, scope, token string, logger zerolog.Logger) (fiber.Handler, fiber.Handler, fiber.Handler) {
+// clients. Only unconfigured local instances use Fiber limits alone.
+func PublicReadLimit(client *platform.Valkey, scope, token string, logger zerolog.Logger) (fiber.Handler, fiber.Handler, fiber.Handler) {
 	a, v, c, _ := readLimit(client, scope, token, logger, readVisitor, nil)
 	return a, v, c
 }
 
 // ShareReadLimit separates per-asset downloads from browsing, passwords
 // and imports. The caller supplies a validated operation, never a bulk flag.
-func ShareReadLimit(client *platform.Redis, token string, logger zerolog.Logger, download func(fiber.Ctx) string) (fiber.Handler, fiber.Handler, fiber.Handler, fiber.Handler) {
+func ShareReadLimit(client *platform.Valkey, token string, logger zerolog.Logger, download func(fiber.Ctx) string) (fiber.Handler, fiber.Handler, fiber.Handler, fiber.Handler) {
 	read, v, c := PublicReadLimit(client, "shares", token, logger)
 	get, gv, gc, gl := readLimit(client, "share-download", token, logger, 200, download)
 	choose := func(normal, asset fiber.Handler) fiber.Handler {
@@ -98,7 +98,7 @@ func ShareReadLimit(client *platform.Redis, token string, logger zerolog.Logger,
 
 const linkBudget = 360
 
-func readLimit(client *platform.Redis, scope, token string, logger zerolog.Logger, perVisitor int, link func(fiber.Ctx) string) (fiber.Handler, fiber.Handler, fiber.Handler, fiber.Handler) {
+func readLimit(client *platform.Valkey, scope, token string, logger zerolog.Logger, perVisitor int, link func(fiber.Ctx) string) (fiber.Handler, fiber.Handler, fiber.Handler, fiber.Handler) {
 	bearer := webReadBearer(token)
 	deny := func(c fiber.Ctx, source, reason, backend string) error {
 		logger.Warn().Str("request_id", requestid.FromContext(c)).Str("route", c.Route().Path).
@@ -127,7 +127,7 @@ func readLimit(client *platform.Redis, scope, token string, logger zerolog.Logge
 	})
 	var perLink fiber.Handler
 	if link != nil {
-		// The fallback counts by an opaque key, just like Redis.
+		// The fallback counts by an opaque key, just like Valkey.
 		perLink = limiter.New(limiter.Config{
 			Next: func(c fiber.Ctx) bool { return skipLocal(c) || link(c) == "" }, Max: linkBudget, Expiration: time.Minute,
 			KeyGenerator: func(c fiber.Ctx) string { return client.Key("rate:read:"+scope, "link:"+link(c)) },
@@ -149,15 +149,16 @@ func readLimit(client *platform.Redis, scope, token string, logger zerolog.Logge
 			if err == nil {
 				switch result {
 				case 1:
-					return deny(c, subject.source, "visitor", "redis")
+					return deny(c, subject.source, "visitor", "valkey")
 				case 3:
-					return deny(c, subject.source, "link", "redis")
+					return deny(c, subject.source, "link", "valkey")
 				case 2:
-					return deny(c, subject.source, "capacity", "redis")
-				default:
+					return deny(c, subject.source, "capacity", "valkey")
+				case 0:
 					return c.Next()
 				}
 			}
+			return fiber.ErrServiceUnavailable
 		}
 		fiber.Locals(c, readClientKey{}, subject)
 		return c.Next()

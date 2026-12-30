@@ -51,12 +51,11 @@ database:
   min_connections: 0
   max_connection_lifetime: 30m
   max_connection_idle_time: 5m
-redis:
-  address: librecosta-redis:6379
-  username: gofurry
-  password: "<redis-acl-password>"
-  key_prefix: "gofurry:v1:{gofurry}:"
-  db: 0
+valkey:
+  cache:
+    url: "valkey://gofurry:REPLACE_CACHE_PASSWORD@librecosta-valkey-cache:6379/0"
+  state:
+    url: "valkey://gofurry:REPLACE_STATE_PASSWORD@librecosta-valkey-state:6379/0"
 # Editorial assets use separate bucket-scoped credentials.
 storage:
   endpoint: https://<account-id>.r2.cloudflarestorage.com

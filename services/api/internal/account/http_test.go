@@ -54,7 +54,7 @@ func TestMembershipProfile(t *testing.T) {
 	}
 }
 
-func TestPrivateRoutesDuringRedisLoss(t *testing.T) {
+func TestPrivateRoutesDuringValkeyLoss(t *testing.T) {
 	s := fixture(t)
 	ctx := t.Context()
 	handle, e := s.establish(ctx, sample(uuid.NewV7()), time.Now().Add(time.Minute), nil)
@@ -99,7 +99,7 @@ func TestPrivateRoutesDuringRedisLoss(t *testing.T) {
 		t.Fatal(e)
 	}
 	if _, e = s.decrypt(row); e != nil {
-		t.Fatal("Redis loss destroyed persistent session")
+		t.Fatal("Valkey loss destroyed persistent session")
 	}
 	row.Vault[0] ^= 1
 	if _, e = s.decrypt(row); e == nil {

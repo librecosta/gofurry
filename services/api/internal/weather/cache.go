@@ -32,18 +32,18 @@ type Result struct {
 }
 
 type Service struct {
-	mu       sync.Mutex
-	provider fetcher
-	redis    *platform.Redis
-	cache    map[string]cacheEntry
-	flights  map[string]*flight
-	cooldown time.Time
-	closed   bool
-	now      func() time.Time
+	mu            sync.Mutex
+	provider      fetcher
+	valkey, state *platform.Valkey
+	cache         map[string]cacheEntry
+	flights       map[string]*flight
+	cooldown      time.Time
+	closed        bool
+	now           func() time.Time
 }
 
-func NewService(provider *Provider, shared *platform.Redis) *Service {
-	s := &Service{cache: make(map[string]cacheEntry), flights: make(map[string]*flight), now: time.Now, redis: shared}
+func NewService(provider *Provider, shared, state *platform.Valkey) *Service {
+	s := &Service{cache: make(map[string]cacheEntry), flights: make(map[string]*flight), now: time.Now, valkey: shared, state: state}
 	if provider != nil {
 		s.provider = provider
 	}

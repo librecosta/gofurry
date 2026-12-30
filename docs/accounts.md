@@ -4,17 +4,17 @@
 
 The API uses the private `github.com/librecosta/identity-go@v0.1.2` module. Configure Git read access through your credential manager. Task includes the module in `GOPRIVATE`. For direct Go commands or an existing environment override, append the module to the existing `GOPRIVATE` list and to any explicit `GONOPROXY` and `GONOSUMDB` lists. Do this before any dependency resolution. Use `GOWORK=off` for an independent build. CI needs the GoFurry Actions secret `LIBRECOSTA_DEPENDENCIES_READ` with read-only Contents access to the SDK repository. Only the module download step receives it. Package the host-built API without Git credentials.
 
-Keep catalog-only configurations valid by omitting `identity`. To enable product accounts, configure PostgreSQL and Redis and follow [the example](../config.example.yaml). Register a dedicated **managed** application, approve **persistent** sessions and enable both `<origin>/api/v1/auth/callback` and `<origin>/api/v1/auth/callback?purpose=reauthenticate`. Use `<origin>/account` for account management. Never share a managed application between independent databases or test consumers. Set the issuer, origin, UUID, application credential and a separate stable 32-byte vault key. Protect the key and include it in recovery plans. Losing it makes existing Vaults unreadable. Never log callback queries, cookies, request bodies or credentials at any hop.
+Keep catalog-only configurations valid by omitting `identity`. To enable product accounts, configure PostgreSQL and Valkey and follow [the example](../config.example.yaml). Register a dedicated **managed** application, approve **persistent** sessions and enable both `<origin>/api/v1/auth/callback` and `<origin>/api/v1/auth/callback?purpose=reauthenticate`. Use `<origin>/account` for account management. Never share a managed application between independent databases or test consumers. Set the issuer, origin, UUID, application credential and a separate stable 32-byte vault key. Protect the key and include it in recovery plans. Losing it makes existing Vaults unreadable. Never log callback queries, cookies, request bodies or credentials at any hop.
 
 Match Web `public_origin` and navigation `interaction_origin` to the API's product origin. Use HTTPS, preserve Host, overwrite forwarded protocol and trust only the terminating proxy. For local HTTP only, set `identity.loopback_http: true` with literal loopback IPs on separate hosts, explicit non-default ports and a loopback API listener. Vite uses the configured IPv4 loopback host and its existing port. Follow the [migration playbook](../.agents/playbook.md) and apply [runtime grants](../deploy/database/grants.sql). Run `task dev`. Stop with `task stop`.
 
-For isolated tests point `-account-config` at a private YAML with a migrated disposable loopback database named `gofurry_account_test` and a disposable loopback Redis. Run from `services/api` with an absolute fixture path.
+For isolated tests point `-account-config` at a private YAML with a migrated disposable loopback database named `gofurry_account_test` and a disposable loopback Valkey. Run from `services/api` with an absolute fixture path.
 
 ```sh
 go test -race -count=1 -tags=integration ./internal/account -args -account-config "$FIXTURE"
 ```
 
-`GET /livez` reports process liveness. `GET /readyz` requires an initialized listener and checks configured PostgreSQL catalog access. With accounts enabled it also checks required schema and runtime privileges for accounts, storage, sharing and maintenance. A failed or timed-out check returns 503. Probes share a one-second result and a single 400 ms database budget. Draining immediately disables readiness. The check makes no external requests to Identity, object storage, mail or notification providers. Redis retains its existing fallback policy. Check individual capabilities separately.
+`GET /livez` reports process liveness. `GET /readyz` requires an initialized listener and checks configured PostgreSQL catalog access. With accounts enabled it also checks required schema and runtime privileges for accounts, storage, sharing and maintenance. A failed or timed-out check returns 503. Probes share a one-second result and a single 400 ms database budget. Draining immediately disables readiness. The check makes no external requests to Identity, object storage, mail or notification providers. State failures deny protected operations. Cache misses can fall back to bounded origin reads. Check individual capabilities separately.
 
 ## Production Identity transport
 
@@ -100,7 +100,7 @@ the `ticket` system topic with a ticket ID, no private message body, and
 
 Daily limits use UTC. Five feedback submissions and five simultaneous
 unresolved tickets per account, two submissions per guest and twelve
-guest submissions per network per day. Shared source ceilings and Redis
+guest submissions per network per day. Shared source ceilings and Valkey
 minute limits supplement these checks. Messages allow 5,000 Unicode
 characters. Each ticket accepts five user replies in ten minutes, three
 for guests. These limits are independent of membership and image quotas.
@@ -127,7 +127,7 @@ Categories are `child_safety`, `intimate`, `danger`, `rights`, `rating`,
 `spam` and `other`. The first three use a separate urgent budget of two
 per account or one per guest per UTC day. Ordinary reports allow ten or
 three respectively. Network limits are 100 or 12 with two additional
-urgent slots. Redis still bounds short bursts. The same person, reason
+urgent slots. Valkey still bounds short bursts. The same person, reason
 and version within 24 hours return the same ticket when credentials match.
 A different guest code cannot retrieve an earlier ticket. Open reports
 against the same version and reason are grouped for staff. Counts confer
@@ -190,7 +190,7 @@ Every signed-in profile, including `GET /api/v1/me` and display name updates, in
 
 For founder assignment, verify the exact active managed UUID through a trusted operator procedure after normal login. Check the target still holds an ordinary number and 1 is unused. With owner access, from the repository root run `psql -X -v account_id="$VERIFIED_UUID" -f deploy/database/founder.sql` against the intended database. The transaction stops on a missing target or occupied number. Both numbers remain reserved. This confers no privileges.
 
-Redis stores encrypted single-use attempts for five minutes. Redis outages interrupt new sign-ins and avatar upload requests. Existing sessions remain in PostgreSQL. A host-only HttpOnly cookie names one PostgreSQL session by a random handle. The Vault uses AES-GCM with a random nonce, bound to account, handle digest and generation. Keep the configured key stable. Identity authorizes every protected request. A successful foreground rotation advances the 30-day idle deadline without a calendar cap. Undetected active misuse can persist. A generation-checked lease persists the original material, key and start before network I/O. Uncertain attempts use lookup-only recovery within 30 seconds. Never replay a rotation or replace its key. An exhausted recovery requires a new login.
+Valkey stores encrypted single-use attempts for five minutes. Valkey outages interrupt new sign-ins and avatar upload requests. Existing sessions remain in PostgreSQL. A host-only HttpOnly cookie names one PostgreSQL session by a random handle. The Vault uses AES-GCM with a random nonce, bound to account, handle digest and generation. Keep the configured key stable. Identity authorizes every protected request. A successful foreground rotation advances the 30-day idle deadline without a calendar cap. Undetected active misuse can persist. A generation-checked lease persists the original material, key and start before network I/O. Uncertain attempts use lookup-only recovery within 30 seconds. Never replay a rotation or replace its key. An exhausted recovery requires a new login.
 
 The API scans on startup and about every minute. It serializes current targets by account UUID, commits before ACK and ignores older revisions. Identity deletion freezes access and clears sessions. Recovery preserves UID and profile without reviving sessions. Final disposition removes the profile, Vaults and any public avatars before ACK. A short fence outlives outstanding login attempts. The same loop drains expired sessions and retries outstanding closure and logout work. Monitor deferred sync and maintenance warnings. No external scheduler is required.
 

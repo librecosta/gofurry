@@ -21,9 +21,10 @@ const name = 'gofurry-d1-' + randomUUID()
 const processes = []
 const edges = []
 let container
-let redisContainer
+let valkeyContainer
+let cacheContainer
 let paused = false
-let redisPaused = false
+let valkeyPaused = false
 
 function run(command, args, cwd = root, env = process.env, capture = false) {
   const result = spawnSync(command, args, { cwd, env, encoding: 'utf8', stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit' })
@@ -144,21 +145,27 @@ try {
   const databasePort = Number(/^127\.0\.0\.1:(\d+)$/.exec(portText)?.[1])
   if (!databasePort) throw new Error('PostgreSQL fixture must be published on loopback only')
   await waitFor(() => spawnSync('docker', ['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'], { stdio: 'ignore' }).status === 0, 'PostgreSQL fixture')
-  redisContainer = run('docker', ['run', '--detach', '--name', name + '-redis', '--label', 'gofurry-test=d2-navigation',
-    '--publish', '127.0.0.1::6379', 'redis:8.12.2-trixie@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030',
-    'redis-server', '--protected-mode', 'no', '--save', '', '--appendonly', 'no'], root, process.env, true)
-  const redisAddress = run('docker', ['port', redisContainer, '6379/tcp'], root, process.env, true)
-  if (!/^127\.0\.0\.1:\d+$/.test(redisAddress)) throw new Error('Redis fixture must be published on loopback only')
-  await waitFor(() => spawnSync('docker', ['exec', redisContainer, 'redis-cli', 'ping'], { stdio: 'ignore' }).status === 0, 'Redis fixture')
-  const redisPassword = randomBytes(32).toString('base64url')
-  const [directive, redisUser, ...acl] = (await readFile(join(root, 'deploy', 'database', 'redis.acl.example'), 'utf8')).trim().split(/\s+/)
-  if (directive !== 'user') throw new Error('Invalid production Redis ACL template')
-  const redisCLI = (...args) => run('docker', ['exec', redisContainer, 'redis-cli', ...args], root, process.env, true)
-  if (redisCLI('ACL', 'SETUSER', redisUser, ...acl.map(rule => rule === '>REPLACE_WITH_PRIVATE_PASSWORD' ? '>' + redisPassword : rule),
-    '~gofurry:v1:{catalog-sfw}:*', '~gofurry:v1:{catalog-preview}:*') !== 'OK') throw new Error('Cannot install the production Redis ACL')
-  if (redisCLI('ACL', 'DRYRUN', redisUser, 'GET', 'gofurry:v1:{gofurry}:fixture') !== 'OK' ||
-      redisCLI('ACL', 'DRYRUN', redisUser, 'GET', 'other-service:key') === 'OK' ||
-      redisCLI('ACL', 'DRYRUN', redisUser, 'FLUSHALL') === 'OK') throw new Error('Unexpected production Redis ACL scope')
+  const startValkey = role => run('docker', ['run', '--detach', '--name', name + '-valkey-' + role, '--label', 'gofurry-test=d2-navigation',
+    '--publish', '127.0.0.1::6379', 'valkey/valkey:9.2.2@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d',
+    'valkey-server', '--protected-mode', 'no', '--save', '', '--appendonly', 'no'], root, process.env, true)
+  valkeyContainer = startValkey('state')
+  cacheContainer = startValkey('cache')
+  const cacheAddress = run('docker', ['port', cacheContainer, '6379/tcp'], root, process.env, true)
+  if (!/^127\.0\.0\.1:\d+$/.test(cacheAddress)) throw new Error('Cache fixture must be published on loopback only')
+  const valkeyAddress = run('docker', ['port', valkeyContainer, '6379/tcp'], root, process.env, true)
+  if (!/^127\.0\.0\.1:\d+$/.test(valkeyAddress)) throw new Error('Valkey fixture must be published on loopback only')
+  const valkeyPassword = randomBytes(32).toString('base64url')
+  const [directive, valkeyUser, ...acl] = (await readFile(join(root, 'deploy', 'database', 'valkey.acl.example'), 'utf8')).trim().split(/\s+/)
+  if (directive !== 'user') throw new Error('Invalid production Valkey ACL template')
+  for (const instance of [cacheContainer, valkeyContainer]) {
+    await waitFor(() => spawnSync('docker', ['exec', instance, 'valkey-cli', 'ping'], { stdio: 'ignore' }).status === 0, 'Valkey ready')
+    const valkeyCLI = (...args) => run('docker', ['exec', instance, 'valkey-cli', ...args], root, process.env, true)
+    if (valkeyCLI('ACL', 'SETUSER', valkeyUser, ...acl.map(rule => rule === '>REPLACE_WITH_PRIVATE_PASSWORD' ? '#' + createHash('sha256').update(valkeyPassword).digest('hex') : rule),
+      '~gofurry:v1:{catalog-sfw}:*', '~gofurry:v1:{catalog-preview}:*') !== 'OK') throw new Error('Cannot install the production Valkey ACL')
+    if (valkeyCLI('ACL', 'DRYRUN', valkeyUser, 'GET', 'gofurry:v1:{gofurry}:fixture') !== 'OK' ||
+        valkeyCLI('ACL', 'DRYRUN', valkeyUser, 'GET', 'other-service:key') === 'OK' ||
+        valkeyCLI('ACL', 'DRYRUN', valkeyUser, 'FLUSHALL') === 'OK') throw new Error('Unexpected production Valkey ACL scope')
+  }
   const fixtures = {}
   const used = new Set([databasePort])
   async function port() {
@@ -200,7 +207,7 @@ try {
   await writeFile(navigationConfig, yaml('gofurry_d2_navigation_test', databasePort, await port()), { mode: 0o600 })
   run('go', ['-C', 'services/api', 'test', '-count=1', '-v',
     ...(process.env.NAVIGATION_RACE === '1' ? ['-race'] : []), '-tags=integration', './internal/navigation',
-    '-args', '-navigation-config', navigationConfig, '-navigation-redis', redisAddress,
+    '-args', '-navigation-config', navigationConfig, '-navigation-valkey', valkeyAddress,
     ...(process.env.NAVIGATION_MEASURE === '1' ? ['-navigation-measure'] : [])])
   const binary = join(scratch, process.platform === 'win32' ? 'api.exe' : 'api')
   run('go', ['-C', 'services/api', 'build', '-o', binary, './cmd/api'])
@@ -257,11 +264,17 @@ try {
   public_base_url: https://wallpapers.catalog.example
 yearbook:
   enabled: true
-redis:
-  address: ${redisAddress}
-  username: ${redisUser}
-  password: "${redisPassword}"
-  key_prefix: "gofurry:v1:{catalog-${mode.toLowerCase()}}:"
+valkey:
+  cache:
+    address: ${cacheAddress}
+    username: ${valkeyUser}
+    password: "${valkeyPassword}"
+    key_prefix: "gofurry:v1:{catalog-${mode.toLowerCase()}}:"
+  state:
+    address: ${valkeyAddress}
+    username: ${valkeyUser}
+    password: "${valkeyPassword}"
+    key_prefix: "gofurry:v1:{catalog-${mode.toLowerCase()}}:"
 navigation:
   heat_enabled: ${mode === 'SFW'}
 `)
@@ -319,7 +332,7 @@ navigation:
     })
     await waitFor(() => status(fixture.web + '/readyz', 200), mode + ' Web')
     await fixtureEdge(fixture.edgePort, fixture)
-    // Exercise the release Redis ACL and public route, including the Web's
+    // Exercise the release Valkey ACL and public route, including the Web's
     // optional dependencies. Check the actual rebuild before claiming a hit.
     if (mode === 'SFW') {
       const cacheURL = fixture.management + '/internal/v1/ops/content-cache'
@@ -334,7 +347,7 @@ navigation:
       const before = await stats()
       if (!await status(discovery, 200) || !await status(discovery, 200)) throw new Error('Discovery unavailable')
       const warm = await stats()
-      if (warm.hits <= before.hits || warm.redis_errors !== before.redis_errors) throw new Error('Public cache missed with the deployed Redis ACL')
+      if (warm.hits <= before.hits || warm.redis_errors !== before.redis_errors) throw new Error('Public cache missed with the deployed Valkey ACL')
       const invalidate = await fetch(cacheURL + '/invalidate', { method: 'POST', headers: {
         ...actor, 'X-Request-ID': randomUUID(), 'Content-Type': 'application/json',
       }, body: JSON.stringify({ scope: 'games' }) })
@@ -395,18 +408,24 @@ navigation:
   // endpoint directly in the release job, independently of browser timing.
   if (serverOnly && await event('detail_view') !== 204) throw new Error('Initial detail view was not accepted')
   if (totals() !== '1|0' || await event('detail_view', { spoofedIP: '192.0.2.33' }) !== 202) throw new Error('Edge identity or browser interaction count was wrong')
-  run('docker', ['pause', redisContainer])
-  redisPaused = true
-  // A Redis command can complete after its client times out. Use a different
-  // Site for this probe so it cannot reserve the PostgreSQL failure probe.
-  if (await event('outbound_click', { siteID: '000000000000000d' }) !== 503 || !await status(fixtures.SFW.api + '/api/v1/sites/directory', 200)) {
-    throw new Error('Redis outage affected browsing or accepted an event')
+  run('docker', ['pause', cacheContainer])
+  try {
+    if (!(await status(fixtures.SFW.api + '/api/v1/games/directory', 200))) throw new Error('Cache failure blocked browsing')
+  } finally {
+    run('docker', ['unpause', cacheContainer])
   }
-  if (!(await status(fixtures.SFW.api + '/api/v1/games/directory', 200))) throw new Error('Redis outage affected the game directory')
-  run('docker', ['unpause', redisContainer])
-  redisPaused = false
-  await waitFor(async () => await event('detail_view') === 202, 'Shared Redis reservations')
-  if (totals() !== '1|0') throw new Error('Redis outage wrote an interaction')
+  run('docker', ['pause', valkeyContainer])
+  valkeyPaused = true
+  // A Valkey command can complete after its client times out. Use a different
+  // Site for this probe so it cannot reserve the PostgreSQL failure probe.
+  if (await event('outbound_click', { siteID: '000000000000000d' }) !== 503 || !await status(fixtures.SFW.api + '/api/v1/sites/directory', 503)) {
+    throw new Error('State outage bypassed admission')
+  }
+  if (!(await status(fixtures.SFW.api + '/api/v1/games/directory', 503))) throw new Error('State outage bypassed the game read limit')
+  run('docker', ['unpause', valkeyContainer])
+  valkeyPaused = false
+  await waitFor(async () => await event('detail_view') === 202, 'Shared Valkey reservations')
+  if (totals() !== '1|0') throw new Error('Valkey outage wrote an interaction')
   run('docker', ['pause', container])
   paused = true
   if (await event('outbound_click') !== 503) throw new Error('Database outage accepted an event')
@@ -618,7 +637,7 @@ navigation:
       throw new Error('Rating disposition erased the editorial assignment')
     }
   }
-  console.log('Navigation: trusted edge dedup, failed-write reservation, Redis/PG outage and withdrawal under both visibility configurations verified.')
+  console.log('Navigation: trusted edge dedup, failed-write reservation, Valkey/PG outage and withdrawal under both visibility configurations verified.')
   const siteAsset = (kind, file) => JSON.parse(run(binary, [
     '--config', fixtures.SFW.config, 'site-assets', 'import', kind,
     join(root, 'services', 'api', 'internal', 'storage', 'testdata', file), '--preflight',
@@ -706,11 +725,12 @@ navigation:
   })
 } finally {
   if (container && paused) run('docker', ['unpause', container])
-  if (redisContainer && redisPaused) run('docker', ['unpause', redisContainer])
+  if (valkeyContainer && valkeyPaused) run('docker', ['unpause', valkeyContainer])
   for (const edge of edges) { edge.closeAllConnections(); edge.close() }
   for (const { child } of processes.reverse()) child.kill()
   await Promise.all(processes.map(({ exit }) => exit))
   if (container) run('docker', ['rm', '--force', '--volumes', container])
-  if (redisContainer) run('docker', ['rm', '--force', '--volumes', redisContainer])
+  if (cacheContainer) run('docker', ['rm', '--force', '--volumes', cacheContainer])
+  if (valkeyContainer) run('docker', ['rm', '--force', '--volumes', valkeyContainer])
   await rm(scratch, { recursive: true, force: true })
 }

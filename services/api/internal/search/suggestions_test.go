@@ -76,7 +76,7 @@ func TestSuggestionsCacheLimitsAndCopies(t *testing.T) {
 	if calls != 1 || b[0] != "a" || len(b) != maxSuggestions {
 		t.Fatal("cache is mutable or unbounded")
 	}
-	s.cache[s.redis.Key("suggestions", "go")] = entry{expires: time.Now().Add(-time.Second)}
+	s.cache[s.valkey.Key("suggestions", "go")] = entry{expires: time.Now().Add(-time.Second)}
 	s.Suggestions(context.Background(), "go")
 	if calls != 2 {
 		t.Fatal("expired entry reused")

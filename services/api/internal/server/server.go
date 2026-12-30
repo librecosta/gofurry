@@ -104,17 +104,24 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		wallpaperObjects = objects
 	}
 	s.Wallpapers = wallpaper.New(pool, wallpaperObjects, cfg.Database != nil)
-	shared := platform.NewRedis(cfg.Redis)
-	if shared != nil {
+	var state, cache *platform.Valkey
+	if cfg.Valkey != nil {
+		state = platform.NewValkey(cfg.Valkey.State)
+		cache = platform.NewValkey(cfg.Valkey.Cache)
+		if state == nil {
+			s.initErr = errors.New("invalid Valkey State configuration")
+		}
+	}
+	if state != nil {
 		probe, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-		if shared.Ping(probe).Err() != nil {
-			logger.Warn().Msg("Redis unavailable; using local cache and limits")
+		if state.Ping(probe).Err() != nil {
+			logger.Warn().Msg("Valkey State unavailable; protected operations will fail closed")
 		} else {
-			logger.Info().Msg("Redis connected")
+			logger.Info().Msg("Valkey connected")
 		}
 		cancel()
 	}
-	suggestions := search.New(cfg.SearchSuggestions, shared)
+	suggestions := search.New(cfg.SearchSuggestions, cache)
 	var cities *geoip.Resolver
 	if cfg.GeoIP != nil && cfg.GeoIP.DatabasePath != "" {
 		var err error
@@ -129,7 +136,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	if weatherErr != nil {
 		logger.Warn().Strs("missing_fields", cfg.QWeather.MissingFields()).Msg("weather provider unavailable")
 	}
-	weatherService := weather.NewService(provider, shared)
+	weatherService := weather.NewService(provider, cache, state)
 	var cityIndex *citycatalog.Catalog
 	if cfg.Cities != nil && cfg.Cities.IndexPath != "" {
 		var err error
@@ -145,17 +152,17 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	if cfg.Navigation != nil {
 		interactionOrigin = cfg.Navigation.Origin
 	}
-	counter := navigation.NewCounter(discovery, shared, cfg.Navigation.InteractionKey())
+	counter := navigation.NewCounter(discovery, state, cfg.Navigation.InteractionKey())
 	discovery.Presentation(objects, counter.Enabled())
 	interactions := handlers.NavigationInteraction(counter, interactionOrigin, len(cfg.Server.TrustedProxies) != 0, logger)
 	market := catalog.ChannelMarket{}
 	directory := catalog.New(pool).WithAssets(objects).WithGameInteractions(counter.Enabled() && interactionOrigin != "")
 	advertisingService := advertising.Service{Pool: pool, Assets: objects, Catalog: directory, Market: market}
 	gameShowcase := showcase.Service{Catalog: directory, Advertising: advertisingService, Market: market}
-	content := maincache.New(pool, shared, logger)
+	content := maincache.New(pool, cache, logger)
 	visibility := middleware.PublicContent(cfg.Server.WebReadToken, pool, content)
-	routers.Register(s.App, visibility, readiness(s.ready.Load, pool, cfg.Identity != nil), handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), shared, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market, handlers.GameShowcase(gameShowcase), cfg.Server.WebReadToken, logger)
-	routers.RegisterAdvertising(s.App, visibility, shared, cfg.Server.WebReadToken, logger,
+	routers.Register(s.App, visibility, readiness(s.ready.Load, pool, cfg.Identity != nil), handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), state, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market, handlers.GameShowcase(gameShowcase), cfg.Server.WebReadToken, logger)
+	routers.RegisterAdvertising(s.App, visibility, state, cfg.Server.WebReadToken, logger,
 		handlers.AdvertisingDelivery(advertisingService),
 		handlers.AdvertisingInteraction(counter, interactionOrigin, len(cfg.Server.TrustedProxies) != 0, logger))
 	collectionCtx, stopCollection := context.WithCancel(context.Background())
@@ -194,7 +201,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	var avatarStore, galleryStore *storage.Store
 	if cfg.Identity != nil {
 		var err error
-		accounts, err = account.New(*cfg.Identity, pool, shared)
+		accounts, err = account.New(*cfg.Identity, pool, state)
 		if err == nil && cfg.Gallery != nil && cfg.Gallery.Storage != nil {
 			galleryStore = storage.New(*cfg.Gallery.Storage)
 			accounts.ConfigureGallery(cfg.Gallery.Environment, galleryStore)
@@ -217,12 +224,12 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	if cfg.Gallery != nil && galleryStore != nil && cfg.Server.WebReadToken != "" {
 		if u := gallery.NewUploader(cfg.Gallery); u != nil {
 			u.ShareDelivery(galleryStore, cfg.Server.WebReadToken)
-			u.TrackShares(shared, logger)
+			u.TrackShares(state, logger)
 			guest = u
 			if accounts != nil {
 				accounts.ReportTarget = u.Report
 			}
-			routers.RegisterGuest(s.App, u, pool, shared, cfg.Server.WebReadToken, logger)
+			routers.RegisterGuest(s.App, u, pool, state, cfg.Server.WebReadToken, logger)
 		}
 	}
 	var runCollection sync.Once
@@ -330,10 +337,11 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			content.Close()
 			suggestions.Close()
 			weatherService.Close()
-			if shared != nil {
-				if shared.Close() != nil {
-					logger.Warn().Msg("Redis close failed")
-				}
+			if cache != nil {
+				cache.Close()
+			}
+			if state != nil {
+				state.Close()
 			}
 			if closeErr := cities.Close(); closeErr != nil {
 				logger.Warn().Msg("city database close failed")

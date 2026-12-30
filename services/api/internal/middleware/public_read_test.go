@@ -60,23 +60,23 @@ func TestPublicReadAdmission(t *testing.T) {
 func TestShareAdmission(t *testing.T) {
 	exerciseShares(t, nil)
 }
-func TestShareAdmissionRedis(t *testing.T) {
-	if *developmentRedis == "" {
-		t.Skip("explicit isolated Redis config required")
+func TestShareAdmissionValkey(t *testing.T) {
+	if *developmentValkey == "" {
+		t.Skip("explicit isolated Valkey config required")
 	}
-	cfg, err := platform.LoadConfig(*developmentRedis)
-	if err != nil || cfg.Redis == nil {
-		t.Fatal("missing Redis")
+	cfg, err := platform.LoadConfig(*developmentValkey)
+	if err != nil || cfg.Valkey == nil {
+		t.Fatal("missing Valkey")
 	}
-	cfg.Redis.KeyPrefix = "gofurry:v1:{" + rand.Text() + "}:"
-	client := platform.NewRedis(cfg.Redis)
+	cfg.Valkey.State.KeyPrefix = "gofurry:v1:{" + rand.Text() + "}:"
+	client := platform.NewValkey(cfg.Valkey.State)
 	if client == nil || client.Ping(t.Context()).Err() != nil {
-		t.Fatal("Redis unavailable")
+		t.Fatal("Valkey unavailable")
 	}
 	defer client.Close()
 	exerciseShares(t, client)
 }
-func exerciseShares(t *testing.T, client *platform.Redis) {
+func exerciseShares(t *testing.T, client *platform.Valkey) {
 	const token = "web-test"
 	apps := []*fiber.App{fiber.New()}
 	if client != nil {

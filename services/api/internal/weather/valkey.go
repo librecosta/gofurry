@@ -15,12 +15,12 @@ type sharedObservation struct {
 }
 
 func (s *Service) sharedFetch(ctx context.Context, lat, lon float64, lang, key string, fallback *observation) (*observation, error) {
-	if s.redis == nil {
+	if s.state == nil {
 		return s.provider.Fetch(ctx, lat, lon, lang)
 	}
-	key = s.redis.Key("weather", key)
+	key = s.valkey.Key("weather", key)
 	read := func() (*observation, bool, bool) {
-		data, hit, available := platform.RedisRead(ctx, s.redis, key)
+		data, hit, available := platform.ValkeyRead(ctx, s.valkey, key)
 		var value sharedObservation
 		if hit && len(data) <= maxBody && json.Unmarshal(data, &value) == nil {
 			obs := &observation{current: value.Current, attributions: value.Attributions}
@@ -39,62 +39,58 @@ func (s *Service) sharedFetch(ctx context.Context, lat, lon float64, lang, key s
 			fallback = data
 		}
 	}
-	if available {
-		_, cooling, reachable := platform.RedisRead(ctx, s.redis, s.redis.Key("weather", "cooldown"))
-		if cooling {
-			return fallback, ErrUnavailable
-		}
-		available = reachable
+	_, cooling, reachable := platform.ValkeyRead(ctx, s.state, s.state.Key("weather-cooldown", "cooldown"))
+	if cooling || !reachable {
+		return fallback, ErrUnavailable
 	}
-	if available {
-		release, owned, reachable := platform.RedisLease(ctx, s.redis, key, 6*time.Second)
-		defer release()
-		if reachable && !owned {
-			if result(fallback, s.now()).State == "stale" {
-				return fallback, nil
-			}
-			wait, cancel := context.WithTimeout(ctx, 5*time.Second)
-			defer cancel()
-			ticker := time.NewTicker(50 * time.Millisecond)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-wait.Done():
+	release, owned, reachable := platform.ValkeyLease(ctx, s.state, s.state.Key("weather-lock", key), 6*time.Second)
+	defer release()
+	if !reachable {
+		return fallback, ErrUnavailable
+	}
+	if !owned {
+		if result(fallback, s.now()).State == "stale" {
+			return fallback, nil
+		}
+		wait, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		ticker := time.NewTicker(50 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-wait.Done():
+				return fallback, ErrUnavailable
+			case <-ticker.C:
+				data, hit, available = read()
+				if hit {
+					return data, nil
+				}
+				if !available {
 					return fallback, ErrUnavailable
-				case <-ticker.C:
-					data, hit, available = read()
-					if hit {
-						return data, nil
-					}
-					if !available {
-						return s.provider.Fetch(ctx, lat, lon, lang)
-					}
 				}
 			}
 		}
-		available = reachable
-		if available {
-			if data, hit, _ = read(); hit && result(data, s.now()).State == "ready" {
-				return data, nil
-			}
+	}
+
+	if available {
+		if data, hit, _ = read(); hit && result(data, s.now()).State == "ready" {
+			return data, nil
 		}
 	}
 	data, err := s.provider.Fetch(ctx, lat, lon, lang)
-	if available {
-		if err == nil && data != nil {
-			encoded, _ := json.Marshal(sharedObservation{Current: data.current, Attributions: data.attributions})
-			ttl := maxAge - s.now().Sub(data.current.FetchedAt)
-			platform.RedisWrite(ctx, s.redis, key, s.redis.Key("weather", "index"), encoded, ttl, maxEntries)
-		} else {
-			cooldown := 15 * time.Second
-			var upstream *upstreamError
-			if errors.As(err, &upstream) {
-				cooldown = upstream.cooldown
-			}
-			limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), 250*time.Millisecond)
-			s.redis.SetNX(limited, s.redis.Key("weather", "cooldown"), "1", cooldown)
-			cancel()
+	if err == nil && data != nil {
+		encoded, _ := json.Marshal(sharedObservation{Current: data.current, Attributions: data.attributions})
+		ttl := maxAge - s.now().Sub(data.current.FetchedAt)
+		platform.ValkeyWrite(ctx, s.valkey, key, s.valkey.Key("weather", "index"), encoded, ttl, maxEntries)
+	} else {
+		cooldown := 15 * time.Second
+		var upstream *upstreamError
+		if errors.As(err, &upstream) {
+			cooldown = upstream.cooldown
 		}
+		limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), 250*time.Millisecond)
+		s.state.SetNX(limited, s.state.Key("weather-cooldown", "cooldown"), "1", cooldown)
+		cancel()
 	}
 	if err != nil {
 		return fallback, err

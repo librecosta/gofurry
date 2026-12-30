@@ -14,7 +14,7 @@ The [Start client](../apps/start/) owns `/start/`, including search, shortcuts, 
 
 The [Go API](../services/api/internal/) is a Fiber modular monolith. Keep [route groups, URL mapping and health](../services/api/routers/) separate from handlers and domain packages. Preserve Go JSON v2 and jsontext wire behavior. Use route templates, request IDs and bounded error classes in logs. Exclude credentials, bodies, cookies, query strings and raw errors.
 
-- PostgreSQL owns identities, editorial decisions, published snapshots, facts and interaction aggregates. Use pgx, sqlc and explicit Goose migrations. Redis holds bounded caches, admission and deduplication state. Object storage holds immutable media.
+- PostgreSQL owns identities, editorial decisions, published snapshots, facts and interaction aggregates. Use pgx, sqlc and explicit Goose migrations. Valkey holds bounded caches, admission and deduplication state. Object storage holds immutable media.
 - Anonymous reads use SFW. The Web verifies [content acceptance](../docs/main-content-confirmation.md) before passing both the mode and service credential. API visibility is transaction-local. Publication, rating, operating state and editorial placement are distinct decisions.
 - A separate authenticated Management listener exposes operator actions to Admin and inventory endpoints to Harvest. Admin owns accounts and sessions. GoFurry verifies service credentials and records management receipts. Keep maintenance credentials and the listener off public paths.
 - [Harvest](../docs/collection.md) schedules and executes upstream work. The GoFurry consumer saves product projections with the provider checkpoint. Public reads use local published data even when acquisition is offline.

@@ -13,36 +13,38 @@ import (
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	vk "github.com/valkey-io/valkey-go"
+	valkey "github.com/valkey-io/valkey-go/valkeycompat"
 )
 
-// One YAML-configured client belongs to the server lifecycle. Redis failures are
-// bounded. Public caches may fall back locally. Login requires shared state.
-type Redis struct {
-	*redis.Client
+// ForceSingleClient retains a reconnectable client even if the initial dial fails.
+type Valkey struct {
+	valkey.Cmdable
 	keyPrefix string
 }
 
-func NewRedis(cfg *RedisConfig) *Redis {
-	options, err := redisOptions(cfg)
-	if err != nil || options == nil {
+func NewValkey(cfg *ValkeyConfig) *Valkey {
+	o, err := valkeyOptions(cfg)
+	if err != nil || o == nil {
 		return nil
 	}
-	options.DialTimeout = 400 * time.Millisecond
-	options.ReadTimeout = 200 * time.Millisecond
-	options.WriteTimeout = 200 * time.Millisecond
-	options.PoolTimeout = 200 * time.Millisecond
-	options.PoolSize = 8
-	options.MaxActiveConns = 16
-	options.MaxRetries = -1
-	options.ContextTimeoutEnabled = true
-	options.DisableIdentity = true
-	return &Redis{Client: redis.NewClient(options), keyPrefix: cfg.KeyPrefix}
+	o.DisableCache, o.DisableRetry, o.ForceSingleClient = true, true, true
+	o.ClientSetInfo = vk.DisableClientSetInfo
+	o.Dialer.Timeout = 400 * time.Millisecond
+	o.ConnWriteTimeout = 500 * time.Millisecond
+	// Command errors remain observable on the reconnectable standalone client.
+	c, _ := vk.NewClient(*o)
+	if c == nil {
+		return nil
+	}
+	return &Valkey{Cmdable: valkey.NewAdapter(c), keyPrefix: cfg.KeyPrefix}
 }
 
-func redisOptions(cfg *RedisConfig) (*redis.Options, error) {
-	if cfg != nil && cfg.KeyPrefix != "" && !redisPrefixPattern.MatchString(cfg.KeyPrefix) {
-		return nil, errors.New("redis.key_prefix must be a GoFurry namespace with a Redis hash tag")
+func (r *Valkey) Close() { r.Client().Close() }
+
+func valkeyOptions(cfg *ValkeyConfig) (*vk.ClientOption, error) {
+	if cfg != nil && cfg.KeyPrefix != "" && !valkeyPrefixPattern.MatchString(cfg.KeyPrefix) {
+		return nil, errors.New("valkey.key_prefix must be a GoFurry namespace with a Valkey hash tag")
 	}
 	if cfg == nil || (cfg.Address == "" && cfg.URL == "") {
 		return nil, nil
@@ -51,16 +53,16 @@ func redisOptions(cfg *RedisConfig) (*redis.Options, error) {
 		host, port, err := net.SplitHostPort(cfg.Address)
 		n, parseErr := strconv.ParseUint(port, 10, 16)
 		if err != nil || host == "" || parseErr != nil || n == 0 || cfg.DB < 0 {
-			return nil, errors.New("redis requires address host:port and a non-negative db")
+			return nil, errors.New("valkey requires address host:port and a non-negative db")
 		}
-		return &redis.Options{Addr: cfg.Address, Username: cfg.Username, Password: cfg.Password, DB: cfg.DB}, nil
+		return &vk.ClientOption{InitAddress: []string{cfg.Address}, Username: cfg.Username, Password: cfg.Password, SelectDB: cfg.DB}, nil
 	}
 	if cfg.Address != "" || cfg.Username != "" || cfg.Password != "" || cfg.DB != 0 {
-		return nil, errors.New("redis.url cannot be combined with address, credentials or a non-zero db")
+		return nil, errors.New("valkey.url cannot be combined with address, credentials or a non-zero db")
 	}
-	invalid := errors.New("redis.url must identify one redis or rediss endpoint with ACL credentials")
+	invalid := errors.New("valkey.url must identify one valkey or valkeys endpoint with ACL credentials")
 	u, err := url.Parse(cfg.URL)
-	if err != nil || (u.Scheme != "redis" && u.Scheme != "rediss") || u.Hostname() == "" ||
+	if err != nil || (u.Scheme != "valkey" && u.Scheme != "valkeys") || u.Hostname() == "" ||
 		strings.Contains(u.Host, ",") || strings.HasSuffix(u.Host, ":") || u.User == nil || u.User.Username() == "" ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return nil, invalid
@@ -74,17 +76,17 @@ func redisOptions(cfg *RedisConfig) (*redis.Options, error) {
 			return nil, invalid
 		}
 	}
-	options, err := redis.ParseURL(cfg.URL)
-	if err != nil || options.DB < 0 {
+	options, err := vk.ParseURL(cfg.URL)
+	if err != nil || options.SelectDB < 0 {
 		return nil, invalid
 	}
-	return options, nil
+	return &options, nil
 }
 
-var redisPrefixPattern = regexp.MustCompile("^gofurry:v1:[{][A-Za-z0-9_-]+[}]:(?:[A-Za-z0-9_-]+:)*$")
+var valkeyPrefixPattern = regexp.MustCompile("^gofurry:v1:[{][A-Za-z0-9_-]+[}]:(?:[A-Za-z0-9_-]+:)*$")
 
 // Namespace retains a shared hash tag for scripts that act on multiple keys.
-func (r *Redis) Namespace(kind string) string {
+func (r *Valkey) Namespace(kind string) string {
 	prefix := "gofurry:v1:{gofurry}:"
 	if r != nil && r.keyPrefix != "" {
 		prefix = r.keyPrefix
@@ -93,23 +95,23 @@ func (r *Redis) Namespace(kind string) string {
 }
 
 // Key hashes search text, client identities and coordinates.
-func (r *Redis) Key(kind, value string) string {
+func (r *Valkey) Key(kind, value string) string {
 	return fmt.Sprintf("%s%x", r.Namespace(kind), sha256.Sum256([]byte(value)))
 }
 
-func RedisRead(ctx context.Context, client *Redis, key string) (data []byte, hit, available bool) {
+func ValkeyRead(ctx context.Context, client *Valkey, key string) (data []byte, hit, available bool) {
 	if client == nil {
 		return nil, false, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
 	defer cancel()
 	data, err := client.Get(ctx, key).Bytes()
-	return data, err == nil, err == nil || err == redis.Nil
+	return data, err == nil, err == nil || err == valkey.Nil
 }
 
 // A bounded lease coalesces cold misses across API processes. Ownership-checked
 // release cannot delete a replacement lease after expiry; it never logs keys.
-func RedisLease(ctx context.Context, client *Redis, key string, ttl time.Duration) (release func(), owned, available bool) {
+func ValkeyLease(ctx context.Context, client *Valkey, key string, ttl time.Duration) (release func(), owned, available bool) {
 	noop := func() {}
 	if client == nil {
 		return noop, true, false
@@ -131,9 +133,9 @@ func RedisLease(ctx context.Context, client *Redis, key string, ttl time.Duratio
 	}, true, true
 }
 
-// One small Redis transaction bounds each domain's shared cache and TTL. Only
+// One small Valkey transaction bounds each domain's shared cache and TTL. Only
 // this deployment/domain's own indexed keys can be evicted; no FLUSH/scan job.
-func RedisWrite(ctx context.Context, client *Redis, key, index string, data []byte, ttl time.Duration, capacity int) error {
+func ValkeyWrite(ctx context.Context, client *Valkey, key, index string, data []byte, ttl time.Duration, capacity int) error {
 	if client == nil || ttl <= 0 {
 		return nil
 	}
@@ -144,6 +146,11 @@ local clock=redis.call('TIME'); local now=clock[1]*1000+math.floor(clock[2]/1000
 redis.call('SET',KEYS[1],ARGV[1],'PX',ARGV[2])
 redis.call('ZADD',KEYS[2],now+ARGV[2],KEYS[1])
 redis.call('ZREMRANGEBYSCORE',KEYS[2],'-inf',now)
+if redis.call('ZCARD',KEYS[2])>tonumber(ARGV[3]) then
+ for _,k in ipairs(redis.call('ZRANGE',KEYS[2],0,-1)) do
+  if redis.call('EXISTS',k)==0 then redis.call('ZREM',KEYS[2],k) end
+ end
+end
 local excess=redis.call('ZCARD',KEYS[2])-tonumber(ARGV[3])
 if excess>0 then
  local victims=redis.call('ZRANGE',KEYS[2],0,excess-1)

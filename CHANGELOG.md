@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Separate public caches from authentication, rate limits and pending share statistics. Configure Valkey Cache and State before switching API images. PostgreSQL schemas and grants are unchanged.
+
 - Reuse safe Main route data and preload likely destinations. Allow edge caching for anonymous static responses.
 - Add manual SHA image publication for master and develop. Run browser regressions independently of release validation.
 

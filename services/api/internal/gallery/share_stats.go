@@ -8,13 +8,13 @@ import (
 
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
-	"github.com/redis/go-redis/v9"
 	"github.com/rs/zerolog"
+	valkey "github.com/valkey-io/valkey-go/valkeycompat"
 )
 
 // Pure display counters. Never consult these keys for authorization or limits.
 // The queue is ordered by first activity, so a hot link can't starve others.
-var countShare = redis.NewScript(`
+var countShare = valkey.NewScript(`
 local t = redis.call('TIME')
 local now = t[1]*1000 + math.floor(t[2]/1000)
 local row = redis.call('GET', KEYS[2])
@@ -44,7 +44,7 @@ return 1
 // A single immutable in-flight batch per deployment. New visits always go to
 // fresh counters. Another instance may safely resume at any point, including
 // after PostgreSQL committed but the acknowledgement was lost.
-var claimShares = redis.NewScript(`
+var claimShares = valkey.NewScript(`
 local pending = redis.call('GET', KEYS[2])
 if pending then return pending end
 local ids = redis.call('ZRANGE', KEYS[1], 0, 199)
@@ -65,19 +65,19 @@ if not pending and #ids > 0 then return 'expired' end
 return pending or ''
 `)
 
-var ackShares = redis.NewScript(`
+var ackShares = valkey.NewScript(`
 if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) end
 return 0
 `)
 
 type shareStats struct {
-	cache     *platform.Redis
+	cache     *platform.Valkey
 	prefix    string
 	log       zerolog.Logger
 	warnAfter atomic.Int64
 }
 
-func (u *Uploader) TrackShares(cache *platform.Redis, log zerolog.Logger) {
+func (u *Uploader) TrackShares(cache *platform.Valkey, log zerolog.Logger) {
 	if cache != nil {
 		u.stats = &shareStats{cache: cache, prefix: cache.Namespace("share-stats"), log: log}
 	}

@@ -47,7 +47,7 @@ type Service struct {
 	identityAccountURL   string
 	avatars              *avatars
 	pool                 *pgxpool.Pool
-	cache                *platform.Redis
+	cache                *platform.Valkey
 	client, continuation *identity.Client
 	notifyStorage        func(context.Context, identity.StorageNotice) (identity.Submission, error)
 	validate             func(context.Context, identity.Secret, identity.Mode) (identity.Identity, error)
@@ -59,7 +59,7 @@ type Service struct {
 const continuationQuery = "?purpose=reauthenticate"
 const CallbackPath = "/api/v1/auth/callback"
 
-func New(cfg platform.IdentityConfig, pool *pgxpool.Pool, cache *platform.Redis) (*Service, error) {
+func New(cfg platform.IdentityConfig, pool *pgxpool.Pool, cache *platform.Valkey) (*Service, error) {
 	u, e := url.Parse(cfg.Origin)
 	key, kerr := base64.RawURLEncoding.Strict().DecodeString(cfg.VaultKey)
 	if pool == nil || cache == nil || e != nil || u.Scheme+"://"+u.Host != cfg.Origin || u.User != nil || kerr != nil || len(key) != 32 || len(cfg.VaultKey) != 43 {

@@ -558,7 +558,7 @@ func openFixture(t *testing.T, ctx context.Context, path, mode string) *pgxpool.
 	d := cfg.Database
 	if d == nil || d.Host != "127.0.0.1" ||
 		d.Name != "gofurry_d1_"+strings.ToLower(mode)+"_test" || d.User != "postgres" || d.Port == 5432 ||
-		cfg.Storage != nil || cfg.Redis != nil || cfg.Management != nil {
+		cfg.Storage != nil || cfg.Valkey != nil || cfg.Management != nil {
 		t.Fatal("not an isolated catalog fixture")
 	}
 	pool, err := database.Open(ctx, *d)

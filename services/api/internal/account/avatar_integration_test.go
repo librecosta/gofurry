@@ -235,7 +235,7 @@ func TestAvatarDisposition(t *testing.T) {
 	}
 	s.cache.Close()
 	if !errors.Is(s.admitAvatar(ctx, id), errAvatarUnavailable) {
-		t.Fatal("Redis error")
+		t.Fatal("Valkey error")
 	}
 }
 

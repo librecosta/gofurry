@@ -124,7 +124,7 @@ tasks:
       - go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 diff
   check:docker:catalog:
     aliases: [check:catalog]
-    desc: Docker-only. Verify Site, Game, Yearbook and Navigation with disposable PostgreSQL 18 and Redis 8
+    desc: Docker-only. Verify Site, Game, Yearbook and Navigation with disposable PostgreSQL 18 and Valkey 9.2
     cmds:
       - node scripts/check-catalog.mjs
   check:collection:

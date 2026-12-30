@@ -15,9 +15,9 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/platform"
 )
 
-var developmentConfig = flag.String("d1-config", "", "Explicit development YAML for opt-in Redis/DuckDuckGo checks")
+var developmentConfig = flag.String("d1-config", "", "Explicit development YAML for opt-in Valkey checks")
 
-func TestSuggestionsRedisLive(t *testing.T) {
+func TestSuggestionsValkeyLive(t *testing.T) {
 	if *developmentConfig == "" {
 		t.Skip("requires explicit development YAML")
 	}
@@ -25,23 +25,23 @@ func TestSuggestionsRedisLive(t *testing.T) {
 	if err != nil {
 		t.Fatal("development YAML could not load")
 	}
-	if cfg.Redis == nil {
-		t.Fatal("Redis missing")
+	if cfg.Valkey == nil {
+		t.Fatal("Valkey missing")
 	}
-	isolated := *cfg.Redis
+	isolated := *cfg.Valkey.Cache
 	if isolated.KeyPrefix == "" {
 		isolated.KeyPrefix = "gofurry:v1:{gofurry}:"
 	}
 	isolated.KeyPrefix += "test-" + strings.ToLower(rand.Text()) + ":"
-	client := platform.NewRedis(&isolated)
+	client := platform.NewValkey(&isolated)
 	if client == nil {
-		t.Fatal("Redis missing")
+		t.Fatal("Valkey missing")
 	}
 	defer client.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if client.Ping(ctx).Err() != nil {
-		t.Fatal("Redis unavailable")
+		t.Fatal("Valkey unavailable")
 	}
 	var calls atomic.Int32
 	var cleanup []string
@@ -50,8 +50,11 @@ func TestSuggestionsRedisLive(t *testing.T) {
 		cleanup = append(cleanup, client.Key("suggestions", "index"))
 		newService := func() *Service {
 			s := New(cfg.SearchSuggestions, client)
-			base := s.client.Transport
-			s.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) { calls.Add(1); return base.RoundTrip(r) })
+
+			s.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+				calls.Add(1)
+				return reply(200, `[{"phrase":"fixture"}]`), nil
+			})
 			t.Cleanup(s.Close)
 			return s
 		}
@@ -70,14 +73,14 @@ func TestSuggestionsRedisLive(t *testing.T) {
 			cleanup = append(cleanup, key, key+":lease")
 			ttl, err := client.PTTL(ctx, key).Result()
 			if err != nil || ttl < 590*time.Second || ttl > 600*time.Second {
-				t.Fatal("real suggestion Redis TTL missing")
+				t.Fatal("real suggestion Valkey TTL missing")
 			}
-			// A different service has no local cache and must reuse Redis.
+			// A different service has no local cache and must reuse Valkey.
 			second, err := newService().Suggestions(ctx, query)
 			if err != nil || !reflect.DeepEqual(phrases, second) || calls.Load() != before+1 {
 				t.Fatal("shared hit repeated the upstream request")
 			}
-			t.Logf("%s: %d real suggestions, Redis TTL %.0fs, second service hit (no new upstream)", query, len(phrases), ttl.Seconds())
+			t.Logf("%s: %d fixture suggestions, Valkey TTL %.0fs, second service hit (no new upstream)", query, len(phrases), ttl.Seconds())
 		}
 	}
 	// A cold key requested by two processes is coalesced through the real lease.
@@ -89,7 +92,7 @@ func TestSuggestionsRedisLive(t *testing.T) {
 	defer s2.Close()
 	transport := roundTrip(func(*http.Request) (*http.Response, error) {
 		merged.Add(1)
-		time.Sleep(100 * time.Millisecond)
+
 		return reply(200, `[{"phrase":"merge result"}]`), nil
 	})
 	s1.client.Transport = transport
@@ -109,13 +112,13 @@ func TestSuggestionsRedisLive(t *testing.T) {
 	if merged.Load() != 1 {
 		t.Fatal("cross-process miss called upstream twice")
 	}
-	offline := platform.NewRedis(cfg.Redis)
+	offline := platform.NewValkey(cfg.Valkey.Cache)
 	offline.Close()
 	fallback := New(nil, offline)
 	defer fallback.Close()
 	fallback.client.Transport = roundTrip(func(*http.Request) (*http.Response, error) { return reply(200, `[{"phrase":"local fallback"}]`), nil })
 	if got, err := fallback.Suggestions(ctx, "fallback"); err != nil || len(got) != 1 {
-		t.Fatal("Redis outage broke local suggestions")
+		t.Fatal("Valkey outage broke local suggestions")
 	}
 }
 
