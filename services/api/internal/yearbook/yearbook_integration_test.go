@@ -72,7 +72,7 @@ func fixture(t *testing.T, yaml, name string) (platform.DatabaseConfig, *pgxpool
 	checked(t, err)
 	d := cfg.Database
 	if d == nil || d.Host != "127.0.0.1" || d.Port == 5432 ||
-		cfg.Storage != nil || cfg.Redis != nil || cfg.Harvest != nil || cfg.Management != nil {
+		cfg.Storage != nil || cfg.Valkey != nil || cfg.Harvest != nil || cfg.Management != nil {
 		t.Fatal("not a disposable yearbook fixture")
 	}
 	if d.Name != name && (!strings.HasPrefix(d.Name, strings.TrimSuffix(name, "_test")+"_") || !strings.HasSuffix(d.Name, "_native_test")) {

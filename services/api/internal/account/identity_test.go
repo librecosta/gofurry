@@ -65,7 +65,7 @@ identity:
 			if err != nil || cfg.Identity == nil || cfg.Identity.APIBaseURL != tc.api {
 				t.Fatal("identity configuration", err)
 			}
-			s, err := New(*cfg.Identity, &pgxpool.Pool{}, &platform.Redis{})
+			s, err := New(*cfg.Identity, &pgxpool.Pool{}, &platform.Valkey{})
 			if tc.invalid {
 				if err != errConfig {
 					t.Fatal("invalid API origin accepted")

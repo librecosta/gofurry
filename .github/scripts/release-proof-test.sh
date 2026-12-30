@@ -19,7 +19,7 @@ gh() {
 }
 export -f git gh
 steps=('Release PR #42 on base' job:release job:collection job:database
-       'Migrate and verify account, gallery and Redis'
+       'Migrate and verify account, gallery and Valkey'
        'Verify catalog server contracts')
 export FIXTURE_PROOF
 printf -v FIXTURE_PROOF '%s\n' "${steps[@]}"

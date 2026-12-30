@@ -64,32 +64,32 @@ func TestAccountDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := platform.NewRedis(cfg.Redis)
+	client := platform.NewValkey(cfg.Valkey.State)
 	if client == nil {
-		t.Fatal("Redis required")
+		t.Fatal("Valkey required")
 	}
-	defer func() { _ = client.Close() }()
+	defer client.Close()
 	if client.Ping(ctx).Err() != nil || client.Eval(ctx, "return 1", nil).Val() != int64(1) {
-		t.Fatal("isolated Redis with Lua required")
+		t.Fatal("isolated Valkey with Lua required")
 	}
 }
 
 func fixture(t *testing.T) *Service {
 	t.Helper()
 	cfg, err := platform.LoadConfig(*configFile)
-	if err != nil || cfg.Database == nil || cfg.Database.Name != "gofurry_account_test" || !net.ParseIP(cfg.Database.Host).IsLoopback() || cfg.Redis == nil || cfg.Redis.URL != "" {
-		t.Fatal("requires isolated account database and Redis")
+	if err != nil || cfg.Database == nil || cfg.Database.Name != "gofurry_account_test" || !net.ParseIP(cfg.Database.Host).IsLoopback() || cfg.Valkey == nil || cfg.Valkey.State.URL != "" {
+		t.Fatal("requires isolated account database and Valkey")
 	}
-	host, _, err := net.SplitHostPort(cfg.Redis.Address)
+	host, _, err := net.SplitHostPort(cfg.Valkey.State.Address)
 	if err != nil || !net.ParseIP(host).IsLoopback() {
-		t.Fatal("requires loopback Redis")
+		t.Fatal("requires loopback Valkey")
 	}
 	pool, err := database.Open(t.Context(), *cfg.Database)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	cache := platform.NewRedis(cfg.Redis)
+	cache := platform.NewValkey(cfg.Valkey.State)
 	t.Cleanup(func() { cache.Close() })
 	s, err := New(platform.IdentityConfig{Origin: "https://product.example.org", Issuer: "https://identity.example.org", ApplicationID: uuid.NewV7().String(), Secret: "lcapp_" + string(identity.NewRefreshKey()), VaultKey: base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("a", 32)))}, pool, cache)
 	if err != nil {

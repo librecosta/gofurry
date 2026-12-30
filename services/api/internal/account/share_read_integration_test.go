@@ -21,7 +21,7 @@ import (
 	"github.com/rs/zerolog"
 )
 
-func shareReader(cache *platform.Redis) *gallery.Uploader {
+func shareReader(cache *platform.Valkey) *gallery.Uploader {
 	u := gallery.NewUploader(&platform.GalleryConfig{Environment: "development", SigningKey: strings.Repeat("A", 43)})
 	u.ShareDelivery(nil, "fixture")
 	u.TrackShares(cache, zerolog.Nop())
@@ -212,9 +212,9 @@ func TestShareStatsRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Redis.KeyPrefix = "gofurry:v1:{" + uuid.NewV7().String() + "}:"
-	cache := platform.NewRedis(cfg.Redis)
-	t.Cleanup(func() { _ = cache.Close() })
+	cfg.Valkey.State.KeyPrefix = "gofurry:v1:{" + uuid.NewV7().String() + "}:"
+	cache := platform.NewValkey(cfg.Valkey.State)
+	t.Cleanup(cache.Close)
 	u, v := shareReader(cache), shareReader(cache)
 	i := a.publish(t, "a", "")
 	create := func() intentResult {
@@ -297,7 +297,7 @@ func TestShareStatsRecovery(t *testing.T) {
 	if rows, e := q.ApplyShareStats(ctx, []byte(stale)); e != nil || rows != 0 {
 		t.Fatal("expired replay", e)
 	}
-	_ = cache.Close()
+	cache.Close()
 	visit(u, link.Slug, "visit")
 	check(27)
 }

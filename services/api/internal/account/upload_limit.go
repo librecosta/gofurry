@@ -9,7 +9,7 @@ import (
 
 const galleryRequestsPerMinute = 120
 
-// A Redis-time rolling minute, using the existing bounded script ACL.
+// A Valkey-time rolling minute, using the existing bounded script ACL.
 func (s *Service) admitUpload(ctx context.Context, scope string, owner uuid.UUID, limit int) (bool, error) {
 	if s.cache == nil {
 		return false, errors.New("upload limiter unavailable")

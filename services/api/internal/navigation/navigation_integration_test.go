@@ -30,7 +30,7 @@ import (
 )
 
 var fixtureConfig = flag.String("navigation-config", "", "Disposable navigation PostgreSQL YAML")
-var fixtureRedis = flag.String("navigation-redis", "", "Disposable Redis loopback address")
+var fixtureValkey = flag.String("navigation-valkey", "", "Disposable Valkey loopback address")
 var measure = flag.Bool("navigation-measure", false, "Measure directory and heat across representative Site counts")
 
 func must(t *testing.T, err error) {
@@ -59,17 +59,17 @@ func value[T any](t *testing.T, pool *pgxpool.Pool, sql string, args ...any) (v 
 	return v
 }
 
-func TestNavigationPostgreSQLRedis(t *testing.T) {
-	if *fixtureConfig == "" || *fixtureRedis == "" {
-		t.Skip("explicit disposable PostgreSQL and Redis fixtures required")
+func TestNavigationPostgreSQLValkey(t *testing.T) {
+	if *fixtureConfig == "" || *fixtureValkey == "" {
+		t.Skip("explicit disposable PostgreSQL and Valkey fixtures required")
 	}
 	cfg, err := platform.LoadConfig(*fixtureConfig)
 	must(t, err)
 	d := cfg.Database
-	host, port, err := net.SplitHostPort(*fixtureRedis)
+	host, port, err := net.SplitHostPort(*fixtureValkey)
 	must(t, err)
 	if d == nil || d.Host != "127.0.0.1" || d.Port == 5432 ||
-		host != "127.0.0.1" || port == "6379" || cfg.Harvest != nil || cfg.Redis != nil {
+		host != "127.0.0.1" || port == "6379" || cfg.Harvest != nil || cfg.Valkey != nil {
 		t.Fatal("isolated local fixtures required")
 	}
 	if d.Name != "gofurry_d2_navigation_test" && (!strings.HasPrefix(d.Name, "gofurry_d2_navigation_") || !strings.HasSuffix(d.Name, "_native_test")) {
@@ -392,7 +392,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	if refresh.Ranked != 2 || value[int64](t, pool, "SELECT score FROM site_navigation_heat WHERE site_id=$1", a.ID) != 829600000 {
 		t.Fatal("midnight decay or two-day low sample protection failed")
 	}
-	checkRedis(t, pool, svc, c.PublicID, c.ID)
+	checkValkey(t, pool, svc, c.PublicID, c.ID)
 	restricted := input
 	restricted.Rating = "nsfw"
 	profile, err := editor.ReviewSiteNavigation(ctx, a.PublicID, a.Revision, restricted)
@@ -427,17 +427,17 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	}
 	_, err = save(saved.Revision, []string{}...)
 	must(t, err)
-	t.Log("forward migration and shared Redis; independent discovery and heat v1 1000137569 -> 829600000; historic rows preserved")
+	t.Log("forward migration and shared Valkey; independent discovery and heat v1 1000137569 -> 829600000; historic rows preserved")
 	if *measure {
 		measureNavigation(t, pool, svc)
 	}
 }
 
-func checkRedis(t *testing.T, pool *pgxpool.Pool, svc *Service, id string, site uuid.UUID) {
+func checkValkey(t *testing.T, pool *pgxpool.Pool, svc *Service, id string, site uuid.UUID) {
 	t.Helper()
 	ctx := t.Context()
-	options := &platform.RedisConfig{Address: *fixtureRedis}
-	client, other := platform.NewRedis(options), platform.NewRedis(options)
+	options := &platform.ValkeyConfig{Address: *fixtureValkey}
+	client, other := platform.NewValkey(options), platform.NewValkey(options)
 	defer client.Close()
 	defer other.Close()
 	must(t, client.Ping(ctx).Err())
@@ -516,16 +516,22 @@ func checkRedis(t *testing.T, pool *pgxpool.Pool, svc *Service, id string, site 
 	minute := one.prefix + "minute:" + strconv.FormatInt(now.Unix()/60, 10)
 	must(t, client.Set(ctx, minute, 600, 2*time.Minute).Err())
 	count(two, netip.MustParseAddr("192.0.2.54"), DetailView, false, ErrLimited)
-	keys := client.Scan(ctx, 0, one.prefix+"*", 50).Iterator()
-	for keys.Next(ctx) {
-		key := keys.Val()
-		ttl, err := client.TTL(ctx, key).Result()
+	var cursor uint64
+	for {
+		keys, next, err := client.Scan(ctx, cursor, one.prefix+"*", 50).Result()
 		must(t, err)
-		if ttl <= 0 || ttl > 48*time.Hour || strings.Contains(key, "192.0.2.") || strings.Contains(key, id) {
-			t.Fatal("Redis kept unbounded or clear-text identity state")
+		for _, key := range keys {
+			ttl, err := client.TTL(ctx, key).Result()
+			must(t, err)
+			if ttl <= 0 || ttl > 48*time.Hour || strings.Contains(key, "192.0.2.") || strings.Contains(key, id) {
+				t.Fatal("Valkey kept unbounded or clear-text identity state")
+			}
+		}
+		cursor = next
+		if cursor == 0 {
+			break
 		}
 	}
-	must(t, keys.Err())
 
 	// A failed SQL write consumes its reservation, even when another client retries.
 	now = time.Date(2027, 1, 11, 12, 0, 0, 0, time.UTC)
@@ -538,8 +544,8 @@ func checkRedis(t *testing.T, pool *pgxpool.Pool, svc *Service, id string, site 
 	if got := value[int](t, pool, "SELECT detail_views FROM site_interaction_days WHERE site_id=$1 AND utc_day='2027-01-11'", site); got != 1 {
 		t.Fatalf("failed write was retried: %d", got)
 	}
-	offline := platform.NewRedis(options)
-	must(t, offline.Close())
+	offline := platform.NewValkey(options)
+	offline.Close()
 	ip = netip.MustParseAddr("192.0.2.57")
 	count(NewCounter(svc, offline, key), ip, DetailView, false, ErrReservation)
 	count(two, ip, DetailView, true, nil)

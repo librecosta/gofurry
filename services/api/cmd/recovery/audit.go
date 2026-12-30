@@ -80,7 +80,7 @@ func audit(ctx context.Context, conn *pgx.Conn, m manifest) error {
 	}
 	match := hex.EncodeToString(h.Sum(nil)) == m.Inventory.SHA
 	if e = output(map[string]any{"id": m.ID, "quarantined": true, "expected_manifest_matches": match, "counts": counts,
-		"requires_external_review": []string{"identity_and_membership", "deletion_and_retirement", "sharing_and_governance", "objects", "outbox_and_leases", "redis_namespace"}}); e != nil {
+		"requires_external_review": []string{"identity_and_membership", "deletion_and_retirement", "sharing_and_governance", "objects", "outbox_and_leases", "valkey_namespace"}}); e != nil {
 		return e
 	}
 	for _, k := range []string{"invalid_uploads", "invalid_images", "invalid_members", "capacity_drift", "cleanup_conflicts", "sessions", "checkpoints"} {

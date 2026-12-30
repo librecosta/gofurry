@@ -61,11 +61,16 @@ jobs:
         ports:
           - 127.0.0.1:5432:5432
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 20
-      redis:
-        image: redis:8.12.2-trixie@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
+      valkey:
+        image: valkey/valkey:9.2.2@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
         ports:
           - 127.0.0.1:6379:6379
-        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 3s --health-retries 20
+        options: --health-cmd "valkey-cli ping" --health-interval 2s --health-timeout 3s --health-retries 20
+      valkey-cache:
+        image: valkey/valkey:9.2.2@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
+        ports:
+          - 127.0.0.1:6380:6379
+        options: --health-cmd "valkey-cli ping" --health-interval 2s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,10 +80,10 @@ jobs:
           go-version-file: services/api/go.mod
           cache-dependency-path: services/api/go.sum
       - *identity-module
-      - name: Migrate and verify account, gallery and Redis
+      - name: Migrate and verify account, gallery and Valkey
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
-          REDIS_CONTAINER: ${{ job.services.redis.id }}
+          VALKEY_CONTAINER: ${{ job.services.valkey.id }}
         run: bash .github/scripts/account-check.sh
 
   release:

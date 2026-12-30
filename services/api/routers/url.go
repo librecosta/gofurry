@@ -75,7 +75,7 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	app.Delete(images+"/:id", private, s.WithGalleryChange(uploader.Image))
 }
 
-func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *platform.Redis, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, showcase fiber.Handler, webReadToken string, logger zerolog.Logger) {
+func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *platform.Valkey, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, showcase fiber.Handler, webReadToken string, logger zerolog.Logger) {
 	v1.Get("/status", handlers.Status)
 	catalogGet := func(scope string) func(string, fiber.Handler) {
 		admit, visitor, capacity := middleware.PublicReadLimit(shared, scope, webReadToken, logger)
@@ -98,7 +98,7 @@ func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, locatio
 		})
 	}
 	catalogGet("homepage-editorial")("/homepage/editorial", handlers.HomepageEditorial(discovery))
-	// Redis enforces the shared per-IP and global interaction budgets. The
+	// Valkey enforces the shared per-IP and global interaction budgets. The
 	// local prefilter is global only and does not persist client identifiers.
 	interactionAdmission := limited(900, func(fiber.Ctx) string { return "navigation-interaction" })
 	v1.Post("/sites/:publicID/interactions", interactionAdmission, visibility, interactions)
@@ -138,20 +138,20 @@ func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, locatio
 	publicBackgrounds.Get("/", backgrounds)
 	publicBackgrounds.Get("/random", backgrounds)
 	publicBackgrounds.Get("/:id", backgrounds)
-	v1.Get("/start/search/suggestions", limited(240, func(fiber.Ctx) string { return "suggestions" }), limited(60, func(c fiber.Ctx) string { return c.IP() }), middleware.RedisLimit(shared, "suggestions", 240, 60), suggestions)
+	v1.Get("/start/search/suggestions", limited(240, func(fiber.Ctx) string { return "suggestions" }), limited(60, func(c fiber.Ctx) string { return c.IP() }), middleware.ValkeyLimit(shared, "suggestions", 240, 60), suggestions)
 	v1.Get("/start/location", limited(600, func(fiber.Ctx) string { return "location" }), limited(30, func(c fiber.Ctx) string { return c.IP() }), location)
-	v1.Get("/start/weather", limited(120, func(fiber.Ctx) string { return "weather" }), limited(20, func(c fiber.Ctx) string { return c.IP() }), middleware.RedisLimit(shared, "weather", 120, 20), weather)
+	v1.Get("/start/weather", limited(120, func(fiber.Ctx) string { return "weather" }), limited(20, func(c fiber.Ctx) string { return c.IP() }), middleware.ValkeyLimit(shared, "weather", 120, 20), weather)
 	v1.Get("/start/cities", limited(240, func(fiber.Ctx) string { return "cities" }), limited(40, func(c fiber.Ctx) string { return c.IP() }), cities)
 	v1.Post("/start/cities/nearest", limited(60, func(fiber.Ctx) string { return "nearest-city" }), limited(6, func(c fiber.Ctx) string { return c.IP() }), nearestCity)
 }
 
-func RegisterAdvertising(app *fiber.App, visibility fiber.Handler, shared *platform.Redis, webReadToken string, logger zerolog.Logger, deliver, interaction fiber.Handler) {
+func RegisterAdvertising(app *fiber.App, visibility fiber.Handler, shared *platform.Valkey, webReadToken string, logger zerolog.Logger, deliver, interaction fiber.Handler) {
 	admit, visitor, capacity := middleware.PublicReadLimit(shared, "advertising", webReadToken, logger)
 	app.Get("/api/v1/advertising", admit, visitor, capacity, visibility, deliver)
 	app.Post("/api/v1/advertising/interactions", limiter.New(limiter.Config{Max: 900, Expiration: time.Minute,
 		KeyGenerator: func(fiber.Ctx) string { return "advertising-interaction" }}), visibility, interaction)
 }
-func RegisterGuest(app *fiber.App, u *gallery.Uploader, pool *pgxpool.Pool, shared *platform.Redis, token string, logger zerolog.Logger) {
+func RegisterGuest(app *fiber.App, u *gallery.Uploader, pool *pgxpool.Pool, shared *platform.Valkey, token string, logger zerolog.Logger) {
 	admit, visitor, link, capacity := middleware.ShareReadLimit(shared, token, logger, func(c fiber.Ctx) string {
 		r := fiber.Locals[gallery.GuestRequest](c, "guest-request")
 		if r.Action == "download" && r.Password == "" {

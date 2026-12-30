@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	json "encoding/json/v2"
 	"net"
 	"strings"
@@ -13,8 +14,18 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/navigation"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
 	"github.com/rs/zerolog"
+	vk "github.com/valkey-io/valkey-go"
+	valkey "github.com/valkey-io/valkey-go/valkeycompat"
 	"github.com/valyala/fasthttp"
 )
+
+type closedState struct{ valkey.Cmdable }
+
+func (closedState) Eval(context.Context, string, []string, ...any) *valkey.Cmd {
+	c := new(valkey.Cmd)
+	c.SetErr(vk.ErrClosing)
+	return c
+}
 
 func TestInteractionDiagnostics(t *testing.T) {
 	const origin = "https://example.org"
@@ -23,8 +34,7 @@ func TestInteractionDiagnostics(t *testing.T) {
 	app := fiber.New(fiber.Config{TrustProxy: true, TrustProxyConfig: fiber.TrustProxyConfig{Proxies: []string{peer}}})
 	app.Use(requestid.New())
 	// A closed client fails before any database access.
-	client := platform.NewRedis(&platform.RedisConfig{Address: "127.0.0.1:1"})
-	client.Close()
+	client := &platform.Valkey{Cmdable: closedState{}}
 	counter := navigation.NewCounter(navigation.New(&pgxpool.Pool{}), client, make([]byte, 32))
 	var logs bytes.Buffer
 	app.Post("/api/v1/sites/:publicID/interactions", NavigationInteraction(counter, origin, true, zerolog.New(&logs)))
@@ -59,8 +69,8 @@ func TestInteractionDiagnostics(t *testing.T) {
 		if c.Response.StatusCode() != tc.status || fields["request_id"] != "interaction-test" || fields["reason"] != tc.reason {
 			t.Fatalf("unexpected response or log for %s", tc.reason)
 		}
-		if tc.status == 503 && fields["error_class"] != "redis" {
-			t.Error("missing Redis error class")
+		if tc.status == 503 && fields["error_class"] != "valkey" {
+			t.Error("missing Valkey error class")
 		}
 		for _, secret := range []string{peer, visitor, "private", "client is closed", "nav:", "type"} {
 			if strings.Contains(logs.String(), secret) {

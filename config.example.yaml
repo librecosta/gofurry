@@ -70,15 +70,13 @@ search_suggestions:
   enabled: true
   proxy_url: ""
 
-# Redis is optional. Blank or unavailable Redis uses bounded local fallback.
-# Username is only needed for ACL authentication. Credentials stay in private YAML.
-# Alternatively set only redis.url with an authenticated redis:// or rediss:// URL.
-redis:
-  # key_prefix: "gofurry:v1:{gofurry}:" # Match the Redis ACL and keep one hash tag.
-  address: ""
-  username: ""
-  password: ""
-  db: 0
+# Omit the section only for isolated local operation without shared state.
+valkey: null
+# valkey:
+#   cache:
+#     address: 127.0.0.1:6379
+#   state:
+#     address: 127.0.0.1:6380
 
 # Optional S3-compatible public assets. null keeps the theme-only fallback.
 # Set the complete mapping in private config.yaml; do not use environment keys.
@@ -112,7 +110,7 @@ yearbook:
   enabled: false
 
 # Heat uses the migrated PostgreSQL database. Events are disabled
-# unless a private 32-byte base64url key, the exact origin and Redis are set.
+# unless a private 32-byte base64url key, the exact origin and Valkey are set.
 navigation:
   heat_enabled: false
   # interaction_origin: https://gofurry.com

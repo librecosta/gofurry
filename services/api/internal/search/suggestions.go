@@ -80,7 +80,7 @@ type Service struct {
 	transport *http.Transport
 	enabled   bool
 	configErr bool
-	redis     *platform.Redis
+	valkey    *platform.Valkey
 	mu        sync.Mutex
 	cache     map[string]entry
 	flights   map[string]*flight
@@ -89,9 +89,9 @@ type Service struct {
 	closed    bool
 }
 
-func New(cfg *platform.SearchSuggestionsConfig, shared *platform.Redis) *Service {
+func New(cfg *platform.SearchSuggestionsConfig, shared *platform.Valkey) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Service{enabled: cfg == nil || cfg.Enabled, redis: shared, cache: make(map[string]entry), flights: make(map[string]*flight), ctx: ctx, cancel: cancel}
+	s := &Service{enabled: cfg == nil || cfg.Enabled, valkey: shared, cache: make(map[string]entry), flights: make(map[string]*flight), ctx: ctx, cancel: cancel}
 	transport := &http.Transport{
 		DialContext:         (&net.Dialer{Timeout: 2 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		TLSHandshakeTimeout: requestTimeout, ResponseHeaderTimeout: requestTimeout, MaxResponseHeaderBytes: 8 << 10,
@@ -134,7 +134,7 @@ func (s *Service) Suggestions(ctx context.Context, query string) ([]string, erro
 	if s.configErr {
 		return nil, &upstreamError{kind: "configuration"}
 	}
-	key := s.redis.Key("suggestions", strings.ToLower(query))
+	key := s.valkey.Key("suggestions", strings.ToLower(query))
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -188,7 +188,7 @@ func (s *Service) load(key, query string, pending *flight) {
 }
 func (s *Service) sharedOrFetch(ctx context.Context, key, query string) (entry, error) {
 	read := func() (entry, bool, bool) {
-		raw, hit, available := platform.RedisRead(ctx, s.redis, key)
+		raw, hit, available := platform.ValkeyRead(ctx, s.valkey, key)
 		var value sharedEntry
 		if hit && len(raw) <= maxBody && json.Unmarshal(raw, &value) == nil && value.Phrases != nil && len(value.Phrases) <= maxSuggestions && time.Now().Before(value.Expires) && value.Expires.Sub(time.Now()) <= cacheTTL {
 			for _, p := range value.Phrases {
@@ -205,7 +205,7 @@ func (s *Service) sharedOrFetch(ctx context.Context, key, query string) (entry, 
 		return cached, nil
 	}
 	if available {
-		release, owned, reachable := platform.RedisLease(ctx, s.redis, key, 5*time.Second)
+		release, owned, reachable := platform.ValkeyLease(ctx, s.valkey, key, 5*time.Second)
 		defer release()
 		if reachable && !owned {
 			ticker := time.NewTicker(50 * time.Millisecond)
@@ -238,7 +238,7 @@ func (s *Service) sharedOrFetch(ctx context.Context, key, query string) (entry, 
 	cached = entry{phrases: phrases, expires: time.Now().Add(cacheTTL)}
 	if err == nil && available {
 		data, _ := json.Marshal(sharedEntry{Phrases: phrases, Expires: cached.expires})
-		platform.RedisWrite(ctx, s.redis, key, s.redis.Key("suggestions", "index"), data, cacheTTL, maxCache)
+		platform.ValkeyWrite(ctx, s.valkey, key, s.valkey.Key("suggestions", "index"), data, cacheTTL, maxCache)
 	}
 	return cached, err
 }

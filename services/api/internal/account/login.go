@@ -13,7 +13,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	identity "github.com/librecosta/identity-go"
-	"github.com/redis/go-redis/v9"
+	valkey "github.com/valkey-io/valkey-go/valkeycompat"
 )
 
 const (
@@ -125,7 +125,7 @@ func (s *Service) consume(ctx context.Context, raw, binding string) (identity.Gr
 	}
 	key := s.cache.Key("login", string(cb.State()))
 	data, err := s.cache.Get(ctx, key).Bytes()
-	if errors.Is(err, redis.Nil) {
+	if errors.Is(err, valkey.Nil) {
 		return grant, attempt{}, identity.ErrTransaction
 	}
 	if err != nil {

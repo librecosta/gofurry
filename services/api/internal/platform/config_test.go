@@ -65,9 +65,9 @@ func TestConfigSingleSource(t *testing.T) {
 		{"removed allowlist rejected", validYAML + "search_suggestions:\n  cn_allowlist: [golang tutorial]\n", false},
 		{"invalid proxy", validYAML + "search_suggestions:\n  proxy_url: file:///private\n", false},
 		{"proxy endpoint path", validYAML + "search_suggestions:\n  proxy_url: https://proxy.example/api?q=x\n", false},
-		{"Redis ACL", validYAML + "redis:\n  address: redis.example:6379\n  username: dev\n  password: yaml-secret\n  db: 0\n", true},
-		{"Redis invalid address", validYAML + "redis:\n  address: https://redis.example\n", false},
-		{"Redis invalid DB", validYAML + "redis:\n  address: redis.example:6379\n  db: -1\n", false},
+		{"Valkey ACL", validYAML + "valkey:\n  state:\n    address: valkey.example:6379\n    username: dev\n    password: yaml-secret\n    db: 0\n", true},
+		{"Valkey invalid address", validYAML + "valkey:\n  state:\n    address: https://valkey.example\n", false},
+		{"Valkey invalid DB", validYAML + "valkey:\n  state:\n    address: valkey.example:6379\n    db: -1\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tc.data), 0600); err != nil {
@@ -83,10 +83,10 @@ func TestConfigSingleSource(t *testing.T) {
 			if tc.valid && !strings.Contains(tc.data, "enabled: false") && !cfg.SearchSuggestions.Enabled {
 				t.Fatal("suggestions must default on for GoFurry")
 			}
-			if tc.valid && cfg.Redis != nil {
-				encoded, _ := MarshalJSON(cfg.Redis)
+			if tc.valid && cfg.Valkey != nil {
+				encoded, _ := MarshalJSON(cfg.Valkey)
 				if strings.Contains(string(encoded), "yaml-secret") {
-					t.Fatal("Redis password was serialized")
+					t.Fatal("Valkey password was serialized")
 				}
 			}
 		})

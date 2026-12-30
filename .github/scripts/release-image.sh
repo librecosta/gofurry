@@ -47,7 +47,7 @@ verify_release() {
       --jq '.jobs[] | select(.conclusion == "success") | ("job:" + .name), (select(.name == "release" or .name == "database") | .steps[] | select(.conclusion == "success") | .name)')
     grep -Fxq "Release PR #$pr on $base" <<< "$proof" || continue
     grep -Fxq job:release <<< "$proof" || continue
-    grep -Fxq 'Migrate and verify account, gallery and Redis' <<< "$proof" || continue
+    grep -Fxq 'Migrate and verify account, gallery and Valkey' <<< "$proof" || continue
     grep -Fxq job:database <<< "$proof" || continue
     grep -Fxq 'Verify catalog server contracts' <<< "$proof" || continue
     grep -Fxq job:collection <<< "$proof" || continue

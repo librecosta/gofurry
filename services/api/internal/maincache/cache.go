@@ -46,7 +46,7 @@ func ValidScope(scope string) bool {
 
 type Store struct {
 	pool               *pgxpool.Pool
-	redis              *platform.Redis
+	valkey             *platform.Valkey
 	log                zerolog.Logger
 	group              singleflight.Group
 	builds, background chan struct{}
@@ -54,43 +54,43 @@ type Store struct {
 	root               context.Context
 	cancel             context.CancelFunc
 
-	hits, misses, stale             atomic.Uint64
-	buildsDone, failures            atomic.Uint64
-	redisErrors, rejected, degraded atomic.Uint64
-	timeouts                        atomic.Uint64
-	buildMS                         atomic.Int64
-	offlineUntil                    atomic.Int64
+	hits, misses, stale              atomic.Uint64
+	buildsDone, failures             atomic.Uint64
+	valkeyErrors, rejected, degraded atomic.Uint64
+	timeouts                         atomic.Uint64
+	buildMS                          atomic.Int64
+	offlineUntil                     atomic.Int64
 }
 
-func New(pool *pgxpool.Pool, client *platform.Redis, logger zerolog.Logger) *Store {
+func New(pool *pgxpool.Pool, client *platform.Valkey, logger zerolog.Logger) *Store {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Store{pool: pool, redis: client, log: logger, now: time.Now, root: ctx, cancel: cancel,
+	return &Store{pool: pool, valkey: client, log: logger, now: time.Now, root: ctx, cancel: cancel,
 		builds: make(chan struct{}, 4), background: make(chan struct{}, 1)}
 }
-func (s *Store) Enabled() bool { return s.redis != nil && s.pool != nil }
+func (s *Store) Enabled() bool { return s.valkey != nil && s.pool != nil }
 func (s *Store) Close()        { s.cancel() }
 
 type Stats struct {
-	Timeouts    uint64 `json:"timeouts"`
-	Degraded    uint64 `json:"degraded"`
-	Hits        uint64 `json:"hits"`
-	Misses      uint64 `json:"misses"`
-	Stale       uint64 `json:"stale"`
-	Rebuilds    uint64 `json:"rebuilds"`
-	Failures    uint64 `json:"failures"`
-	RedisErrors uint64 `json:"redis_errors"`
-	Skipped     uint64 `json:"skipped"`
-	RebuildMS   int64  `json:"rebuild_ms"`
-	Active      int    `json:"active"`
-	PoolUsed    int32  `json:"pool_used"`
-	PoolMax     int32  `json:"pool_max"`
-	PoolWaitMS  int64  `json:"pool_wait_ms"`
+	Timeouts     uint64 `json:"timeouts"`
+	Degraded     uint64 `json:"degraded"`
+	Hits         uint64 `json:"hits"`
+	Misses       uint64 `json:"misses"`
+	Stale        uint64 `json:"stale"`
+	Rebuilds     uint64 `json:"rebuilds"`
+	Failures     uint64 `json:"failures"`
+	ValkeyErrors uint64 `json:"redis_errors"`
+	Skipped      uint64 `json:"skipped"`
+	RebuildMS    int64  `json:"rebuild_ms"`
+	Active       int    `json:"active"`
+	PoolUsed     int32  `json:"pool_used"`
+	PoolMax      int32  `json:"pool_max"`
+	PoolWaitMS   int64  `json:"pool_wait_ms"`
 }
 
 func (s *Store) Stats() Stats {
 	p := s.pool.Stat()
 	return Stats{Timeouts: s.timeouts.Load(), Degraded: s.degraded.Load(), Hits: s.hits.Load(), Misses: s.misses.Load(), Stale: s.stale.Load(), Rebuilds: s.buildsDone.Load(),
-		Failures: s.failures.Load(), RedisErrors: s.redisErrors.Load(), Skipped: s.rejected.Load(), RebuildMS: s.buildMS.Load(),
+		Failures: s.failures.Load(), ValkeyErrors: s.valkeyErrors.Load(), Skipped: s.rejected.Load(), RebuildMS: s.buildMS.Load(),
 		Active: len(s.builds), PoolUsed: p.AcquiredConns(), PoolMax: p.MaxConns(), PoolWaitMS: p.EmptyAcquireWaitTime().Milliseconds()}
 }
 
@@ -146,8 +146,8 @@ func (p Policy) budget() time.Duration {
 	return Regular
 }
 
-func (s *Store) failedRedis() {
-	s.redisErrors.Add(1)
+func (s *Store) failedValkey() {
+	s.valkeyErrors.Add(1)
 	s.offlineUntil.Store(s.now().Add(2 * time.Second).UnixNano())
 }
 
@@ -165,9 +165,9 @@ func (s *Store) lookup(ctx context.Context, key string) ([]byte, bool) {
 	}
 	read, cancel := context.WithTimeout(ctx, 70*time.Millisecond)
 	defer cancel()
-	buf, hit, ok := platform.RedisRead(read, s.redis, key)
+	buf, hit, ok := platform.ValkeyRead(read, s.valkey, key)
 	if !ok && ctx.Err() == nil {
-		s.failedRedis()
+		s.failedValkey()
 	}
 	if !hit || len(buf) < 21 || len(buf) > maxValue+20 || binary.BigEndian.Uint32(buf[16:]) != checksum(key, buf, buf[20:]) || !jsontext.Value(buf[20:]).IsValid() {
 		return nil, false
@@ -206,8 +206,8 @@ func (s *Store) save(ctx context.Context, p Policy, key string, data []byte, lim
 	} else if p.Scope == Sites {
 		capacity = 128
 	}
-	if err := platform.RedisWrite(write, s.redis, key, s.redis.Namespace(prefix+p.Scope)+"index", append(buf, data...), hard, capacity); err != nil && ctx.Err() == nil {
-		s.failedRedis()
+	if err := platform.ValkeyWrite(write, s.valkey, key, s.valkey.Namespace(prefix+p.Scope)+"index", append(buf, data...), hard, capacity); err != nil && ctx.Err() == nil {
+		s.failedValkey()
 	}
 }
 
@@ -223,7 +223,7 @@ func (s *Store) build(ctx context.Context, p Policy, key string, read func(conte
 		return nil, ctx.Err()
 	}
 	defer func() { <-s.builds }()
-	// A previous flight may have populated Redis between the miss and admission.
+	// A previous flight may have populated Valkey between the miss and admission.
 	if data, stale := s.lookup(ctx, key); data != nil && !stale {
 		return data, nil
 	}
@@ -298,7 +298,7 @@ func Read[T any](ctx context.Context, p Policy, params any, load func(context.Co
 	}
 	r.scope, r.generation = p.Scope, generation.String()
 	mode := database.PublicMode(ctx)
-	key := s.redis.Key(prefix+p.Scope, strings.Join([]string{p.Name, r.generation, mode, string(encoded)}, "/"))
+	key := s.valkey.Key(prefix+p.Scope, strings.Join([]string{p.Name, r.generation, mode, string(encoded)}, "/"))
 	read := func(ctx context.Context) ([]byte, error) {
 		value, err := load(ctx)
 		if err != nil {
