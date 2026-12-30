@@ -49,7 +49,7 @@ export function noticeText(n: Notice, locale: Locale): Copy {
           'Review protected files or free up storage in Data management.',
       }
 }
-export const inboxPath = (l: Locale) => (l === 'zh' ? '/zh' : '') + '/notifications'
+export const inboxPath = (l: Locale) => (l === 'zh' ? '/zh' : '') + '/messages'
 export function destination(n: Notice, l: Locale) {
   if (n.topic === 'community')
     return (
@@ -149,7 +149,7 @@ export function Publisher({
       {system ? (
         <>
           <ShieldCheckIcon size={18} />
-          {locale === 'zh' ? '系统通知' : 'System'}
+          {locale === 'zh' ? '系统消息' : 'System messages'}
         </>
       ) : (
         <>
@@ -165,14 +165,14 @@ export function Publisher({
 export function useAccountShortcuts(locale: Locale, session?: string) {
   const { data, refresh } = useInbox(session ?? '', 'view=summary')
   const zh = locale === 'zh'
-  const title = zh ? '通知' : 'Notifications'
+  const title = zh ? '消息' : 'Messages'
   const unread = data?.unread
   return {
     refresh,
     items: [
       {
         label: title,
-        description: unread ? (zh ? '通知，有未读消息' : 'Notifications, unread items') : undefined,
+        description: unread ? (zh ? '消息，有未读消息' : 'Messages, unread items') : undefined,
         icon: (
           <span className="gf-notice-icon" data-unread={unread || undefined}>
             <BellIcon aria-hidden size={21} />

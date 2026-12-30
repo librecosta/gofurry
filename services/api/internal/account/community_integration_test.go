@@ -121,6 +121,9 @@ func TestCommunityLifecycle(t *testing.T) {
 	run(accept, b)
 	run(accept, b)
 	check("count(*)=2 from contribution_links where ticket=$1", key)
+	const messages = `message_page($1,'{"source":"submission","direction":"","locale":"en"}')`
+	check("jsonb_array_length("+messages+"#>'{items,0,targets}')=2 AND "+messages+"::text NOT LIKE '%Private details%'", a)
+	check("jsonb_array_length("+messages+"->'items')=0", b)
 	check(`community_read($1,'','{"action":"contributions","page":0}')->>'total'='1'`, a)
 	const profile = `community_read(NULL,'','{"action":"profile","uid":92000001,"page":0}')`
 	check(profile + `->>'total'='1' AND ` + profile + `::text NOT LIKE '%Private details%'`)
@@ -141,6 +144,19 @@ func TestCommunityLifecycle(t *testing.T) {
 	run(strings.Replace(like, "true", "false", 1), b)
 	run(like, b)
 	check("count(*)=1 from inbox_events where community_ref='f300000000000001' and owner=$1", a)
+	check(`community_read($1,'','{"action":"mine","page":0,"id":"","kind":"game","locale":"en"}') @> '{"total":0,"all":1,"yes":1}'`, a)
+	check("count(*)=2 from message_index($1) where source='submission' and not seen", a)
+	n, err := q.ChangeInbox(ctx, dbgen.ChangeInboxParams{Owner: a, Through: 1 << 60, Source: "submission"})
+	if err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	check("count(*)=1 from message_index($1) where source='community' and not seen", a)
+	check("count(*)=0 from message_index($1) where source='submission' and not seen", a)
+	// Equal timestamps must not skip the next event at the page boundary.
+	run(`SELECT community_notice($1,'f300000000000001',null,'测试','Test') FROM generate_series(1,24)`, a)
+	check(`jsonb_array_length(message_page($1,'{"source":"community","direction":""}')->'items')=12`, a)
+	check(`jsonb_array_length(message_page($1,jsonb_build_object('source','community','direction','newer','cursor',number,'stamp',published_at))->'items')=13
+ from (select * from message_index($1) where source='community' order by published_at,number offset 11 limit 1) x`, a)
 	check(count + "=1")
 	run("update account_lifecycle set close_at=now()+interval '1 day' where id=$1", a)
 	check(count + "=0")

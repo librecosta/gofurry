@@ -203,3 +203,10 @@
   .switchThumb, .switchThumb[data-checked] { background: ButtonFace; }
   .segment[data-checked], .filterChip[aria-pressed='true'] { text-decoration: underline; }
 }
+
+.switchRow[data-compact] {
+  min-block-size: 20px;
+  font-size: var(--type-caption-size);
+  .switch { inline-size: 30px; block-size: 18px; }
+  .switchThumb { inline-size: 12px; block-size: 12px; &[data-checked] { inset-inline-start: 12px; } }
+}

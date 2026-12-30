@@ -12,6 +12,10 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
+func messageSource(name string) bool {
+	return slices.Contains([]string{"support", "submission", "community", "official", "system"}, name)
+}
+
 // Notifications uses the same session and lifecycle checks as other
 // private account operations. No client-supplied user identity is accepted.
 func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uuid.UUID) (any, error) {
@@ -41,6 +45,7 @@ func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uui
 		return jsontext.Value(b), err
 	}
 	var req struct {
+		Source        string      `json:"source"`
 		Action        string      `json:"action"`
 		IDs           []uuid.UUID `json:"ids"`
 		Through       int64       `json:"through"`
@@ -48,6 +53,9 @@ func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uui
 		Updates       *bool       `json:"updates"`
 	}
 	if !c.Is("json") || len(c.Body()) > 8192 || json.Unmarshal(c.Body(), &req, json.RejectUnknownMembers(true)) != nil {
+		return nil, invalid
+	}
+	if req.Source != "" && (req.Action != "read_all" || !messageSource(req.Source)) {
 		return nil, invalid
 	}
 	if req.Action == "preferences" {
@@ -68,7 +76,7 @@ func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uui
 	default:
 		return nil, invalid
 	}
-	n, err := q.ChangeInbox(ctx, dbgen.ChangeInboxParams{Owner: owner, Remove: req.Action == "delete", Ids: req.IDs, Through: req.Through})
+	n, err := q.ChangeInbox(ctx, dbgen.ChangeInboxParams{Owner: owner, Remove: req.Action == "delete", Ids: req.IDs, Through: req.Through, Source: req.Source})
 	if err == nil && len(req.IDs) > 0 && n != int64(len(req.IDs)) {
 		return nil, fiber.NewError(404, "notification_not_found")
 	}

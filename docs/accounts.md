@@ -46,15 +46,19 @@ Main reads the profile after hydration. Start and [Workspace](workspace.md) use 
 
 Main, Start and Workspace use the product session for `GET /api/v1/me/notifications`.
 The summary returns an unread flag and the last committed publication number.
-The account menu refreshes `view=summary` on open and links to the full notification center.
-The center uses `view=list` with
-`filter=all|unread|system|official` and an exclusive `before` number, or
-`view=detail&id=…`. Responses are private and never cached. Main renders
-the signed-in list after hydration at `/notifications` and `/zh/notifications`.
+The account menu refreshes `view=summary` on open and links to `/messages` or
+`/zh/messages`. Legacy `/notifications` paths redirect, including event IDs.
+After hydration, the private community relay reads `action=messages` with the
+verified content mode. An empty source returns source summaries. A source
+returns up to 20 messages around a visible event or the first unread assistant
+message. Older and newer pages use the exact publication timestamp and number.
+Announcements and system messages open newest first. `message_index` applies
+`inbox_visible` and classifies deliveries using topic, ticket kind and event
+metadata. The original list and detail API remains available.
 Account checks on visibility and focus do not refresh an unchanged inbox.
 
 Send `read` or `delete` with up to 100 IDs to the same endpoint by POST.
-`read_all` uses `through` from the displayed snapshot. Deliveries and membership
+`read_all` uses `through` from the displayed snapshot and optionally a single `source`. Deliveries and membership
 changes serialize on `inbox_clock`. Global notices include new accounts,
 tier notices use the membership interval at publication, and UID dispatch
 binds to the product account. Each reader has separate sparse state. Account

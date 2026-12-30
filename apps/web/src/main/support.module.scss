@@ -168,13 +168,6 @@ a.item {
   align-items: center;
   margin-block: 20px;
 }
-.preview {
-  overflow: auto;
-  max-height: 65dvh;
-  text-align: center;
-  img { display: block; max-width: 100%; max-height: 64dvh; margin-inline: auto; object-fit: contain; }
-  &[data-zoom='true'] img { max-height: none; max-width: none; min-width: 100%; }
-}
 .receipt {
   display: grid;
   gap: 14px;

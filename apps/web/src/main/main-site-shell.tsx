@@ -39,6 +39,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const path = localizedPath(pathname, defaultLocale())
   const legalPage = ['/terms', '/privacy', '/legal'].includes(path)
   const section = path.split('/')[1]
+  const messages = section === 'messages'
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
   const links = useMatches({ select: matches => matches[matches.length - 1]?.links })
@@ -217,7 +218,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   }, [contentExpiresAt, contentPreference, renewalExpiresAt, renewing, store, router])
 
   return <ExternalLinks locale={locale} dialog={ExternalLinkDialog} privateReferrer={contentPreference === 'NSFW'}>
-    <div className={styles.shell}>
+    <div className={styles.shell} data-messages={messages || undefined}>
       <NavigationProgressBar />
       <GlobalHeader account={account.entry} onLogout={logout} signingOut={signingOut} channel={channel} locale={locale} appearance={preferences.themePreference}
         contentPreference={contentPreference} onLocaleChange={changeLanguage}
@@ -231,9 +232,9 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       <main className={styles.content} data-channel={channel}>
         <PageContainer><ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}>{children}</CurrentAccount.Provider></ContentAccess></PageContainer>
       </main>
-      <GlobalFooter locale={locale} />
+      {!messages && <><GlobalFooter locale={locale} />
       <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
-        compactEdge={path === '/games/directory' || path === '/games/collections'} />
+        compactEdge={path === '/games/directory' || path === '/games/collections'} /></>}
     </div>
     {((renewing && !legalPage) || unlock) && <Suspense fallback={null}>
       <ContentUnlockDialog locale={locale} acceptedBefore={Boolean(contentExpiresAt)} renewal={renewing}

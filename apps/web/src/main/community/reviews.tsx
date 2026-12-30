@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react'
 import { LoadingRegion, EmptyState, Spinner } from '../ui/feedback'
 import { useLocation } from '@tanstack/react-router'
 import { Button } from '../ui/actions'
-import { Checkbox } from '../ui/choices'
+import { TargetImage } from './target'
+import { ThumbsUpIcon } from '@phosphor-icons/react/dist/ssr/ThumbsUp'
+import { ThumbsDownIcon } from '@phosphor-icons/react/dist/ssr/ThumbsDown'
+import { Checkbox, RadioGroup, Radio } from '../ui/choices'
 import { Textarea } from '../ui/fields'
 import { SelectField } from '../ui/picker-fields'
 import {
@@ -96,7 +99,7 @@ export function Contributors({ kind, target }: Detail) {
   return (
     <section className={s.stack}>
       <h3>{t('贡献者', 'Contributors')}</h3>
-      {data.items.slice(0, all ? undefined : 5).map((a) => (
+      {data.items.slice(0, all ? undefined : 5).map(a => (
         <div key={a.uid} className={s.spread}>
           <AuthorLabel user={a} />
           <small>
@@ -144,7 +147,7 @@ function Report({ id, cancel }: { id: string; cancel: () => void }) {
       <SelectField
         value={category}
         label={t('举报原因', 'Reason')}
-        onValueChange={(v) => choose(v ?? 'other')}
+        onValueChange={v => choose(v ?? 'other')}
         options={choices(
           {
             spam: ['垃圾广告', 'Spam'],
@@ -160,7 +163,7 @@ function Report({ id, cancel }: { id: string; cancel: () => void }) {
       <Textarea
         label={t('补充说明（选填）', 'Additional details (optional)')}
         value={body}
-        onChange={(e) => set(e.target.value)}
+        onChange={e => set(e.target.value)}
         rows={3}
       />
       {error}
@@ -177,7 +180,7 @@ function Report({ id, cancel }: { id: string; cancel: () => void }) {
                 body: body.trim() || t('请核实这篇评测。', 'Please check this review.'),
                 category,
               },
-              (r) => location.assign(root + '/support/tickets/' + r.id),
+              r => location.assign(root + '/support/tickets/' + r.id),
             )
           }
         >
@@ -200,7 +203,7 @@ function ReviewRow({ review: r, detail }: { review: Review; detail: Detail }) {
     <article id={'review-' + r.id} className={s.entry}>
       <div className={s.spread}>
         <AuthorLabel user={r.author} />
-        <strong>{r.positive ? t('推荐', 'Recommended') : t('不推荐', 'Not recommended')}</strong>
+        <Attitude positive={r.positive} />
       </div>
       <time>
         {new Date(r.created).toLocaleString(locale)} {r.edited && t('· 已编辑 ', '· Edited ')}
@@ -239,7 +242,43 @@ function ReviewRow({ review: r, detail }: { review: Review; detail: Detail }) {
   )
 }
 
-export function Editor({ detail, own, done }: { detail: Detail; own?: Review; done: () => void }) {
+function Attitude({ positive }: { positive: boolean }) {
+  const { t } = useCommunity()
+  const Icon = positive ? ThumbsUpIcon : ThumbsDownIcon
+  return (
+    <span className={s.attitude} data-positive={positive}>
+      <Icon aria-hidden size={16} />
+      {positive ? t('推荐', 'Recommended') : t('不推荐', 'Not recommended')}
+    </span>
+  )
+}
+
+function Recommendation({ value, change }: { value?: boolean; change: (value: boolean) => void }) {
+  const { t } = useCommunity()
+  return (
+    <RadioGroup
+      className={s.votes}
+      aria-label={t('推荐态度', 'Recommendation')}
+      value={value === undefined ? '' : String(value)}
+      onValueChange={choice => change(choice === 'true')}
+    >
+      <Radio value="true" label={<Attitude positive />} />
+      <Radio value="false" label={<Attitude positive={false} />} />
+    </RadioGroup>
+  )
+}
+
+export function Editor({
+  detail,
+  own,
+  done,
+  personal,
+}: {
+  personal?: boolean
+  detail: Detail
+  own?: Review
+  done: () => void
+}) {
   const { t, session, zh } = useCommunity()
   const [editing, edit] = useState(!own)
   const [positive, vote] = useState(own?.positive)
@@ -262,35 +301,26 @@ export function Editor({ detail, own, done }: { detail: Detail; own?: Review; do
   const size = Array.from(body).length
   const intent = { ...detail, id: own?.id ?? '', revision: own?.revision ?? 0 }
   return (
-    <section className={s.entry}>
-      <div className={s.spread}>
-        <h3>{t('我的评价', 'My rating')}</h3>
-        {own && (
-          <small>
-            {statuses[own.status][zh ? 0 : 1]} {own.status !== 'published' && own.reason}
-          </small>
-        )}
-      </div>
+    <section className={personal ? s.personal : s.entry}>
+      {!personal && (
+        <div className={s.spread}>
+          <h3>{t('我的评价', 'My rating')}</h3>
+          {own && (
+            <small>
+              {statuses[own.status][zh ? 0 : 1]} {own.status !== 'published' && own.reason}
+            </small>
+          )}
+        </div>
+      )}
       {editing ? (
         <>
-          <div role="group" aria-label={t('推荐态度', 'Recommendation')} className={s.line}>
-            {[true, false].map((v) => (
-              <Button
-                key={String(v)}
-                aria-pressed={positive === v}
-                variant={positive === v ? 'primary' : 'secondary'}
-                onClick={() => vote(v)}
-              >
-                {v ? t('推荐', 'Recommend') : t('不推荐', 'Do not recommend')}
-              </Button>
-            ))}
-          </div>
+          <Recommendation value={positive} change={vote} />
           <Textarea
             label={t('文字评测（选填）', 'Written review (optional)')}
             rows={5}
             value={body}
             description={size + ' / 2000'}
-            onChange={(e) => {
+            onChange={e => {
               set(e.target.value)
               if (!e.target.value.trim()) mark(false)
             }}
@@ -304,18 +334,6 @@ export function Editor({ detail, own, done }: { detail: Detail; own?: Review; do
             />
           )}
           <div className={s.line}>
-            <Button
-              loading={busy}
-              disabled={positive === undefined || size > 2000}
-              onClick={() =>
-                void run({ action: 'save', ...intent, positive, body, spoiler }, () => {
-                  edit(false)
-                  done()
-                })
-              }
-            >
-              {t('提交评价', 'Submit review')}
-            </Button>
             {own && (
               <Button
                 variant="ghost"
@@ -330,20 +348,44 @@ export function Editor({ detail, own, done }: { detail: Detail; own?: Review; do
                 {t('取消', 'Cancel')}
               </Button>
             )}
+            <Button
+              loading={busy}
+              disabled={positive === undefined || size > 2000}
+              onClick={() =>
+                void run({ action: 'save', ...intent, positive, body, spoiler }, () => {
+                  edit(false)
+                  done()
+                })
+              }
+            >
+              {own ? t('保存', 'Save') : t('提交评价', 'Submit review')}
+            </Button>
           </div>
         </>
       ) : (
         own && (
           <>
-            <strong>{own.positive ? t('推荐', 'Recommended') : t('不推荐', 'Not recommended')}</strong>
-            <ReviewText review={own} />
             <div className={s.line}>
+              <Attitude positive={own.positive} />
+              {personal && own.status !== 'published' && (
+                <small>
+                  {statuses[own.status][zh ? 0 : 1]} {own.reason}
+                </small>
+              )}
+            </div>
+            <ReviewText key={own.revision} review={own} />
+            <div className={personal ? s.actions : s.line}>
+              {personal && (
+                <time dateTime={own.created}>
+                  {new Date(own.created).toLocaleDateString(zh ? 'zh' : 'en')}
+                </time>
+              )}
               {!confirm ? (
                 <>
                   <Button variant="secondary" size="compact" onClick={() => edit(true)}>
                     {t('编辑', 'Edit')}
                   </Button>
-                  <Button size="compact" variant="ghost" onClick={() => ask(true)}>
+                  <Button size="compact" className={s.remove} variant="ghost" onClick={() => ask(true)}>
                     {t('删除', 'Delete')}
                   </Button>
                 </>
@@ -381,7 +423,7 @@ export function Filters({ filter, set }: { filter: string; set: (v: string) => v
         { all: ['全部', 'All'], yes: ['推荐', 'Recommended'], no: ['不推荐', 'Not recommended'] },
         zh,
       )}
-      onValueChange={(v) => set(v ?? 'all')}
+      onValueChange={v => set(v ?? 'all')}
     />
   )
 }
@@ -416,7 +458,7 @@ function Feed({ detail, focus }: { detail: Detail; focus: string }) {
   }, [focus, firstLoaded])
   const [initial, retain] = useState<List>()
   const value = data ?? initial
-  const rows = [...new Map([...previous, ...(data?.items ?? [])].map((r) => [r.id, r])).values()]
+  const rows = [...new Map([...previous, ...(data?.items ?? [])].map(r => [r.id, r])).values()]
   function reset() {
     next(0)
     keep([])
@@ -444,7 +486,7 @@ function Feed({ detail, focus }: { detail: Detail; focus: string }) {
           <div className={s.tools}>
             <Filters
               filter={filter}
-              set={(v) => {
+              set={v => {
                 reset()
                 set(v)
               }}
@@ -460,7 +502,7 @@ function Feed({ detail, focus }: { detail: Detail; focus: string }) {
                 },
                 zh,
               )}
-              onValueChange={(v) => {
+              onValueChange={v => {
                 reset()
                 order(v ?? 'latest')
               }}
@@ -471,7 +513,7 @@ function Feed({ detail, focus }: { detail: Detail; focus: string }) {
           )}
           {!data && !error && <Spinner label={t('加载中', 'Loading')} />}
           {data && !rows.length && <EmptyState title={t('暂无文字评测', 'No written reviews yet')} />}
-          {rows.map((r) => (
+          {rows.map(r => (
             <ReviewRow key={r.id} review={r} detail={detail} />
           ))}
           {data?.more && (
@@ -494,25 +536,30 @@ export function PersonalReview({
   item,
   done,
   history,
+  base,
 }: {
   item: Review & { target: Target }
   done: () => void
   history: boolean
+  base: string
 }) {
-  const { locale, t } = useCommunity()
+  const { locale } = useCommunity()
   return (
-    <article className={s.entry} id={'review-' + item.id}>
-      <div className={s.spread}>
-        <a href={targetURL(item.target, locale) + '?tab=reviews&review=' + item.id}>{item.target.name}</a>
-        <time>{new Date(item.created).toLocaleDateString(locale)}</time>
-      </div>
+    <article className={s.record} id={'review-' + item.id}>
+      <a className={s.entity} href={targetURL(item.target, locale) + '?tab=reviews&review=' + item.id}>
+        <TargetImage item={item.target} base={base} />
+        {item.target.name}
+      </a>
       {history ? (
         <>
-          <strong>{item.positive ? t('推荐', 'Recommended') : t('不推荐', 'Not recommended')}</strong>
-          <ReviewText review={item} />
+          <time>{new Date(item.created).toLocaleDateString(locale)}</time>
+          <div className={s.recordBody}>
+            <Attitude positive={item.positive} />
+            <ReviewText review={item} />
+          </div>
         </>
       ) : (
-        <Editor own={item} detail={{ kind: item.target.kind, target: item.target.id }} done={done} />
+        <Editor personal own={item} detail={{ kind: item.target.kind, target: item.target.id }} done={done} />
       )}
     </article>
   )

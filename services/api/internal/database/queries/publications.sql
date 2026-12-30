@@ -80,6 +80,7 @@ INSERT INTO inbox_state(owner,event,read_at,deleted_at)
 SELECT sqlc.arg(owner)::uuid,e.id,CASE WHEN NOT sqlc.arg(remove)::boolean THEN now() END,
     CASE WHEN sqlc.arg(remove) THEN now() END FROM inbox_visible(sqlc.arg(owner)) e
 WHERE CASE WHEN sqlc.arg(through)::bigint>0 THEN e.number<=least(sqlc.arg(through),(SELECT last_number FROM inbox_clock))
+    AND (sqlc.arg(source)::text='' OR e.id IN (SELECT m.id FROM message_index(sqlc.arg(owner)) m WHERE m.source=sqlc.arg(source)))
     AND NOT EXISTS(SELECT FROM inbox_state s WHERE s.owner=sqlc.arg(owner) AND s.event=e.id)
     ELSE e.id=ANY(sqlc.arg(ids)::uuid[]) END
 ON CONFLICT(owner,event) DO UPDATE SET read_at=coalesce(inbox_state.read_at,excluded.read_at),

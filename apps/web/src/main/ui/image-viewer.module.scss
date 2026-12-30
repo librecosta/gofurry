@@ -1,0 +1,78 @@
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-modal);
+  background: rgb(7 10 16 / 0.92);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+  padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+  overscroll-behavior: none;
+}
+.top,
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  output {
+    margin-inline-end: auto;
+    padding: 6px 10px;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.tools {
+  padding: 4px;
+  background: rgb(38 43 52 / 0.86);
+  border-radius: var(--radius-panel);
+  button {
+    color: white;
+    --action-hover: #ffffff24;
+    --action-pressed: #ffffff36;
+  }
+  button:focus-visible {
+    outline: 2px solid white;
+  }
+}
+.canvas {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  margin-top: 8px;
+  touch-action: none;
+  user-select: none;
+  img {
+    flex: none;
+    max-width: none;
+    max-height: none;
+    cursor: zoom-in;
+  }
+  &[data-pan] img {
+    cursor: grab;
+  }
+  &[data-pan]:active img {
+    cursor: grabbing;
+  }
+  > svg {
+    position: absolute;
+  }
+}
+@media (max-width: 430px) {
+  .top output {
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+  .tools {
+    gap: 0;
+    padding: 2px;
+    button {
+      inline-size: 32px;
+    }
+  }
+}

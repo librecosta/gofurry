@@ -16,8 +16,9 @@ INSERT INTO inbox_state(owner,event,read_at,deleted_at)
 SELECT $1::uuid,e.id,CASE WHEN NOT $2::boolean THEN now() END,
     CASE WHEN $2 THEN now() END FROM inbox_visible($1) e
 WHERE CASE WHEN $3::bigint>0 THEN e.number<=least($3,(SELECT last_number FROM inbox_clock))
+    AND ($4::text='' OR e.id IN (SELECT m.id FROM message_index($1) m WHERE m.source=$4))
     AND NOT EXISTS(SELECT FROM inbox_state s WHERE s.owner=$1 AND s.event=e.id)
-    ELSE e.id=ANY($4::uuid[]) END
+    ELSE e.id=ANY($5::uuid[]) END
 ON CONFLICT(owner,event) DO UPDATE SET read_at=coalesce(inbox_state.read_at,excluded.read_at),
   deleted_at=coalesce(inbox_state.deleted_at,excluded.deleted_at)
 `
@@ -26,6 +27,7 @@ type ChangeInboxParams struct {
 	Owner   uuid.UUID   `json:"owner"`
 	Remove  bool        `json:"remove"`
 	Through int64       `json:"through"`
+	Source  string      `json:"source"`
 	Ids     []uuid.UUID `json:"ids"`
 }
 
@@ -34,6 +36,7 @@ func (q *Queries) ChangeInbox(ctx context.Context, arg ChangeInboxParams) (int64
 		arg.Owner,
 		arg.Remove,
 		arg.Through,
+		arg.Source,
 		arg.Ids,
 	)
 	if err != nil {

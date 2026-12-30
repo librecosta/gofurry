@@ -20,6 +20,11 @@ import (
 )
 
 type communityRequest struct {
+	Source     string     `json:"source"`
+	Message    *uuid.UUID `json:"message"`
+	Direction  string     `json:"direction"`
+	Cursor     int64      `json:"cursor"`
+	Stamp      *time.Time `json:"stamp"`
 	Action     string     `json:"action"`
 	Locale     string     `json:"locale"`
 	Kind       string     `json:"kind"`
@@ -61,6 +66,14 @@ func (r *communityRequest) valid() bool {
 	switch r.Action {
 	case "settings", "contributions":
 		return true
+	case "messages":
+		if r.Source != "" && !messageSource(r.Source) {
+			return false
+		}
+		if r.Direction == "" {
+			return r.Cursor == 0 && r.Stamp == nil
+		}
+		return r.Source != "" && r.Message == nil && r.Cursor > 0 && r.Stamp != nil && (r.Direction == "older" || r.Direction == "newer")
 	case "mine":
 		return r.Kind == "" || entity
 	case "profile", "history":
@@ -151,7 +164,7 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 			if r.Action == "search" && e == nil {
 				return fiber.Map{"base": assets, "results": jsontext.Value(value)}, nil
 			}
-			if r.Action == "contributions" && e == nil {
+			if slices.Contains([]string{"contributions", "mine", "history", "messages"}, r.Action) && e == nil {
 				var page map[string]jsontext.Value
 				if err := json.Unmarshal(value, &page); err != nil {
 					return nil, err

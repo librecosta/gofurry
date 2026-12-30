@@ -4,7 +4,7 @@ import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { usePreferences } from '../preferences'
 import { ask, explain, screenshot, type Auth, type Detail } from './support-client'
 import { Button, IconButton } from './ui/actions'
-import { Dialog } from './ui/dialogs'
+import { ImageViewer } from './ui/image-viewer'
 import { Spinner } from './ui/feedback'
 import styles from './support.module.scss'
 
@@ -137,17 +137,16 @@ function Pictures({ items, access, remove, disabled }: {
 }) {
   const zh = usePreferences().locale === 'zh'
   const [index, select] = useState(-1)
-  const [zoom, enlarge] = useState(false)
   const [failed, mark] = useState<string[]>([])
   const [url, show] = useState('')
   const [problem, fail] = useState(false)
   const [downloading, download] = useState(false)
   const current = items[index]
   const active = useRef(0)
+  useEffect(() => () => { active.current++ }, [])
   function open(i: number) {
     const generation = ++active.current
     select(i)
-    enlarge(false)
     fail(false)
     show('')
     if (i < 0) return
@@ -158,16 +157,18 @@ function Pictures({ items, access, remove, disabled }: {
     )
   }
   async function save() {
-    if (!access || !current) return
+    if (!current || !url) return
+    const generation = active.current
     download(true)
     try {
       const a = document.createElement('a')
-      a.href = (await access(current.id, true)).url
+      a.href = access ? (await access(current.id, true)).url : url
+      if (generation !== active.current) return
       a.rel = 'noreferrer'
-      a.download = ''
+      a.download = 'attachment.webp'
       a.click()
     } catch {
-      fail(true)
+      if (generation === active.current) fail(true)
     } finally {
       download(false)
     }
@@ -189,23 +190,9 @@ function Pictures({ items, access, remove, disabled }: {
           aria-label={(zh ? '移除图片 ' : 'Remove image ') + (i + 1)}><XIcon /></IconButton>}
       </div>
     ))}
-    <Dialog title={title + (current ? ' · ' + (pos + 1) + '/' + available.length : '')} size="wide"
-      closeLabel={zh ? '关闭' : 'Close'} control={{ open: !!current, onOpenChange: value => { if (!value) open(-1) } }}
-      footer={<div className={styles.line}>
-        {available.length > 1 && <>
-          <Button size="compact" variant="secondary" disabled={pos <= 0} onClick={() => open(available[pos-1])}>{zh ? '上一张' : 'Previous'}</Button>
-          <Button size="compact" variant="secondary" disabled={pos === available.length-1} onClick={() => open(available[pos+1])}>{zh ? '下一张' : 'Next'}</Button>
-        </>}
-        <Button size="compact" variant="secondary" aria-pressed={zoom} onClick={() => enlarge(!zoom)}>
-          {zoom ? (zh ? '适应窗口' : 'Fit') : (zh ? '放大' : 'Zoom in')}
-        </Button>
-        {access && <Button size="compact" variant="secondary" onClick={() => void save()} loading={downloading}>{zh ? '下载' : 'Download'}</Button>}
-      </div>}>
-      <div className={styles.preview} key={index} data-zoom={zoom}>
-        {problem ? <Button variant="secondary" onClick={() => open(index)}>{zh ? '加载失败，重试' : 'Retry'}</Button>
-          : url ? <img alt={title} src={url} referrerPolicy="no-referrer" onError={() => fail(true)} />
-          : <Spinner label={zh ? '加载图片' : 'Loading image'} />}
-      </div>
-    </Dialog>
+    {current && <ImageViewer src={url} index={pos} count={available.length}
+      onSelect={i => open(available[i])} onClose={() => open(-1)}
+      error={problem} onError={() => fail(true)} retry={() => open(index)}
+      saving={downloading} save={save} />}
   </>
 }

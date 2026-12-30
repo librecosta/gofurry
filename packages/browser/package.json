@@ -11,6 +11,7 @@
     "./gallery-privacy":"./gallery-privacy.ts",
     "./share-media":"./share-media.ts",
     "./gallery-image": "./gallery-image.ts",
+    "./use-zoom": "./use-zoom.ts",
     "./community": "./community.ts"
   },
   "peerDependencies": {

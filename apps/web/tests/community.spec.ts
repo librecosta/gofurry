@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('community routes keep personal data out of HTML and submissions require login', async ({ page }) => {
-  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { authenticated: false } }))
+  await page.route('**/api/v1/me', route => route.fulfill({ json: { authenticated: false } }))
   for (const path of ['/contributions', '/my-reviews', '/submit?kind=game']) {
     const response = await page.goto(path)
     expect(response?.headers()['cache-control']).toContain('private')
@@ -14,7 +14,7 @@ test('community routes keep personal data out of HTML and submissions require lo
 test('personal reviews hide spoilers and keep the review revision when clearing the text', async ({
   page,
 }) => {
-  await page.route('**/api/v1/me', (route) =>
+  await page.route('**/api/v1/me', route =>
     route.fulfill({
       json: {
         authenticated: true,
@@ -38,7 +38,7 @@ test('personal reviews hide spoilers and keep the review revision when clearing 
     created: '2026-12-01T00:00:00Z',
   }
   let saved = false
-  await page.route('**/community-data', (route) => {
+  await page.route('**/community-data', route => {
     const request = route.request()
     expect(request.headers()['x-gofurry-session']).toBe('active')
     const data = request.postDataJSON()
@@ -57,6 +57,10 @@ test('personal reviews hide spoilers and keep the review revision when clearing 
     }
     return route.fulfill({
       json: {
+        all: 1,
+        yes: saved ? 1 : 0,
+        total: 1,
+        base: '',
         items: [saved ? { ...original, positive: true, body: '', spoiler: false, revision: 8 } : original],
         more: false,
       },
@@ -70,10 +74,10 @@ test('personal reviews hide spoilers and keep the review revision when clearing 
   await expect(page.getByText(original.body)).toBeVisible()
   await button('Hide').click()
   await button('Edit').click()
-  await button('Recommend').click()
+  await page.getByRole('radio', { name: 'Recommended', exact: true }).click()
   await page.locator('textarea').fill('')
-  await button('Submit review').click()
-  await expect(page.getByText('Recommended', { exact: true })).toBeVisible()
+  await button('Save').click()
+  await expect(page.locator('article').getByText('Recommended', { exact: true })).toBeVisible()
   await expect(button('Show review')).toHaveCount(0)
   expect(saved).toBe(true)
 })
@@ -81,7 +85,7 @@ test('personal reviews hide spoilers and keep the review revision when clearing 
 test('submission uses the selected kind and remembers only the signed account preference', async ({
   page,
 }) => {
-  await page.route('**/api/v1/me', (route) =>
+  await page.route('**/api/v1/me', route =>
     route.fulfill({
       json: {
         authenticated: true,
@@ -93,7 +97,7 @@ test('submission uses the selected kind and remembers only the signed account pr
       },
     }),
   )
-  await page.route('**/community-data', (route) => {
+  await page.route('**/community-data', route => {
     const payload = route.request().postDataJSON()
     if (payload.action === 'settings') return route.fulfill({ json: { credit: false } })
     expect(payload).toMatchObject({

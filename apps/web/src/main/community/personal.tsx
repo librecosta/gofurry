@@ -1,3 +1,6 @@
+import { ChatTextIcon } from '@phosphor-icons/react/dist/ssr/ChatText'
+import { ThumbsUpIcon } from '@phosphor-icons/react/dist/ssr/ThumbsUp'
+import { ThumbsDownIcon } from '@phosphor-icons/react/dist/ssr/ThumbsDown'
 import { useEffect, useState } from 'react'
 import { StackIcon } from '@phosphor-icons/react/dist/ssr/Stack'
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
@@ -64,7 +67,7 @@ function Preferences({ initial }: { initial: Settings }) {
           key={k}
           checked={values[k]}
           disabled={busy || (k === 'history' && !profile)}
-          onCheckedChange={(v) => {
+          onCheckedChange={v => {
             change({ ...values, [k]: v })
             save(false)
           }}
@@ -73,7 +76,7 @@ function Preferences({ initial }: { initial: Settings }) {
               t('公开个人主页', 'Public profile'),
               t('在公开主页展示文字评测历史', 'Include written reviews on my profile'),
               t('新投稿默认公开署名', 'Credit me publicly by default on new submissions'),
-              t('接收评测点赞通知', 'Notify me about review likes'),
+              t('接收评测点赞消息', 'Messages about review likes'),
             ][i]
           }
         />
@@ -101,20 +104,6 @@ function Preferences({ initial }: { initial: Settings }) {
   )
 }
 
-function Pager({ page, more, next }: { page: number; more: boolean; next: (page: number) => void }) {
-  const { t } = useCommunity()
-  return page || more ? (
-    <div className={s.line}>
-      <Button variant="secondary" disabled={!page} onClick={() => next(page - 1)}>
-        {t('上一页', 'Previous')}
-      </Button>
-      {page + 1}
-      <Button variant="secondary" disabled={!more} onClick={() => next(page + 1)}>
-        {t('下一页', 'Next')}
-      </Button>
-    </div>
-  ) : null
-}
 type Contribution = {
   ticket?: string
   kind: keyof typeof kinds
@@ -122,17 +111,30 @@ type Contribution = {
   targets?: Target[]
   credit: boolean
 }
-type Credits = Page<Contribution> & { author: Author; history: boolean; total: number; sites: number; base: string }
+type Credits = Page<Contribution> & {
+  author: Author
+  history: boolean
+  total: number
+  sites: number
+  base: string
+}
 
-function Metrics({ data }: { data: Credits }) {
+function Metrics({ data }: { data: Credits | ReviewPage }) {
   const { t } = useCommunity()
   return (
-    <div className={s.metrics}>
-      {[
-        { Icon: StackIcon, name: t('全部贡献', 'Total'), value: data.total },
-        { Icon: GlobeIcon, name: t('网站贡献', 'Sites'), value: data.sites },
-        { Icon: GameControllerIcon, name: t('游戏贡献', 'Games'), value: data.total - data.sites },
-      ].map(({ Icon, name, value }) => (
+    <div className={s.metrics} data-reviews={'yes' in data || undefined}>
+      {('yes' in data
+        ? [
+            { Icon: ChatTextIcon, name: t('全部评价', 'All reviews'), value: data.all },
+            { Icon: ThumbsUpIcon, name: t('推荐', 'Recommended'), value: data.yes },
+            { Icon: ThumbsDownIcon, name: t('不推荐', 'Not recommended'), value: data.all - data.yes },
+          ]
+        : [
+            { Icon: StackIcon, name: t('全部贡献', 'Total'), value: data.total },
+            { Icon: GlobeIcon, name: t('网站贡献', 'Sites'), value: data.sites },
+            { Icon: GameControllerIcon, name: t('游戏贡献', 'Games'), value: data.total - data.sites },
+          ]
+      ).map(({ Icon, name, value }) => (
         <div key={name}>
           <Icon size={22} aria-hidden />
           <span>{name}</span>
@@ -149,25 +151,33 @@ function CreditCard({ item, base }: { item: Contribution; base: string }) {
   const { run, busy, error } = useWrite()
   return (
     <article className={s.record}>
-      <div className={s.cardRow}>
+      <div className={s.recordBody}>
         <Tag palette={item.kind.startsWith('site') ? 'teal' : 'violet'}>{kinds[item.kind][zh ? 0 : 1]}</Tag>
-        <time dateTime={item.accepted_at}>{new Date(item.accepted_at).toLocaleDateString(locale)}</time>
+
+        {item.targets?.length ? (
+          item.targets.map(x => (
+            <a key={x.id} href={targetURL(x, locale)} className={s.entity}>
+              <TargetImage item={x} base={base} />
+              {x.name}
+            </a>
+          ))
+        ) : (
+          <small>{t('关联内容暂不可见', 'Linked content unavailable')}</small>
+        )}
       </div>
-      {item.targets?.length ? item.targets.map(x => (
-        <a key={x.id} href={targetURL(x, locale)} className={s.entity}>
-          <TargetImage item={x} base={base} />
-          {x.name}
-        </a>
-      )) : <small>{t('关联内容暂不可见', 'Linked content unavailable')}</small>}
-      <div className={s.cardRow}>
+      <div className={s.actions}>
+        <time dateTime={item.accepted_at}>{new Date(item.accepted_at).toLocaleDateString(locale)}</time>
         <ButtonLink variant="secondary" size="compact" href={root + '/support/tickets/' + item.ticket}>
           {t('查看工单', 'View ticket')}
         </ButtonLink>
         <Switch
+          compact
           label={t('公开署名', 'Public credit')}
           checked={credit}
           disabled={busy}
-          onCheckedChange={next => void run({ action: 'credit', id: item.ticket, credit: next }, () => setCredit(next))}
+          onCheckedChange={next =>
+            void run({ action: 'credit', id: item.ticket, credit: next }, () => setCredit(next))
+          }
         />
       </div>
       {error}
@@ -180,7 +190,11 @@ function Contributions({ uid }: { uid?: number }) {
   const navigate = useNavigate()
   const requested = Number(new URLSearchParams(useLocation().searchStr).get('page'))
   const [profilePage, setProfilePage] = useState(1)
-  const page = uid ? profilePage : Number.isSafeInteger(requested) && requested > 0 && requested <= 100000 ? requested : 1
+  const page = uid
+    ? profilePage
+    : Number.isSafeInteger(requested) && requested > 0 && requested <= 100000
+      ? requested
+      : 1
   function next(n: number) {
     if (uid) setProfilePage(n)
     else void navigate({ to: '.', search: n > 1 ? { page: n } : {}, resetScroll: false })
@@ -198,28 +212,42 @@ function Contributions({ uid }: { uid?: number }) {
       {uid ? (
         <>
           <AuthorLabel user={data.author} />
-          <span>UID {uid} · {data.author.tier.toUpperCase()}</span>
+          <span>
+            UID {uid} · {data.author.tier.toUpperCase()}
+          </span>
           <h2>{t('公开贡献', 'Public contributions')}</h2>
           <div className={s.line}>
-            <strong>{t('贡献', 'Contributions')} {data.total}</strong>
+            <strong>
+              {t('贡献', 'Contributions')} {data.total}
+            </strong>
             {t('网站', 'Sites')} {data.sites} · {t('游戏', 'Games')} {data.total - data.sites}
           </div>
         </>
-      ) : <Metrics data={data} />}
+      ) : (
+        <Metrics data={data} />
+      )}
       <div className={s.records} aria-busy={busy}>
         {busy && <Spinner label={t('加载中', 'Loading')} />}
         {!data.total && <EmptyState title={t('暂无贡献', 'No contributions yet')} />}
-        {data.items.map((r, i) => r.ticket
-          ? <CreditCard key={r.ticket} item={r} base={data.base} />
-          : <article className={s.entry} key={i}>
+        {data.items.map((r, i) =>
+          r.ticket ? (
+            <CreditCard key={r.ticket} item={r} base={data.base} />
+          ) : (
+            <article className={s.entry} key={i}>
               <div className={s.spread}>
                 <strong>{kinds[r.kind][zh ? 0 : 1]}</strong>
                 <time>{new Date(r.accepted_at).toLocaleDateString(locale)}</time>
               </div>
               <div className={s.line}>
-                {r.targets?.map(x => <a key={x.id} href={targetURL(x, locale)}>{x.name}</a>)}
+                {r.targets?.map(x => (
+                  <a key={x.id} href={targetURL(x, locale)}>
+                    {x.name}
+                  </a>
+                ))}
               </div>
-            </article>)}
+            </article>
+          ),
+        )}
       </div>
       <AccountPages page={page} total={data.total} busy={busy} go={next} />
       {uid && data.history && (
@@ -231,13 +259,25 @@ function Contributions({ uid }: { uid?: number }) {
     </>
   )
 }
+type ReviewPage = Page<Review & { target: Target }> & {
+  all: number
+  yes: number
+  total: number
+  base: string
+}
+
 function PersonalList({ uid }: { uid?: number }) {
   const { t, zh } = useCommunity()
   const [filter, set] = useState('all'),
     [kind, choose] = useState('all'),
     [page, next] = useState(0)
   const ref = new URLSearchParams(useLocation().searchStr).get('review')
-  const { data, error, reload } = useRead<Page<Review & { target: Target }>>({
+  const {
+    data: current,
+    previous,
+    error,
+    reload,
+  } = useRead<ReviewPage>({
     action: uid ? 'history' : 'mine',
     uid,
     page,
@@ -245,22 +285,27 @@ function PersonalList({ uid }: { uid?: number }) {
     positive: filter === 'all' ? undefined : filter === 'yes',
     id: !uid && ref && /^[a-z0-9]{16}$/.test(ref) ? ref : '',
   })
+  const data = current ?? previous
+  useEffect(() => {
+    if (current && page && !current.items.length) next(Math.max(0, Math.ceil(current.total / 20) - 1))
+  }, [current, page])
   return (
     <>
+      {!uid && data && <Metrics data={data} />}
       {!uid && (
         <div className={s.tools}>
           <SelectField
             value={kind}
             label={t('内容类型', 'Content type')}
             options={choices({ all: ['全部', 'All'], site: ['网站', 'Sites'], game: ['游戏', 'Games'] }, zh)}
-            onValueChange={(v) => {
+            onValueChange={v => {
               next(0)
               choose(v ?? 'all')
             }}
           />
           <Filters
             filter={filter}
-            set={(v) => {
+            set={v => {
               set(v)
               next(0)
             }}
@@ -275,10 +320,19 @@ function PersonalList({ uid }: { uid?: number }) {
             <p role="status">{t('这条评价已不可用。', 'This rating is no longer available.')}</p>
           )}
           {!data.items.length && <EmptyState title={t('暂无可见评价', 'No visible reviews')} />}
-          {data.items.map((item) => (
-            <PersonalReview key={item.id} history={!!uid} item={item} done={reload} />
-          ))}
-          <Pager page={page} next={next} more={data.more} />
+          <div className={s.records} aria-busy={!current}>
+            {!current && <Spinner label={t('加载中', 'Loading')} />}
+            {data.items.map(item => (
+              <PersonalReview
+                base={data.base}
+                key={item.id + item.revision}
+                history={!!uid}
+                item={item}
+                done={reload}
+              />
+            ))}
+          </div>
+          <AccountPages page={page + 1} go={n => next(n - 1)} total={data.total} busy={!current} />
         </>
       )}
     </>

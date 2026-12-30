@@ -37,8 +37,8 @@ export function Radio<Value extends string>({ label, ...props }: Omit<BaseRadio.
   </label>
 }
 
-export function Switch({ label, ...props }: Omit<BaseSwitch.Root.Props, 'className' | 'children' | 'render'> & { label: ReactNode }) {
-  return <label className={styles.switchRow}>
+export function Switch({ label, compact, ...props }: Omit<BaseSwitch.Root.Props, 'className' | 'children' | 'render'> & { label: ReactNode; compact?: boolean }) {
+  return <label className={styles.switchRow} data-compact={compact || undefined}>
     <span>{label}</span>
     <BaseSwitch.Root inputRef={choiceInput} {...props} className={styles.switch}>
       <BaseSwitch.Thumb className={styles.switchThumb} />

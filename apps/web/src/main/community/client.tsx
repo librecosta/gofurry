@@ -59,8 +59,8 @@ export async function send<T>(
         'Finish or withdraw one of your five active submissions first.',
       ],
       support_limited: [
-        '社区互动受限，请查看通知或联系支持。',
-        'Community access limited. Check notifications or contact support.',
+        '社区互动受限，请查看消息或联系支持。',
+        'Community access limited. Check messages or contact support.',
       ],
       support_daily: ['已达今日上限', 'Daily limit reached'],
     }
