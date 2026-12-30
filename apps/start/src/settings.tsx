@@ -29,6 +29,7 @@ import overlay from './ui/overlays.module.scss'
 import controls from './ui/controls.module.scss'
 import { useStartMessages } from './messages'
 import { useThemeReveal } from './theme-reveal'
+import { wallpaperPage } from './wallpaper-api'
 import { useWallpaper } from './wallpaper-state'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { useWidgetMessages } from './widget-messages'
@@ -56,6 +57,7 @@ export function SettingsPanel({ open, close, trigger, tab, setTab, resetTab, sho
   const { openLauncher } = useQuickAccess()
   const layoutId = useId()
   const transition = useStartMotion()
+  const exit = useStartMotion(0.16)
   const selectionTransition = useStartMotion(0.4)
   return <AnimatePresence onExitComplete={() => {
     if (resetTab) setTab('basic')
@@ -65,8 +67,8 @@ export function SettingsPanel({ open, close, trigger, tab, setTab, resetTab, sho
     }
     if (pendingLibrary.current) { pendingLibrary.current = false; showLibrary() }
   }}>{open && <Dialog.Portal keepMounted>
-    <Dialog.Backdrop className={overlay.backdrop} render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />} />
-    <Dialog.Popup data-start-preferences className={cx(overlay.popup, styles.dialog)} initialFocus={closeButton} finalFocus={() => restoreFocus(trigger.current)} render={<motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={transition} />}><SettingsScroll>
+    <Dialog.Backdrop className={overlay.backdrop} render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: exit }} transition={transition} />} />
+    <Dialog.Popup data-start-preferences className={cx(overlay.popup, styles.dialog)} initialFocus={closeButton} finalFocus={() => restoreFocus(trigger.current)} render={<motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6, transition: exit }} transition={transition} />}><SettingsScroll>
       <div className={overlay.heading}>
         <Dialog.Title className={overlay.title}>{m.settings}</Dialog.Title>
         <Dialog.Close ref={closeButton} aria-label={m.close} className={cx(controls.glass, overlay.close)}><XIcon size={18} aria-hidden="true" /></Dialog.Close>
@@ -115,7 +117,10 @@ export function SettingsPanel({ open, close, trigger, tab, setTab, resetTab, sho
                   choices={[{ value: 'standard', label: q.standard }, { value: 'large', label: q.large }]} />
               </fieldset>
             </>}
-            <button type="button" data-open-wallpapers className={styles.wallpaperSetting} onClick={() => { pendingLibrary.current = true; close() }}><span>{locale === 'zh' ? '背景' : 'Background'}</span><span>{locale === 'zh' ? ({ random: '随机', fixed: '固定', off: '关闭' }[preference?.mode ?? 'random']) : preference?.mode ?? 'random'} <CaretRightIcon size={14} /></span></button>
+            <button type="button" data-open-wallpapers className={styles.wallpaperSetting} onClick={() => {
+              if (preference?.source !== 'local') void wallpaperPage(1, '').catch(() => {})
+              pendingLibrary.current = true
+              close() }}><span>{locale === 'zh' ? '背景' : 'Background'}</span><span>{locale === 'zh' ? ({ random: '随机', fixed: '固定', off: '关闭' }[preference?.mode ?? 'random']) : preference?.mode ?? 'random'} <CaretRightIcon size={14} /></span></button>
           </Tabs.Panel>
           <Tabs.Panel value="materials" keepMounted className={styles.panel}>
             <fieldset className={styles.field}><legend className={styles.label}>{m.colorTheme}</legend>

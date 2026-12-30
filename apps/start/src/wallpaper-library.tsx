@@ -12,7 +12,7 @@ import { StartPagination } from './ui/pagination'
 import { LibraryImage, WallpaperCard, WallpaperPin } from './wallpaper-card'
 import { useStartPreferences } from './preferences'
 import { useStartMotion } from './ui/motion'
-import { safeLink, wallpaperRequest, WallpaperError, type Wallpaper, type WallpaperPage } from './wallpaper-api'
+import { safeLink, cachedPage, cancelPage, wallpaperPage, WallpaperError, type Wallpaper, type WallpaperPage } from './wallpaper-api'
 import { useWallpaper } from './wallpaper-state'
 import { LocalPanel, LocalDetail, readLocalPreview, type LocalPreviewCache, type LocalSelection } from './local-wallpaper-panel'
 import { localMetadata, localWallpaperFailure, type LocalFile } from './local-wallpapers'
@@ -39,30 +39,27 @@ function LibraryContent() {
   const { preference, choose, current, error, restoreLocalPreference } = useWallpaper()
   const [tab, setTab] = useState(preference?.source === 'local' ? 'local' : 'featured'), [visitedLocal, visitLocal] = useState(tab === 'local')
   const [query, setQuery] = useState(''), [debounced, setDebounced] = useState(''), [page, setPage] = useState(1)
-  const [result, setResult] = useState<WallpaperPage | null>(null), [loading, setLoading] = useState(true), [status, setStatus] = useState('')
+  const [result, setResult] = useState<WallpaperPage | null>(() => cachedPage(1, '')), [loading, setLoading] = useState(!result), [status, setStatus] = useState('')
   const [selected, select] = useState<Wallpaper | null>(current), [selectedLocal, selectLocal] = useState<LocalSelection | null>(null)
   const [focusedLocal, focusLocal] = useState<LocalFile | null>(null), [previewing, setPreviewing] = useState(false), [previewError, setPreviewError] = useState('')
-  const pages = useRef(new Map<string, { value: WallpaperPage; at: number }>()), previews = useRef<LocalPreviewCache>(new Map()), previewWork = useRef<AbortController | null>(null)
+  const [attempt, retry] = useState(0)
+  const previews = useRef<LocalPreviewCache>(new Map()), previewWork = useRef<AbortController | null>(null)
   const group = useId(), timing = useStartMotion(0.34)
   useEffect(() => { const timer = setTimeout(() => { setDebounced(query); setPage(1) }, 300); return () => clearTimeout(timer) }, [query])
   useEffect(() => () => { previewWork.current?.abort(); previews.current.clear() }, [])
   useEffect(() => () => { if (selectedLocal) URL.revokeObjectURL(selectedLocal.url) }, [selectedLocal?.url])
   useEffect(() => {
     if (tab !== 'featured') return
-    const abort = new AbortController(), key = page + ':' + debounced
+    let active = true
     setStatus('')
-    const cached = pages.current.get(key)
-    if (cached && Date.now() - cached.at < 30000) { setResult(cached.value); setLoading(false); return }
-    // Keep the displayed page and its pager together until its replacement arrives.
+    const cached = cachedPage(page, debounced)
+    if (cached) { setResult(cached); setLoading(false); return }
     setLoading(true)
-    void wallpaperRequest<WallpaperPage>('?page=' + page + '&page_size=9&q=' + encodeURIComponent(debounced), abort.signal).then(value => {
-      if (abort.signal.aborted) return
-      setResult(value); setLoading(false)
-      if (pages.current.size >= 3) pages.current.delete(pages.current.keys().next().value!)
-      pages.current.set(key, { value, at: Date.now() })
-    }).catch(e => { if (!abort.signal.aborted) { setStatus(e instanceof WallpaperError ? e.state : 'unavailable'); setLoading(false) } })
-    return () => abort.abort()
-  }, [tab, page, debounced])
+    void wallpaperPage(page, debounced).then(value => {
+      if (active) { setResult(value); setLoading(false) }
+    }).catch(e => { if (active) { setStatus(e instanceof WallpaperError ? e.state : 'unavailable'); setLoading(false) } })
+    return () => { active = false; cancelPage(page, debounced) }
+  }, [tab, page, debounced, attempt])
   const showLocal = async (file: LocalFile) => {
     previewWork.current?.abort()
     const abort = new AbortController(); previewWork.current = abort
@@ -127,7 +124,7 @@ function LibraryContent() {
               previewLabel={text('预览 ', 'Preview ') + item.title}
               pinLabel={(pinned(item) ? text('取消固定 ', 'Unpin ') : text('固定 ', 'Pin ')) + item.title}
               onSelect={() => showOfficial(item)} onPin={() => pin(item)} />)}
-          {status && <p role="status">{messages[status] ?? messages.unavailable}</p>}{!loading && result?.total === 0 && <StartEmptyState>{debounced ? text('没有匹配的壁纸。', 'No matching wallpapers.') : messages.empty}</StartEmptyState>}
+          {status && <p role="status">{messages[status] ?? messages.unavailable} <button type="button" onClick={() => retry(n => n + 1)}>{text('重试', 'Retry')}</button></p>}{!loading && result?.total === 0 && <StartEmptyState>{debounced ? text('没有匹配的壁纸。', 'No matching wallpapers.') : messages.empty}</StartEmptyState>}
         </div>
         <StartPagination variant="numbered" page={displayedPage} pages={Math.max(1, Math.min(1000, Math.ceil((result?.total ?? 0) / 9)))}
           disabled={loading || !result}

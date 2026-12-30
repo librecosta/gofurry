@@ -193,9 +193,6 @@ importers:
       '@fontsource-variable/manrope':
         specifier: 5.3.2
         version: 5.3.2
-      '@fontsource-variable/noto-sans-sc':
-        specifier: 5.3.2
-        version: 5.3.2
       '@gofurry/account':
         specifier: workspace:*
         version: link:../../packages/account

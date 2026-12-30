@@ -380,7 +380,6 @@
   cursor: pointer;
   svg:last-child { margin-left: auto; }
 }
-.loading, .loadError { display: flex; align-items: center; gap: 7px; min-height: 36px; font-size: 13px; }
-.loading { justify-content: center; }
+.loadError { display: flex; align-items: center; gap: 7px; min-height: 36px; font-size: 13px; }
 .loadError { justify-content: space-between; flex-wrap: wrap; p { margin: 0; } }
 .reload { padding: 5px 8px; }

@@ -1,5 +1,5 @@
 import { restoreFocus } from './desktop-input'
-import { Component, lazy, Suspense, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { Component, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { Popover } from '@base-ui/react/popover'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
@@ -10,7 +10,6 @@ import { useStartPreferences } from './preferences'
 import { cx } from './styles/classes'
 import controls from './ui/controls.module.scss'
 import overlay from './ui/overlays.module.scss'
-import { StartSpinner } from './ui/feedback'
 import { useStartMessages } from './messages'
 import { useWidgetMessages } from './widget-messages'
 import type { Widget } from './widget-catalog'
@@ -22,9 +21,8 @@ export function WidgetPanel({ item, tool, select, side }: {
   const m = useWidgetMessages()
   const { locale } = useStartPreferences()
   const current = tool === null ? undefined : item.tools?.[tool]
-  const load = current?.load ?? item.load
+  const Panel = current?.Panel ?? item.Panel
   const [attempt, setAttempt] = useState(0)
-  const Panel = useMemo(() => load && lazy<ComponentType>(load), [load, attempt])
   const popup = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const back = useRef<HTMLButtonElement>(null)
@@ -62,14 +60,10 @@ export function WidgetPanel({ item, tool, select, side }: {
     <motion.div className={styles.body} initial={false} animate={{ height: height ?? 'auto' }} transition={timing}>
       <div ref={body}>
         <LoadBoundary key={(current?.id ?? item.id) + attempt} retry={() => setAttempt(value => value + 1)}>
-          <Suspense fallback={<div role="status" className={styles.loading}><StartSpinner />{m.loading}</div>}>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing}>
-              {Panel ? <Panel /> : item.tools?.map(({ id, Icon }, index) =>
-                <button type="button" key={id} data-tool={id} onClick={() => select(index)} className={cx(overlay.menuItem, styles.tool)}>
-                  <Icon size={21} aria-hidden="true" />{m[id]}<CaretRightIcon size={14} aria-hidden="true" />
-                </button>)}
-            </motion.div>
-          </Suspense>
+          {Panel ? <Panel /> : item.tools?.map(({ id, Icon }, index) =>
+            <button type="button" key={id} data-tool={id} onClick={() => select(index)} className={cx(overlay.menuItem, styles.tool)}>
+              <Icon size={21} aria-hidden="true" />{m[id]}<CaretRightIcon size={14} aria-hidden="true" />
+            </button>)}
         </LoadBoundary>
       </div>
     </motion.div>

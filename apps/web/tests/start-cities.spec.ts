@@ -71,9 +71,9 @@ test('cities: debounce, IME, keyboard selection, ID-only persistence, new tab an
   await expect(popup(page).getByRole('link')).toHaveCount(0)
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).cityId, storageKey)).toBe('1815286')
   const before = calls.length
-  await page.reload(); await expect(trigger(page)).toContainText('22.5°C'); expect(calls.slice(before)).toEqual(['1815286'])
+  await page.reload(); await expect(trigger(page)).toContainText('22.5°C'); expect(calls.slice(before)).toEqual([])
   const another = await context.newPage(), tabCalls: (string | null)[] = []
-  await fixtures(another, tabCalls); await another.goto(path); await expect(trigger(another)).toContainText('22.5°C'); expect(tabCalls).toEqual(['1815286']); await another.close()
+  await fixtures(another, tabCalls); await another.goto(path); await expect(trigger(another)).toContainText('22.5°C'); expect(tabCalls).toEqual([]); await another.close()
   await open(page); await picker(page)
   await expect(popup(page)).not.toContainText(/GeoNames|DB-IP|CC BY|local index/i)
   await popup(page).getByRole('button', { name: 'Use network location' }).click()

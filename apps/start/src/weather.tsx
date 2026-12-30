@@ -1,5 +1,6 @@
+import { WeatherCityPicker } from './weather-city-picker'
 import { restoreFocus } from './desktop-input'
-import { withRequestSignal } from '@gofurry/account/request-signal'
+import { age, savedWeather, weatherKey, weatherSource } from './weather-snapshot'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
@@ -7,71 +8,61 @@ import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { toolbarPlacement, useStartPreferences } from './preferences'
 import { useStartMotion } from './ui/motion'
 import { useStartMessages } from './messages'
-import { failedWeatherRefresh, parseWeather, unavailableWeather, weatherRefreshAge, weatherTemperature, weatherTime, type WeatherData } from './weather-data'
+import { failedWeatherRefresh, unavailableWeather, weatherRefreshAge, weatherTemperature, weatherTime, type WeatherData } from './weather-data'
 import styles from './weather.module.scss'
 import controls from './ui/controls.module.scss'
 import { cx } from './styles/classes'
-import { DeferredPanel } from './ui/deferred-panel'
 import { WeatherIcon } from './weather-icon'
-
-const loadCities = () => import('./weather-city-picker')
 
 function useWeather() {
   const { locale, preview, cityId, setCityId } = useStartPreferences()
-  const [data, setData] = useState<WeatherData>(() => ({ ...unavailableWeather, locationSource: cityId ? 'manual' : 'ip', cityId }))
+  const key = weatherKey(locale, cityId)
+  const [result, setResult] = useState(() => ({ key, data: preview ? undefined : savedWeather(key) }))
   const [attempt, setAttempt] = useState(0)
   const [loading, setLoading] = useState(false)
-  const generation = useRef(0)
   useEffect(() => {
     if (preview) return
-    let controller: AbortController | undefined
-    let lastSuccess = 0
-    let pending = false
-    const load = async () => {
-      if (pending) return
+    const source = weatherSource(locale, cityId)
+    let current = savedWeather(key)
+    let active = true, pending = false
+    let timer: ReturnType<typeof setTimeout>
+    const refresh = async () => {
+      if (!active) return
+      if (current?.weather && age(current) >= 3600000) {
+        current = failedWeatherRefresh(current, Date.now())
+        setResult({ key, data: current })
+      }
+      if (pending || document.hidden) return
+      clearTimeout(timer)
+      if (current?.state === 'ready' && age(current) < weatherRefreshAge) {
+        setResult({ key, data: current })
+        timer = setTimeout(refresh, weatherRefreshAge - age(current))
+        return
+      }
       pending = true
       setLoading(true)
-      controller = new AbortController()
-      const request = ++generation.current
-      try {
-        const next = await withRequestSignal([controller.signal], 6000, async signal => {
-          const response = await fetch(`/api/v1/start/weather?lang=${locale}${cityId ? `&city_id=${cityId}` : ''}`, {
-            credentials: 'omit', redirect: 'error', signal,
-          })
-          if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
-            await response.body?.cancel()
-            throw new Error('Weather unavailable')
-          }
-          return parseWeather(await response.json())
-        })
-        if (next.locationSource !== (cityId ? 'manual' : 'ip') || next.cityId !== cityId) throw new Error('Location mismatch')
-        if (generation.current === request) { lastSuccess = Date.now(); setData(next) }
-      } catch {
-        if (generation.current === request) setData(current => failedWeatherRefresh(current, Date.now()))
-      } finally {
-        pending = false
-        if (generation.current === request) setLoading(false)
-      }
+      if (current?.weather) timer = setTimeout(refresh, 3600000 - age(current))
+      try { current = await source.load() }
+      catch { if (current) current = failedWeatherRefresh(current, Date.now()) }
+      if (!active) return
+      clearTimeout(timer)
+      setResult({ key, data: current })
+      pending = false
+      setLoading(false)
+      const next = current?.state === 'ready' ? weatherRefreshAge - age(current) : weatherRefreshAge
+      timer = setTimeout(refresh, current?.weather ? Math.min(next, 3600000 - age(current)) : next)
     }
-    const version = generation.current
-    queueMicrotask(() => { if (version === generation.current) void load() })
-    const onVisible = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastSuccess >= weatherRefreshAge) void load()
-    }
-    document.addEventListener('visibilitychange', onVisible)
+    queueMicrotask(refresh)
+    document.addEventListener('visibilitychange', refresh)
     return () => {
-      ++generation.current
-      controller?.abort()
-      document.removeEventListener('visibilitychange', onVisible)
+      active = false
+      clearTimeout(timer)
+      source.close()
+      document.removeEventListener('visibilitychange', refresh)
     }
-  }, [locale, cityId, preview, attempt])
-  const selectCity = (id: string | null) => {
-    if (id === cityId) return
-    ++generation.current
-    setData({ ...unavailableWeather, locationSource: id ? 'manual' : 'ip', cityId: id })
-    setCityId(id)
-  }
-  return { data, cityId, selectCity, loading, retry: () => setAttempt(value => value + 1) }
+  }, [locale, cityId, key, preview, attempt])
+  const data: WeatherData = (result.key === key && result.data) || { ...unavailableWeather, locationSource: cityId ? 'manual' : 'ip', cityId }
+  return { data, cityId, selectCity: setCityId, loading, retry: () => setAttempt(value => value + 1) }
 }
 
 export function StartWeather({ open, setOpen, skipExit, sample }: {
@@ -117,9 +108,7 @@ export function StartWeather({ open, setOpen, skipExit, sample }: {
           <motion.div data-weather-views className={styles.views} initial={false} animate={{ height: viewHeight ?? 'auto' }} transition={transition}><AnimatePresence initial={false}>
           {selecting ? <WeatherView key="cities" onMeasure={setViewHeight}>
             <h3 className={styles.title}>{m.selectCity}</h3>
-            <DeferredPanel open={open} load={loadCities} inline close={back}>
-              {({ WeatherCityPicker }) => <WeatherCityPicker selected={cityId} active={open} onBack={back} onSelect={id => { selectCity(id); back() }} />}
-            </DeferredPanel>
+            <WeatherCityPicker selected={cityId} active={open} onBack={back} onSelect={id => { selectCity(id); back() }} />
           </WeatherView> : <WeatherView key="details" onMeasure={setViewHeight} onEnter={() => {
             if (!open || !restoreCityFocus.current) return
             // Leaving the text input can carry :focus-visible to a programmatically focused button.

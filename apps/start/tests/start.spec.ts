@@ -126,7 +126,7 @@ for (const input of ['mouse', 'keyboard', 'touch']) {
         expect(cities).toEqual(['auto', city.city_id])
         await toggle.click()
         await expect(weather).toHaveAttribute('aria-label', /Chengdu/)
-        expect(cities).toEqual(['auto', city.city_id, city.city_id])
+        expect(cities).toEqual(['auto', city.city_id])
       }
     })
   })
