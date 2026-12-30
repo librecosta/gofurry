@@ -46,6 +46,10 @@ export function Spinner({ size = 16, label }: { size?: 16 | 20 | 24; label?: str
   return <CircleNotchIcon size={size} className={styles.spinner} role={label ? 'status' : undefined} aria-label={label} aria-hidden={!label || undefined} />
 }
 
+export function LoadingRegion({ label }: { label: string }) {
+  return <div className={styles.loadingRegion} aria-busy="true"><Spinner size={24} label={label} /></div>
+}
+
 export function Skeleton({ className, ...props }: Pick<ComponentPropsWithoutRef<'span'>, 'className' | 'style'>) {
   return <span {...props} className={cx(styles.skeleton, className)} aria-hidden="true" />
 }

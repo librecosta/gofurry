@@ -97,9 +97,82 @@
   color: var(--danger, var(--text));
   font-size: 14px;
 }
-.preview {
-  max-height: 48px;
-  max-width: 100px;
-  object-fit: contain;
-  border-radius: 6px;
+.pageHeader, .cardRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  a { color: var(--action-text); }
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-12);
+  > div {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 4px 8px;
+    background: var(--info-surface);
+    color: var(--info-text);
+    border-radius: var(--radius-panel);
+    padding: var(--space-16);
+    font-size: var(--type-ui-size);
+    &:nth-child(2) {
+      background: var(--category-teal-surface);
+      color: var(--category-teal-text);
+    }
+    &:last-child {
+      background: var(--category-violet-surface);
+      color: var(--category-violet-text);
+    }
+  }
+  strong { grid-column: 1/-1; font-size: 26px; line-height: 1.25; }
+  @media (max-width: 540px) {
+    gap: var(--space-8);
+    > div {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      padding: var(--space-12) var(--space-4);
+      font-size: var(--type-caption-size);
+    }
+  }
+}
+.records, .record {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+}
+.records > svg { justify-self: center; }
+.record {
+  border-radius: var(--radius-panel);
+  padding: var(--space-16);
+  background: var(--surface);
+  .cardRow > a {
+    --action-fill: var(--page-background);
+    --action-hover: var(--selected);
+  }
+}
+.entity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-inline-size: 0;
+  font-weight: 500;
+  div { min-inline-size: 0; }
+  small { display: block; color: var(--text-secondary); font-weight: 400; }
+}
+.record a.entity {
+  color: var(--text);
+  text-decoration: none;
+  border-radius: var(--radius-small);
+  &:hover { color: var(--link); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+}
+.siteLogo.siteLogo { inline-size: 26px; block-size: 26px; flex: none; }
+.gameCover { inline-size: 56px; flex: none; }
+.record {
+  .siteLogo { inline-size: 40px; block-size: 40px; }
+  .gameCover { inline-size: 88px; }
 }

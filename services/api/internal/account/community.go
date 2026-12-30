@@ -151,6 +151,14 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 			if r.Action == "search" && e == nil {
 				return fiber.Map{"base": assets, "results": jsontext.Value(value)}, nil
 			}
+			if r.Action == "contributions" && e == nil {
+				var page map[string]jsontext.Value
+				if err := json.Unmarshal(value, &page); err != nil {
+					return nil, err
+				}
+				page["base"], e = json.Marshal(assets)
+				return page, e
+			}
 			return jsontext.Value(value), ticketFailure(e)
 		}
 		visitor := s.ticketKey("ip", c.Get("X-GoFurry-Read-Client"))

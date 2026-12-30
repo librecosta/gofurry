@@ -1,4 +1,6 @@
-import { publishedMediaURL } from '../../games/published-media'
+import { TargetPicker } from './target'
+import { ReturnToHub } from '../support-navigation'
+import { ErrorState, LoadingRegion } from '../ui/feedback'
 import { useState } from 'react'
 import { useLocation } from '@tanstack/react-router'
 import { Button } from '../ui/actions'
@@ -40,20 +42,23 @@ export function Submit() {
   const { data, error } = useRead<Settings>(session ? { action: 'settings' } : null)
   return (
     <section className={s.page}>
-      <h1>{t('内容投稿', 'Submit content')}</h1>
+      <header className={s.pageHeader}>
+        <h1>{t('内容投稿', 'Submit content')}</h1>
+        <ReturnToHub />
+      </header>
       {!session ? (
         <Login />
       ) : error ? (
-        <p role="alert">{error}</p>
+        <ErrorState title={error} />
       ) : (
-        data && (
+        data ? (
           <Form
-            key={[mode, session, type].join('/')}
+            key={[mode, session, type, params.get('target')].join('/')}
             initial={type}
             original={params.get('target') ?? ''}
             preference={data.credit}
           />
-        )
+        ) : <LoadingRegion label={t('加载中', 'Loading')} />
       )}
     </section>
   )
@@ -82,7 +87,6 @@ function Form({ initial, original, preference }: { initial: Type; original: stri
     </>
   )
 }
-type Results = { base: string; results: { items: Target[] } }
 function Proposal({
   type,
   original,
@@ -98,20 +102,7 @@ function Proposal({
   const kind: Kind = type.startsWith('game') ? 'game' : 'site'
   const game = kind === 'game',
     fix = kind !== type
-  const [q, search] = useState('')
-  const [query, find] = useState('')
-  const { data, error } = useRead<Results>(
-    fix && (original || query) ? { action: 'search', kind, target: original, q: query } : null,
-  )
-  const [chosen, select] = useState<string>()
-  const items = data?.results.items
-  const target = items?.find((i) => i.id === (chosen ?? original))
-  const image =
-    target?.image &&
-    (publishedMediaURL(target.image) ??
-      (data?.base && /^(games|sites)\//.test(target.image)
-        ? data.base.replace(/\/$/, '') + '/' + target.image
-        : undefined))
+  const [target, select] = useState('')
   const [category, classify] = useState('')
   const [rating, rate] = useState('')
   const [identifier, change] = useState('')
@@ -133,7 +124,7 @@ function Proposal({
       rating,
       reference: reference.trim(),
       category,
-      target: target?.id ?? '',
+      target,
     }
     const intent = JSON.stringify(payload)
     const key = last.intent === intent ? last.key : crypto.randomUUID()
@@ -148,44 +139,7 @@ function Proposal({
     <div className={s.stack}>
       {fix ? (
         <>
-          {!original && (
-            <form
-              className={s.stack}
-              onSubmit={(e) => {
-                e.preventDefault()
-                select(undefined)
-                find(q.trim())
-              }}
-            >
-              <TextField
-                label={game ? t('游戏名称', 'Game name') : t('网站名称', 'Site name')}
-                value={q}
-                onChange={(e) => search(e.target.value)}
-                maxLength={100}
-              />
-              <div>
-                <Button type="submit" variant="secondary" disabled={!q.trim()}>
-                  {t('搜索', 'Search')}
-                </Button>
-              </div>
-            </form>
-          )}
-          {error && <p role="alert">{error}</p>}
-          {items && !items.length && <p>{t('未找到可用内容', 'No accessible results')}</p>}
-          {items && !original && items.length > 0 && (
-            <SelectField
-              label={t('选择目标', 'Choose a target')}
-              options={items.map((i) => ({ label: i.name, value: i.id }))}
-              value={chosen ?? ''}
-              onValueChange={(v) => select(v ?? undefined)}
-            />
-          )}
-          {target && (
-            <div className={s.line}>
-              {image && <img className={s.preview} src={image} alt="" />}
-              <strong>{target.name}</strong>
-            </div>
-          )}
+          <TargetPicker kind={kind} original={original} select={select} />
           <SelectField
             label={t('修正类别', 'Correction type')}
             value={category}

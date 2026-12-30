@@ -1,3 +1,4 @@
+import { LoadingRegion, EmptyState, ErrorState } from './ui/feedback'
 import { useState, useContext, useEffect } from 'react'
 import { CurrentAccount, signIn } from '../account/current'
 import { useInbox, Publisher, destination, noticeText, inboxPath } from '@gofurry/account/notifications'
@@ -68,7 +69,7 @@ export function NotificationCenter({ id }: { id?: string }) {
       {entry.session ? (
         <InboxView key={entry.session + id} session={entry.session} id={id} />
       ) : entry.checking ? (
-        <p>…</p>
+        <LoadingRegion label={zh ? '加载中' : 'Loading'} />
       ) : (
         <Button onClick={() => signIn()}>{zh ? '登录后查看' : 'Sign in to view'}</Button>
       )}
@@ -158,11 +159,13 @@ function InboxView({ session, id }: { session: string; id?: string }) {
         </>
       )}
       {failed ? (
-        <Button onClick={refresh}>{zh ? '加载失败，重试' : 'Unable to load. Retry'}</Button>
+        <ErrorState title={zh ? '通知加载失败' : 'Unable to load notifications'} action={
+          <Button variant="secondary" onClick={refresh}>{zh ? '重试' : 'Retry'}</Button>
+        } />
       ) : !data ? (
-        <p role="status">…</p>
+        <LoadingRegion label={zh ? '加载中' : 'Loading'} />
       ) : !data.items.length ? (
-        <p>{zh ? '暂无可查看的通知' : 'No notifications available'}</p>
+        <EmptyState title={zh ? '暂无可查看的通知' : 'No notifications available'} />
       ) : id && current && copy ? (
         <article
           lang={

@@ -3,10 +3,11 @@ import { CurrentAccount, signIn } from '../../account/current'
 import { usePreferences } from '../../preferences'
 import { entityPath } from '../../catalog/public-path'
 import { Button } from '../ui/actions'
+import { LoadingRegion } from '../ui/feedback'
 import styles from './community.module.scss'
 export { styles as s }
 export type Kind = 'game' | 'site'
-export type Target = { kind: Kind; id: string; slug: string; name: string; image?: string }
+export type Target = { kind: Kind; id: string; slug: string; name: string; image?: string; domain?: string }
 export type Author = { uid: number; name: string; avatar?: string; profile: boolean; tier: string }
 export type Settings = { profile: boolean; history: boolean; credit: boolean; likes: boolean; limit?: string }
 export type Page<T> = { items: T[]; more: boolean }
@@ -30,7 +31,7 @@ export function useCommunity() {
 }
 export function Login({ children }: { children?: ReactNode }) {
   const { t, checking } = useCommunity()
-  return checking ? null : (
+  return checking ? <LoadingRegion label={t('加载中', 'Loading')} /> : (
     <div className={styles.line}>
       <Button onClick={() => signIn()}>{children ?? t('登录后继续', 'Sign in to continue')}</Button>
     </div>
@@ -83,23 +84,28 @@ export function useRead<T>(request: object | null, publicOnly = false) {
   const tag = publicOnly ? undefined : session
   const [version, refresh] = useState(0)
   const payload = JSON.stringify(request)
-  const key = JSON.stringify([payload, mode, tag, locale, version])
-  const [result, set] = useState<{ key: string; data?: T; error?: string }>()
+  const scope = JSON.stringify([mode, tag, locale])
+  const key = JSON.stringify([payload, scope, version])
+  const [result, set] = useState<{ key: string; scope: string; data?: T; error?: string }>()
   const enabled = !!request && (publicOnly || !checking)
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
     void send<T>(locale, tag, JSON.parse(payload), controller.signal).then(
       (data) => {
-        if (!controller.signal.aborted) set({ key, data })
+        if (!controller.signal.aborted) set({ key, scope, data })
       },
       (e) => {
-        if (!controller.signal.aborted) set({ key, error: e.message })
+        if (!controller.signal.aborted) set({ key, scope, error: e.message })
       },
     )
     return () => controller.abort()
-  }, [enabled, key, locale, tag, payload])
-  return { ...(enabled && result?.key === key ? result : {}), reload: () => refresh((v) => v + 1) }
+  }, [enabled, key, locale, tag, payload, scope])
+  return {
+    ...(enabled && result?.key === key ? result : {}),
+    previous: enabled && result?.scope === scope && result.key !== key ? result.data : undefined,
+    reload: () => refresh((v) => v + 1),
+  }
 }
 export function useWrite() {
   const { locale, session } = useCommunity()

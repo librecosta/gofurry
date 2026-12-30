@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { LoadingRegion, EmptyState, Spinner } from '../ui/feedback'
 import { useLocation } from '@tanstack/react-router'
 import { Button } from '../ui/actions'
 import { Checkbox } from '../ui/choices'
@@ -423,6 +424,7 @@ function Feed({ detail, focus }: { detail: Detail; focus: string }) {
   }
   return (
     <section className={s.stack}>
+      {!value && !error && <LoadingRegion label={t('加载中', 'Loading')} />}
       {value && (
         <>
           <Score value={value} />
@@ -467,7 +469,8 @@ function Feed({ detail, focus }: { detail: Detail; focus: string }) {
           {data && page === 0 && focus && filter === 'all' && !firstLoaded && (
             <p>{t('这篇评测已不可用。', 'This review is no longer available.')}</p>
           )}
-          {data && !rows.length && <p>{t('暂无文字评测', 'No written reviews yet')}</p>}
+          {!data && !error && <Spinner label={t('加载中', 'Loading')} />}
+          {data && !rows.length && <EmptyState title={t('暂无文字评测', 'No written reviews yet')} />}
           {rows.map((r) => (
             <ReviewRow key={r.id} review={r} detail={detail} />
           ))}

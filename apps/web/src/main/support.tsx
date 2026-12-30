@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react'
+import { createLink, Link } from '@tanstack/react-router'
 import { CurrentAccount, signIn } from '../account/current'
 import { Publisher } from '@gofurry/account/notifications'
 import { useCopy } from '../use-copy'
@@ -7,7 +8,10 @@ import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { Button, ButtonLink } from './ui/actions'
 import { Status } from './ui/data-display'
 import type { FeedbackTone } from './ui/feedback'
-import { ConfirmDialog, Dialog } from './ui/dialogs'
+import { ConfirmDialog } from './ui/dialogs'
+import { ImagePicker, MessageImages, useScreenshots } from './support-images'
+import { AccountPages, ReturnToHub } from './support-navigation'
+import { EmptyState, ErrorState, LoadingRegion, Spinner } from './ui/feedback'
 import { TextField, Textarea, SearchField } from './ui/fields'
 import { SelectField } from './ui/picker-fields'
 import {
@@ -15,8 +19,6 @@ import {
   categories,
   ticketLabel,
   states,
-  checkFiles,
-  screenshot,
   credential,
   explain,
   fromPage,
@@ -29,6 +31,8 @@ import {
   type Page,
 } from './support-client'
 import styles from './support.module.scss'
+
+const BackLink = createLink(ButtonLink)
 
 type Mode = 'new' | 'list' | 'detail'
 function useLabels() {
@@ -56,26 +60,20 @@ export function Support({ mode, id = '' }: { mode: Mode; id?: string }) {
   const { entry } = useContext(CurrentAccount)!
   const { home, list, i, feedback, mine } = useLabels()
   const session = entry.session
-  const hub = (i ? '' : '/zh') + '/contribute'
-  const back = mode === 'list' ? hub : session ? list : home
   return (
     <section className={styles.page}>
       <header className={styles.header}>
         <h1>{mode === 'new' ? feedback : mode === 'list' ? mine : i ? 'Ticket details' : '工单详情'}</h1>
-        {mode === 'new' ? (
-          <div className={styles.line}>
-            <a href={(i ? '' : '/zh') + '/submit'}>{i ? 'Submit content' : '内容投稿'}</a>
-            {session && <a href={list}>{mine}</a>}
-          </div>
-        ) : (mode === 'list' || !entry.checking) && (
-          <ButtonLink variant="ghost" size="compact" href={back}>
+        {mode !== 'detail' ? <ReturnToHub /> : !entry.checking && (
+          <BackLink variant="ghost" size="compact" to={session ? list : home}
+            state={state => ({ ...state, ticketList: session && typeof window !== 'undefined' ? history.state?.ticketList : undefined })}>
             <ArrowLeftIcon size={16} aria-hidden />
-            {mode === 'list' ? (i ? 'Submissions and feedback' : '投稿与反馈') : session ? mine : feedback}
-          </ButtonLink>
+            {session ? mine : feedback}
+          </BackLink>
         )}
       </header>
       {entry.checking ? (
-        <p role="status">…</p>
+        <LoadingRegion label={i ? 'Loading' : '加载中'} />
       ) : entry.retry || entry.recovery ? (
         <Button onClick={entry.onSignIn}>{i ? 'Check account' : '检查账户状态'}</Button>
       ) : (
@@ -170,7 +168,13 @@ function useView<T>(auth: Auth, criteria: object) {
       })
     return () => controller.abort()
   }, [query, session, guest, version])
-  return { ...(query === result?.query ? result : {}), reload: () => refresh((v) => v + 1) }
+  const current = query === result?.query ? result : undefined
+  return {
+    data: current?.data,
+    previous: !current ? result?.data : undefined,
+    error: current?.error,
+    reload: () => refresh((v) => v + 1),
+  }
 }
 function Pager({ page, more, go }: { page: number; more: boolean; go: (n: number) => void }) {
   const { i } = useLabels()
@@ -189,14 +193,11 @@ function Pager({ page, more, go }: { page: number; more: boolean; go: (n: number
 function Load({ error, reload }: { error: unknown; reload: () => void }) {
   const { i } = useLabels()
   return error ? (
-    <div className={styles.line} role="alert">
-      {explain(error, i)}{' '}
-      <Button variant="ghost" onClick={reload}>
-        {i ? 'Retry' : '重试'}
-      </Button>
-    </div>
+    <ErrorState title={explain(error, i)} action={
+      <Button variant="secondary" onClick={reload}>{i ? 'Retry' : '重试'}</Button>
+    } />
   ) : (
-    <p role="status">…</p>
+    <LoadingRegion label={i ? 'Loading' : '加载中'} />
   )
 }
 const decisions = {
@@ -228,14 +229,28 @@ function TicketHeading({ ticket, outcome = ticket.outcome }: { ticket: Ticket; o
 
 function Tickets({ session }: { session: string }) {
   const { list, i, date, options } = useLabels()
-  const [page, go] = useState(1)
-  const [status, setStatus] = useState('all')
-  const [term, setTerm] = useState('')
-  const [q, search] = useState('')
-  const { data, error, reload } = useView<Page>(
+  const uid = useContext(CurrentAccount)?.entry.profile?.uid
+  const [initial] = useState(() => {
+    const prior = history.state?.ticketList
+    return uid && prior?.uid === uid ? prior : undefined
+  })
+  const [page, go] = useState<number>(initial?.page ?? 1)
+  const [status, setStatus] = useState<string>(initial?.status ?? 'all')
+  const [term, setTerm] = useState<string>(initial?.q ?? '')
+  const [q, search] = useState<string>(term)
+  useEffect(() => {
+    history.replaceState({ ...history.state, ticketList: { page, q, status, uid } }, '')
+  }, [page, q, status, uid])
+  const result = useView<Page>(
     { session },
     { index: page, q, status: status === 'all' ? '' : status },
   )
+  const { error, reload } = result
+  const data = result.data ?? result.previous
+  const loading = !result.data && !error
+  useEffect(() => {
+    if (result.data && page > 1 && !result.data.items.length) go(Math.max(1, Math.ceil(result.data.total / 20)))
+  }, [result.data, page])
   return (
     <>
       <form
@@ -282,20 +297,22 @@ function Tickets({ session }: { session: string }) {
       ) : (
         <>
           {!data.items.length && (
-            <p className={styles.muted}>{i ? 'No matching tickets' : '暂无符合条件的工单'}</p>
+            <EmptyState title={i ? 'No matching tickets' : '暂无符合条件的工单'} />
           )}
-          <div className={styles.stack}>
+          <div className={styles.stack} aria-busy={loading}>
+            {loading && <Spinner label={i ? 'Loading' : '加载中'} />}
             {data.items.map((t) => (
-              <a key={t.id} href={list + '/' + t.id} className={styles.item}>
+              <Link key={t.id} to={list + '/' + t.id} className={styles.item} preload={false}
+                state={state => ({ ...state, ticketList: { page, q, status, uid } })}>
                 <TicketHeading ticket={t} />
                 <div className={styles.actions}>
                   <small>#{t.number} · {ticketLabel(t, i)}</small>
                   <time dateTime={t.updated}>{date(t.updated)}</time>
                 </div>
-              </a>
+              </Link>
             ))}
           </div>
-          <Pager page={page} more={data.more} go={go} />
+          <AccountPages page={page} total={data.total} go={go} busy={loading} />
         </>
       )}
     </>
@@ -355,14 +372,14 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
   const { i, options } = useLabels()
   const [back] = useState(fromPage)
   const [type, choose] = useState('bug')
-  const [page, setPage] = useState(back)
+  const [page, setPage] = useState('')
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
-  const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
   const [receipt, setReceipt] = useState<Pick<Ticket, 'id' | 'number'>>()
-  const picker = useRef<HTMLInputElement>(null)
+  const images = useScreenshots(!!auth.session && !receipt, busy, fail)
+  const { files, processing } = images
   const uploaded = useRef(new Map<File, string>())
   const pending = useRef<AbortController | null>(null)
   const last = useRef({ intent: '', token: '' })
@@ -376,30 +393,18 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
     window.addEventListener('beforeunload', protect)
     return () => window.removeEventListener('beforeunload', protect)
   }, [receipt, body, files, title])
-  function add(next: FileList) {
-    if (!auth.session) return
-    if (busy) return
-    try {
-      const combined = files.concat(Array.from(next))
-      checkFiles(combined)
-      setFiles(combined)
-      fail('')
-    } catch (e) {
-      fail(explain(e, i))
-    }
-  }
   async function submit() {
-    if (pending.current) return
+    if (pending.current || images.pending.current) return
     const controller = new AbortController()
     pending.current = controller
     setBusy(true)
     fail('')
     try {
       const ids: string[] = []
-      for (const file of files) {
+      for (const { file } of files) {
         let id = uploaded.current.get(file)
         if (!id) {
-          id = (await ask<{ id: string }>(auth, await screenshot(file), controller.signal)).id
+          id = (await ask<{ id: string }>(auth, file, controller.signal)).id
           uploaded.current.set(file, id)
         }
         ids.push(id)
@@ -417,7 +422,7 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
       if (controller.signal.aborted) return
       if (auth.guest) remember(result.id, auth.guest)
       uploaded.current.clear()
-      setFiles([])
+      images.set([])
       setBody('')
       setTitle('')
       if (!ticket) setReceipt(result)
@@ -444,7 +449,7 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
       }}
       onDrop={(e) => {
         e.preventDefault()
-        add(e.dataTransfer.files)
+        void images.add(e.dataTransfer.files)
       }}
     >
       {!ticket && (
@@ -468,7 +473,6 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
           </div>
           <TextField
             label={i ? 'Related GoFurry page (optional)' : '相关 GoFurry 页面（选填）'}
-            placeholder="/workspace/gallery/"
             value={page}
             disabled={busy}
             onChange={(e) => setPage(e.target.value)}
@@ -485,59 +489,18 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
         onChange={(e) => setBody(e.target.value)}
       />
       {auth.session && (
-        <div className={styles.attach}>
-          <input
-            type="file"
-            multiple
-            hidden
-            ref={picker}
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => {
-              if (e.target.files) add(e.target.files)
-              e.target.value = ''
-            }}
-          />
-          <div className={styles.line}>
-            <Button
-              variant="secondary"
-              size="compact"
-              disabled={busy || files.length >= 3}
-              onClick={() => picker.current?.click()}
-            >
-              {i ? 'Add images' : '添加图片'}
-            </Button>
-            <small>
-              {i
-                ? 'Drop up to 3 screenshots. Compressed locally to WebP, up to 2048 px and 1 MiB each.'
-                : '或拖入最多 3 张截图。本地压缩为 WebP，最长边 2048 px，每张最多 1 MiB。'}
-            </small>
-          </div>
-          {files.map((f, n) => (
-            <div key={n} className={styles.file}>
-              <span>
-                {f.name} · {(f.size / 1024 ** 2).toFixed(2)} MiB
-              </span>
-              <Button
-                size="compact"
-                disabled={busy}
-                variant="ghost"
-                onClick={() => {
-                  uploaded.current.delete(f)
-                  setFiles(files.filter((_, j) => j !== n))
-                }}
-              >
-                {i ? 'Remove' : '移除'}
-              </Button>
-            </div>
-          ))}
-        </div>
+        <ImagePicker images={images} busy={busy} remove={index => {
+          uploaded.current.delete(files[index].file)
+          images.set(files.filter((_, i) => i !== index))
+          fail('')
+        }} />
       )}
       {error && <div role="alert">{error}</div>}
       <div className={styles.line}>
         <Button
           type="submit"
           loading={busy}
-          disabled={size > 5000 || !body.trim() || (!ticket && !title.trim())}
+          disabled={processing || size > 5000 || !body.trim() || (!ticket && !title.trim())}
         >
           {ticket ? (i ? 'Send reply' : '发送回复') : i ? 'Submit feedback' : '提交反馈'}
         </Button>
@@ -550,70 +513,6 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
         )}
       </div>
     </form>
-  )
-}
-
-function Attachment({ auth, id, asset }: { auth: Auth; id: string; asset: string }) {
-  const { i } = useLabels()
-  const [open, show] = useState(false)
-  const [url, link] = useState('')
-  const [error, fail] = useState('')
-  const [loading, setLoading] = useState(false)
-  async function access(download = false) {
-    setLoading(true)
-    fail('')
-    try {
-      const res = await ask<{ url: string }>(auth, { action: 'access', id, asset, download })
-      if (download) {
-        const a = document.createElement('a')
-        a.href = res.url
-        a.rel = 'noreferrer'
-        a.download = ''
-        a.click()
-      } else {
-        link(res.url)
-        show(true)
-      }
-    } catch (e) {
-      fail(explain(e, i))
-    } finally {
-      setLoading(false)
-    }
-  }
-  return (
-    <>
-      <Button variant="secondary" size="compact" loading={loading} onClick={() => void access()}>
-        {i ? 'View image' : '查看图片'}
-      </Button>
-      <Dialog
-        title={i ? 'Attachment' : '图片附件'}
-        size="wide"
-        closeLabel={i ? 'Close' : '关闭'}
-        control={{ open, onOpenChange: show }}
-        footer={
-          <>
-            <a href={url} target="_blank" rel="noreferrer">
-              {i ? 'Full size' : '放大查看'}
-            </a>
-            <Button onClick={() => void access(true)}>{i ? 'Download' : '下载'}</Button>
-          </>
-        }
-      >
-        {url && (
-          <img
-            alt={i ? 'Attached image' : '工单图片'}
-            className={styles.preview}
-            src={url}
-            referrerPolicy="no-referrer"
-            onError={() =>
-              fail(i ? 'Could not load image. Reopen it to retry.' : '图片加载失败，请重新打开。')
-            }
-          />
-        )}
-        {error && <p role="alert">{error}</p>}
-      </Dialog>
-      {error && !open && <small role="alert">{error}</small>}
-    </>
   )
 }
 
@@ -717,17 +616,7 @@ function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void
                 <time dateTime={h.at}>{date(h.at)}</time>
               </div>
               {h.body && <p>{h.body}</p>}
-              {h.files.length > 0 && (
-                <div className={styles.files}>
-                  {h.files.map((f) =>
-                    f.expired ? (
-                      <span key={f.id}>{i ? 'Attachment expired' : '附件已过期'}</span>
-                    ) : (
-                      <Attachment key={f.id} auth={auth} asset={f.id} id={id} />
-                    ),
-                  )}
-                </div>
-              )}
+              {h.files.length > 0 && <MessageImages auth={auth} ticket={id} files={h.files} />}
             </article>
           ))}
       </div>

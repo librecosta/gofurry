@@ -71,7 +71,7 @@ days. Critical storage events have their own resolution window. Official message
 
 Start at `/contribute` to choose submission or feedback. Main serves `/support`, `/support/tickets` and `/support/tickets/{id}` with the
 usual optional `/zh` prefix. Do not put private content into HTML, analytics,
-the sitemap or shared caches. Prefill only the local pathname. A display
+the sitemap or shared caches. Leave the related page empty until the user supplies a local path. A display
 number is a search term, never a credential.
 
 Use same-origin `POST /api/v1/support` with a product session and
@@ -87,7 +87,7 @@ Ticket records are retained, without giving future registrations access.
 | Action | Input and behavior |
 | --- | --- |
 | `create` | `category` (bug, suggestion, experience, correction, other), `title` (150 characters), `body`, optional `page` and `files`. Returns `id` and `number`. |
-| `view` | Without `id` returns the account queue. Optional `status`, `q` and one-based `index`. With `id` returns the conversation, newest messages first. Filter out workflow-only events before pagination. Submission outcomes take precedence over generic ticket status. Page one acknowledges the reply indicator. Both page sizes are 20. |
+| `view` | Without `id` returns the account queue. Optional `status`, `q` and one-based `index`. With `id` returns the conversation, newest messages first. Filter out workflow-only events before pagination. Submission outcomes take precedence over generic ticket status. Page one acknowledges the reply indicator. Both page sizes are 20. The personal list returns the filtered `total`. |
 | `reply` | `id`, public `revision`, `body` and optional `files`. A reply ends a waiting state. |
 | `cancel`, `close` | Use the same ID and revision to withdraw an active submission or close an active ticket. Only staff may reopen tickets. Appeals remain separate. |
 | `access` | `id`, `asset` and optional `download`. Rechecks message visibility and ownership before issuing a two-minute private object URL. |
@@ -105,7 +105,7 @@ minute limits supplement these checks. Messages allow 5,000 Unicode
 characters. Each ticket accepts five user replies in ten minutes, three
 for guests. These limits are independent of membership and image quotas.
 
-Only a signed-in account can upload a screenshot. The browser downsizes a static JPEG, PNG or WebP locally (source up to 25 MiB and 24 MP). It submits one metadata-free WebP per attachment via `POST /api/v1/support/files` as `application/octet-stream`. The API decodes the WebP and rejects metadata, animation, extra chunks, either dimension above 2048 pixels or a file larger than 1 MiB. A message binds at most three ready IDs from the same account within one hour. Each account can stage 10 images and 10 MiB per UTC day with 30 MiB retained, including staging and pending physical removal. This is separate from gallery storage and weekly uploads.
+Only a signed-in account can upload a screenshot. The browser downsizes a static JPEG, PNG or WebP locally (source up to 25 MiB and 24 MP). It submits one metadata-free WebP per attachment via `POST /api/v1/support/files` as `application/octet-stream`. The API decodes the WebP and rejects metadata, animation, extra chunks, either dimension above 4096 pixels or a file larger than 1 MiB. A message binds at most three ready IDs from the same account within one hour. Each account can stage 10 images and 10 MiB per UTC day with 30 MiB retained, including staging and pending physical removal. This is separate from gallery storage and weekly uploads.
 
 Grant the existing private bucket credential write, read and delete under `support/`. Maintenance retires abandoned uploads after one hour. Resolved tickets with attachments close after seven days without reopening. A closed or cancelled ticket retains its attachments for 30 days. Legacy attached objects get at least 30 days from migration. A staff reopen before expiry cancels eligibility. At expiry the ticket lock serializes logical removal, further grants stop and message history returns `expired: true`. Retry object deletion on a ten-minute lease. Settle each file independently against its claimed deadline and release retained capacity only after successful removal. A failed request does not defer the rest of the batch. Preserve text and history.
 

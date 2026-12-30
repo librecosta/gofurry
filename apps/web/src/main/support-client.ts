@@ -77,7 +77,7 @@ export type Detail = Ticket & {
     files: { id: string; bytes: number; mime: string; expired?: boolean }[]
   }>
 }
-export type Page = { items: Ticket[]; more: boolean }
+export type Page = { items: Ticket[]; total: number }
 export type Auth = { session?: string; guest?: string }
 
 const failures: Record<string, string[]> = {
@@ -105,10 +105,10 @@ const failures: Record<string, string[]> = {
     '近期已提交过相同内容，请查看原工单。',
     'Already submitted. Check your existing ticket.',
   ],
-  support_attachment: [
-    '每条最多 3 张静态 JPEG、PNG 或 WebP，源图不超过 25 MiB、24 MP，压缩后每张最多 1 MiB。',
-    'Choose up to 3 static JPEG, PNG or WebP screenshots up to 25 MiB and 24 MP each, 1 MiB after compression.',
-  ],
+  support_attachment: ['图片处理失败，请重新选择。', 'Could not process this image. Choose another.'],
+  attachment_count: ['最多添加 3 张图片。', 'Add up to 3 images.'],
+  attachment_format: ['此图片格式暂不支持。', 'Unsupported image format.'],
+  attachment_size: ['图片过大，请尝试裁剪后上传。', 'Image too large. Try cropping it.'],
   session_changed: ['登录状态已变化，请刷新页面。', 'Session changed. Refresh this page.'],
 }
 export function explain(error: unknown, lang: number) {
@@ -145,16 +145,6 @@ export function ask<T>({ session, guest }: Auth, body: object, signal?: AbortSig
     body: file ? body : JSON.stringify(body),
   })
 }
-export function checkFiles(files: File[]) {
-  if (
-    files.length > 3 ||
-    files.some(
-      (f) =>
-        !f.size || f.size > 25 * 1024 ** 2 || !['image/png', 'image/jpeg', 'image/webp'].includes(f.type),
-    )
-  )
-    throw new AccountError(400, 'support_attachment')
-}
 export function fromPage() {
   const from = new URLSearchParams(location.search).get('from')
   if (!from) return ''
@@ -166,46 +156,58 @@ export function fromPage() {
   }
   return ''
 }
+// Some browsers embed an ICC profile even when encoding an sRGB canvas.
+// Keep only the static frame and its optional alpha channel for TicketImage.
+async function screenshotFile(blob: Blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  const view = new DataView(bytes.buffer)
+  let end = 12
+  for (let offset = 12; offset < bytes.length;) {
+    const tag = String.fromCharCode(...bytes.subarray(offset, offset + 4))
+    const length = view.getUint32(offset + 4, true)
+    const next = offset + 8 + length + (length & 1)
+    if (next > bytes.length) throw Error()
+    if (tag === 'VP8X') bytes[offset + 8] &= 16
+    if (['VP8X', 'ALPH', 'VP8 ', 'VP8L'].includes(tag)) {
+      bytes.copyWithin(end, offset, next)
+      end += next - offset
+    }
+    offset = next
+  }
+  view.setUint32(4, end - 8, true)
+  return new File([bytes.subarray(0, end)], 'screenshot.webp', { type: 'image/webp' })
+}
+
 export async function screenshot(file: File) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+    throw new AccountError(400, 'attachment_format')
+  if (file.size > 25 * 1024 ** 2) throw new AccountError(400, 'attachment_size')
   let bitmap: ImageBitmap | undefined
   const canvas = document.createElement('canvas')
   try {
     const info = await inspect(file.stream(), file.size)
-    if (
-      info.animation ||
-      !['image/jpeg', 'image/png', 'image/webp'].includes(info.mime) ||
-      info.width * info.height > 24000000
-    )
-      throw Error()
-    bitmap = await createImageBitmap(file, {
-      resizeWidth: Math.max(
-        1,
-        Math.round(info.width * Math.min(1, 2048 / Math.max(info.width, info.height))),
-      ),
-      resizeHeight: Math.max(
-        1,
-        Math.round(info.height * Math.min(1, 2048 / Math.max(info.width, info.height))),
-      ),
-      resizeQuality: 'high',
-    })
-    const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height))
-    for (const factor of [1, 0.85, 0.7, 0.55]) {
+    if (info.animation || info.mime !== file.type) throw new AccountError(400, 'attachment_format')
+    if (info.width * info.height > 24000000) throw new AccountError(400, 'attachment_size')
+    bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, 4096 / Math.max(bitmap.width, bitmap.height))
+    for (const factor of [1, 0.8, 0.6, 0.45, 0.3]) {
       canvas.width = Math.max(1, Math.round(bitmap.width * scale * factor))
       canvas.height = Math.max(1, Math.round(bitmap.height * scale * factor))
       const ctx = canvas.getContext('2d')!
       ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      for (const quality of [0.92, 0.82, 0.72]) {
+      for (const quality of [0.94, 0.86, 0.76, 0.65]) {
         const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality))
-        if (out?.type === 'image/webp' && out.size <= 1048576)
-          return new File([out], 'screenshot.webp', { type: out.type })
+        if (out?.type !== 'image/webp') throw Error()
+        if (out.size <= 1024 ** 2) return await screenshotFile(out)
       }
     }
-  } catch {
-    /* Unsupported codec or device memory limit. */
+    throw new AccountError(400, 'attachment_size')
+  } catch (e) {
+    if (e instanceof AccountError) throw e
+    throw new AccountError(400, 'support_attachment')
   } finally {
     bitmap?.close()
     canvas.width = canvas.height = 0
   }
-  throw new AccountError(400, 'support_attachment')
 }

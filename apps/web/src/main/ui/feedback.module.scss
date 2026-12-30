@@ -74,3 +74,10 @@
   .progressFill { forced-color-adjust: none; background: Highlight; }
   .skeleton { forced-color-adjust: none; background: GrayText; }
 }
+
+.loadingRegion {
+  display: grid;
+  place-items: center;
+  min-block-size: 112px;
+  color: var(--text-secondary);
+}
