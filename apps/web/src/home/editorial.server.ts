@@ -1,17 +1,17 @@
 import { readBudget } from '../catalog/read-budgets'
-import { editorialLabel, gameCard } from '../games/contracts'
-import type { EditorialLabel, GameCardData } from '../games/data'
+import { editorialLabel, game, record } from '../games/contracts'
+import type { Home, Game } from '../games/data'
 import type { Locale } from '../locale-path'
-import { categoryCodes } from '../navigation/contracts'
+import { news } from '../games/read.server'
 import { decodeCards, type Card } from '../navigation/data'
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 
 type HomepageEditorial = {
   featured_sites: Card[]
-  featured_games: GameCardData[]
-  explore_sites: EditorialLabel[]
-  explore_games: EditorialLabel[]
+  trending: Card[]
+  random: Card[]
+  games: Pick<Home, 'released' | 'offers' | 'free' | 'trending' | 'upcoming' | 'genres' | 'news'> & { featured: Game[] }
 }
 
 export async function readHomepageEditorial(locale: Locale, signal: AbortSignal): Promise<HomepageEditorial> {
@@ -24,18 +24,16 @@ export async function readHomepageEditorial(locale: Locale, signal: AbortSignal)
     throw new Error('Homepage editorial unavailable')
   }
   const value: unknown = await response.json()
-  if (!value || typeof value !== 'object' || !('featured_sites' in value) ||
-      !('featured_games' in value) || !Array.isArray(value.featured_games) ||
-      value.featured_games.length > 6 || !value.featured_games.every(gameCard) ||
-      !('explore_sites' in value) || !Array.isArray(value.explore_sites) ||
-      !value.explore_sites.every(item => editorialLabel(item) && categoryCodes.some(code => code === item.code)) ||
-      !('explore_games' in value) || !Array.isArray(value.explore_games) || !value.explore_games.every(editorialLabel)) {
-    throw new Error('Invalid homepage editorial response')
-  }
+  if (!record(value) || !record(value.games)) throw new Error('Invalid homepage response')
+  const games = value.games
+  if (!['featured', 'released', 'offers', 'free', 'trending', 'upcoming'].every(key =>
+    Array.isArray(games[key]) && games[key].every(game)) ||
+    !Array.isArray(games.genres) || !games.genres.every(editorialLabel) ||
+    !Array.isArray(games.news) || !games.news.every(news)) throw new Error('Invalid homepage games')
   return {
-    featured_sites: decodeCards(value.featured_sites, 6),
-    featured_games: value.featured_games,
-    explore_sites: value.explore_sites,
-    explore_games: value.explore_games,
+    featured_sites: decodeCards(value.featured_sites),
+    trending: decodeCards(value.trending, 5),
+    random: decodeCards(value.random, 3),
+    games: games as HomepageEditorial['games'],
   }
 }

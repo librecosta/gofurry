@@ -333,15 +333,16 @@ type ChannelNews struct {
 	GameCover     *PublicGalleryItem `json:"game_cover,omitempty"`
 }
 type GameChannel struct {
-	Recent      []GameCard             `json:"recent"`
+	Featured    []GameCard             `json:"featured,omitzero"`
+	Recent      []GameCard             `json:"recent,omitzero"`
 	Upcoming    []GameCard             `json:"upcoming"`
 	Released    []GameCard             `json:"released"`
 	Offers      []GameCard             `json:"offers"`
 	Free        []GameCard             `json:"free"`
 	Trending    []GameCard             `json:"trending"`
 	Genres      []EditorialLabel       `json:"genres"`
-	Resources   []GameOverviewResource `json:"resources"`
-	Collections []CollectionSummary    `json:"collections"`
+	Resources   []GameOverviewResource `json:"resources,omitzero"`
+	Collections []CollectionSummary    `json:"collections,omitzero"`
 	News        []ChannelNews          `json:"news"`
 }
 type ChannelPage[T any] struct {
@@ -616,14 +617,6 @@ func SteamMediaURL(raw string) string {
 }
 
 func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale string) (GameChannel, error) {
-	return s.gameDiscovery(ctx, market, locale, false)
-}
-
-func (s *Service) HomepageGames(ctx context.Context, market ChannelMarket, locale string) (GameChannel, error) {
-	return s.gameDiscovery(ctx, market, locale, true)
-}
-
-func (s *Service) gameDiscovery(ctx context.Context, market ChannelMarket, locale string, homepage bool) (GameChannel, error) {
 	if locale != "zh" && locale != "en" {
 		return GameChannel{}, ErrInvalid
 	}
@@ -637,15 +630,30 @@ func (s *Service) gameDiscovery(ctx context.Context, market ChannelMarket, local
 		return GameChannel{}, ErrUnavailable
 	}
 	defer tx.Rollback(context.Background())
+	result, err := s.ReadDiscovery(ctx, q, market, locale, nil)
+	if err != nil {
+		return GameChannel{}, err
+	}
+	return result, classify(tx.Commit(ctx))
+}
+
+// ReadDiscovery uses the caller's snapshot. A non-nil pick list selects the
+// homepage lanes, including when the editor has cleared every pick.
+func (s *Service) ReadDiscovery(ctx context.Context, q *dbgen.Queries, market ChannelMarket, locale string, picks []string) (GameChannel, error) {
+	homepage := picks != nil
 	country, _, egress := market.scope()
 	store := market.stores()[0]
-	rows, err := q.GameChannelHome(ctx, dbgen.GameChannelHomeParams{Locale: locale, Country: country, Store: store, Currency: SteamCurrency(store), Egress: egress, Homepage: homepage})
+	rows, err := q.GameChannelHome(ctx, dbgen.GameChannelHomeParams{Locale: locale, Country: country, Store: store, Currency: SteamCurrency(store), Egress: egress, Homepage: homepage, FeaturedIds: picks})
 	if err != nil {
 		return GameChannel{}, classify(err)
 	}
 	result := GameChannel{Recent: []GameCard{}, Upcoming: []GameCard{}, Released: []GameCard{}, Offers: []GameCard{}, Free: []GameCard{}, Trending: []GameCard{},
 		Collections: []CollectionSummary{}, News: []ChannelNews{}, Genres: []EditorialLabel{}, Resources: []GameOverviewResource{}}
-	lanes := map[string]*[]GameCard{"recent": &result.Recent, "upcoming": &result.Upcoming, "released": &result.Released, "offers": &result.Offers, "free": &result.Free, "trending": &result.Trending}
+	if homepage {
+		result.Featured = []GameCard{}
+		result.Recent, result.Resources, result.Collections = nil, nil, nil
+	}
+	lanes := map[string]*[]GameCard{"featured": &result.Featured, "recent": &result.Recent, "upcoming": &result.Upcoming, "released": &result.Released, "offers": &result.Offers, "free": &result.Free, "trending": &result.Trending}
 	for _, r := range rows {
 		card, err := s.decodeGameCard(r.Payload)
 		if err != nil {
@@ -654,12 +662,26 @@ func (s *Service) gameDiscovery(ctx context.Context, market ChannelMarket, local
 		if card.Price != nil {
 			maincache.LimitExpiry(ctx, card.Price.ConfirmedAt.Add(48*time.Hour))
 		}
+		if homepage {
+			// Grids need a name and a price. Only the upcoming rows render release dates.
+			card.Localizations = homepageNames(card.Localizations, locale)
+			if r.Kind != "upcoming" {
+				card.Release = nil
+			}
+			if card.Cover != nil && card.Cover.Thumbnail != "" {
+				card.Cover.Full = ""
+			}
+		}
 		if lane := lanes[r.Kind]; lane != nil {
 			*lane = append(*lane, card)
 		}
 	}
 	var cards []*GameCard
-	for _, lane := range [][]GameCard{result.Recent, result.Upcoming, result.Released, result.Trending} {
+	priced := [][]GameCard{result.Featured, result.Released}
+	if !homepage {
+		priced = append(priced, result.Recent, result.Upcoming, result.Trending)
+	}
+	for _, lane := range priced {
 		for i := range lane {
 			cards = append(cards, &lane[i])
 		}
@@ -667,11 +689,13 @@ func (s *Service) gameDiscovery(ctx context.Context, market ChannelMarket, local
 	if err := market.referencePrices(ctx, q, locale, time.Now(), cards); err != nil {
 		return GameChannel{}, err
 	}
+	genres, resources, err := readPublicGameOverviewEditorial(ctx, q, locale)
+	if err != nil {
+		return GameChannel{}, classify(err)
+	}
+	result.Genres = genres
 	if !homepage {
-		result.Genres, result.Resources, err = readPublicGameOverviewEditorial(ctx, q, locale)
-		if err != nil {
-			return GameChannel{}, classify(err)
-		}
+		result.Resources = resources
 		collections, err := q.FeaturedGameCollections(ctx)
 		if err != nil {
 			return GameChannel{}, classify(err)
@@ -700,9 +724,22 @@ func (s *Service) gameDiscovery(ctx context.Context, market ChannelMarket, local
 			return GameChannel{}, ErrUnavailable
 		}
 		item.GameCover = s.validPublicCover(item.GameCover)
+		if homepage {
+			item.Localizations = homepageNames(item.Localizations, locale)
+		}
 		result.News = append(result.News, item)
 	}
-	return result, classify(tx.Commit(ctx))
+	return result, nil
+}
+
+func homepageNames(texts []Localization, locale string) []Localization {
+	for i := range texts {
+		texts[i].Summary = ""
+		if texts[i].Locale == locale {
+			return texts[i : i+1]
+		}
+	}
+	return texts
 }
 
 func (s *Service) PromotedGame(ctx context.Context, market ChannelMarket, locale, id string, requireEligible bool) (GameCard, error) {

@@ -328,16 +328,16 @@ WITH featured AS (
  FROM site_navigation_editorial e
  CROSS JOIN LATERAL unnest(e.featured_sites) WITH ORDINALITY AS chosen(public_id,position)
  JOIN site_public_navigation s ON s.public_id=chosen.public_id AND s.discoverable
- ORDER BY chosen.position LIMIT 4
+ WHERE NOT $1::boolean ORDER BY chosen.position LIMIT 4
 ), trending AS (
  SELECT s.id,row_number() OVER (ORDER BY h.score DESC,s.public_id)::integer AS rank,
   round(h.score::numeric / 64000000)::bigint AS heat_score
  FROM site_navigation_heat h JOIN site_public_navigation s ON s.id=h.site_id
- WHERE $1::boolean AND s.discoverable
- ORDER BY h.score DESC,s.public_id LIMIT 6
+ WHERE $2::boolean AND s.discoverable AND (NOT $1::boolean OR round(h.score::numeric/64000000)>0)
+ ORDER BY h.score DESC,s.public_id LIMIT CASE WHEN $1::boolean THEN 5 ELSE 6 END
 ), recent AS (
  SELECT s.id,row_number() OVER (ORDER BY s.first_published_at DESC NULLS LAST,s.public_id)::integer AS rank
- FROM site_public_navigation s WHERE s.first_published_at IS NOT NULL AND s.discoverable
+ FROM site_public_navigation s WHERE NOT $1::boolean AND s.first_published_at IS NOT NULL AND s.discoverable
  ORDER BY s.first_published_at DESC NULLS LAST,s.public_id LIMIT 8
 ), sections AS (
  SELECT 'featured'::text AS section,rank,id,NULL::bigint AS heat_score FROM featured
@@ -354,13 +354,18 @@ LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
 ORDER BY x.section,x.rank
 `
 
+type NavigationHomeParams struct {
+	Homepage bool `json:"homepage"`
+	UseHeat  bool `json:"use_heat"`
+}
+
 type NavigationHomeRow struct {
 	Section string `json:"section"`
 	Item    []byte `json:"item"`
 }
 
-func (q *Queries) NavigationHome(ctx context.Context, useHeat bool) ([]NavigationHomeRow, error) {
-	rows, err := q.db.Query(ctx, navigationHome, useHeat)
+func (q *Queries) NavigationHome(ctx context.Context, arg NavigationHomeParams) ([]NavigationHomeRow, error) {
+	rows, err := q.db.Query(ctx, navigationHome, arg.Homepage, arg.UseHeat)
 	if err != nil {
 		return nil, err
 	}

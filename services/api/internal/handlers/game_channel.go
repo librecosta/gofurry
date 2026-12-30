@@ -18,7 +18,7 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 		market := defaultMarket
 		filters.Locale = "en"
 		seen := map[string]bool{}
-		invalid, homepage := false, false
+		invalid := false
 		c.Request().URI().QueryArgs().VisitAll(func(rawKey, rawValue []byte) {
 			key, value := string(rawKey), string(rawValue)
 			if seen[key] || value == "" || len(value) > 2048 {
@@ -33,8 +33,6 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 				invalid = invalid || !ok
 			case key == "locale":
 				filters.Locale = value
-			case key == "view" && view == "home" && value == "homepage":
-				homepage = true
 			case key == "after" && view != "home":
 				filters.After = value
 			case key == "limit" && view != "home":
@@ -96,22 +94,15 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 		if invalid || view == "directory" && filters.NormalizeTags() != nil {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
-		scope := maincache.Games
-		if homepage {
-			scope = maincache.Home
-		}
 		ttl := gameChannelTTL(view, filters)
 		for _, values := range [][]string{filters.Genres, filters.Terms, filters.Languages} {
 			slices.Sort(values)
 		}
 		id := strings.Clone(c.Params("publicID"))
-		params := []any{market, filters, id, homepage, time.Now().UTC().Format(time.DateOnly)}
-		return publicJSON(c, scope, "games-"+view, ttl, params, func(ctx context.Context) (any, error) {
+		params := []any{market, filters, id, time.Now().UTC().Format(time.DateOnly)}
+		return publicJSON(c, maincache.Games, "games-"+view, ttl, params, func(ctx context.Context) (any, error) {
 			switch view {
 			case "home":
-				if homepage {
-					return service.HomepageGames(ctx, market, filters.Locale)
-				}
 				return service.GameHome(ctx, market, filters.Locale)
 			case "directory":
 				return service.GameDirectory(ctx, market, filters)

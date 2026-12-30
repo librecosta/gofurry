@@ -492,4 +492,70 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	if random.PublicID == full.PublicID || random.PublicID == hidden.PublicID {
 		t.Fatalf("invalid random candidate %+v", random)
 	}
+
+	t.Run("homepage fills each lane after excluding higher priority picks", func(t *testing.T) {
+		// The highest discounts belong to picks and recent releases. None of
+		// the first eight discounts may consume a slot in the offers grid.
+		picks := []string{full.PublicID, mixed.PublicID, normal.PublicID}
+		var candidates []string
+		t.Cleanup(func() {
+			exec(`UPDATE games SET status='archived', archived_at=now() WHERE public_id=ANY($1::text[])`, candidates)
+		})
+		for i := range 24 {
+			app := fmt.Sprint(seed + 20 + int64(i))
+			sources := []Source{{PlatformCode: "steam", ExternalKey: app}}
+			if i == 20 {
+				// A second discounted offer must not move a free title to the deals grid.
+				other := fmt.Sprint(seed + 44)
+				sources = append(sources, Source{PlatformCode: "steam", ExternalKey: other})
+				quote(other, "cn", "CNY", "priced", 10000, 100, 99, 1)
+			}
+			g := makeGame(fmt.Sprintf("grid-%d", i), sources, nil, true)
+			candidates = append(candidates, g.PublicID)
+			if i < 8 {
+				picks = append(picks, g.PublicID)
+			}
+			if i < 12 {
+				day := now.AddDate(0, 0, -i).Format(time.DateOnly)
+				release(app, fmt.Sprintf(`{"state":"available","precision":"day","exact_date":%q}`, day), true)
+			}
+			if i < 20 {
+				quote(app, "cn", "CNY", "priced", 10000, 100*(i+1), 99-i, 1)
+			} else {
+				quote(app, "cn", "CNY", "free", 0, 0, 0, 1)
+			}
+		}
+		// Discovery ranks the entire visible catalog. Isolate this fixture from
+		// earlier runs without changing any other test's committed records.
+		tx, err := pool.Begin(ctx)
+		ok(t, err)
+		defer tx.Rollback(ctx)
+		_, err = tx.Exec(ctx, `UPDATE games SET content_rating='nsfw'
+			WHERE status='published' AND content_rating='sfw' AND public_id<>ALL($1::text[])`, append(slices.Clone(picks), candidates...))
+		ok(t, err)
+		page, err := s.ReadDiscovery(ctx, dbgen.New(tx), market, "en", picks)
+		ok(t, err)
+		for _, lane := range []struct {
+			items []GameCard
+			ids   []string
+		}{
+			{page.Featured, picks}, {page.Released, candidates[8:12]}, {page.Offers, candidates[12:20]},
+		} {
+			got := make([]string, len(lane.items))
+			for i, g := range lane.items {
+				got[i] = g.PublicID
+			}
+			if !slices.Equal(got, lane.ids) {
+				t.Fatalf("lane %v, want %v", got, lane.ids)
+			}
+		}
+		if len(page.Free) != 4 || !has(page.Trending, full.PublicID) || !has(page.Upcoming, normal.PublicID) || len(page.Recent) != 0 {
+			t.Fatal("wrong homepage bounds or independent lists")
+		}
+		for _, id := range candidates[20:] {
+			if !has(page.Free, id) {
+				t.Fatal("missing free title")
+			}
+		}
+	})
 }

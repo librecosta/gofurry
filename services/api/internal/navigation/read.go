@@ -392,7 +392,7 @@ func (s *Service) home(ctx context.Context) (Home, error) {
 		if err != nil {
 			return out, err
 		}
-		rows, err := q.NavigationHome(ctx, out.Heat.Status == "ready")
+		rows, err := q.NavigationHome(ctx, dbgen.NavigationHomeParams{UseHeat: out.Heat.Status == "ready"})
 		if err != nil {
 			return out, err
 		}

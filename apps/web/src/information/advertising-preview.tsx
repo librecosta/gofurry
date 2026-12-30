@@ -16,7 +16,7 @@ const formats = {
 
 type Context = { locale: Locale }
 type Localized = Record<Locale, string>
-type Layout = 'home-lead' | 'home-banner' | 'directory' | 'profile' | 'overview' | 'showcase'
+type Layout = 'home-lead' | 'directory' | 'profile' | 'overview' | 'showcase'
 type Placement = {
   id: string
   title: Localized
@@ -38,7 +38,7 @@ const profilePosition = {
 const groups: readonly PlacementGroup[] = [
   { id: 'home', title: { zh: '首页展示广告', en: 'Home display' }, placements: [
     { id: 'home.lead', title: { zh: '首页', en: 'Home' }, layout: 'home-lead', formats: ['portrait', 'compact'],
-      position: { zh: '首页焦点区左栏，手机端位于焦点轮播上方。', en: 'In the left rail of the home lead. Above the featured carousel on phones.' } },
+      position: { zh: '首页左栏顶部，手机端位于每日发现上方。', en: 'At the top left of Home. Above Daily Discovery on phones.' } },
   ] },
   { id: 'sites', title: { zh: '网站频道广告', en: 'Sites channel' }, placements: [
     { id: 'sites.directory', title: { zh: '网站目录', en: 'Sites Directory' }, layout: 'directory', formats: ['compact', 'wide'], position: directoryPosition },
@@ -55,8 +55,6 @@ const groups: readonly PlacementGroup[] = [
     { id: 'games.profile', title: { zh: '游戏详情', en: 'Game Profile' }, layout: 'profile', formats: ['compact', 'wide'], position: profilePosition },
   ] },
   { id: 'sponsored', title: { zh: '赞助内容', en: 'Sponsored content' }, placements: [
-    { id: 'home.banner', title: { zh: '首页焦点轮播', en: 'Home featured carousel' }, layout: 'home-banner', formats: ['content'],
-      position: { zh: '首页焦点轮播内，赞助条目会显示「赞助推广」标识。', en: 'A slide in the home featured carousel, marked Sponsored.' } },
     { id: 'games.overview.showcase', title: { zh: '游戏推荐轮播', en: 'Games Showcase' }, layout: 'showcase', formats: ['content'],
       position: { zh: '游戏概览的推荐轮播内，赞助条目会显示「赞助推广」标识。', en: 'A slide in the Games Overview showcase, marked Sponsored.' } },
   ] },
@@ -65,12 +63,12 @@ const groups: readonly PlacementGroup[] = [
 const copy = {
   zh: {
     page: '预览位置', sample: '示意预览', home: '首页', sites: '网站', games: '游戏', ad: '广告', sponsored: '赞助推广',
-    featured: '焦点轮播', trending: '热门', filters: '筛选条件', search: '搜索目录', results: '目录结果', overview: '页面内容',
+    featured: '精选游戏', trending: '热门', filters: '筛选条件', search: '搜索目录', results: '目录结果', overview: '页面内容',
     formatUse: { portrait: '平板及桌面', compact: '手机', wide: '平板', content: '' },
   },
   en: {
     page: 'Preview placement', sample: 'Placement preview', home: 'Home', sites: 'Sites', games: 'Games', ad: 'AD', sponsored: 'Sponsored',
-    featured: 'Featured carousel', trending: 'Trending', filters: 'Filters', search: 'Search directory', results: 'Directory results', overview: 'Page content',
+    featured: 'Featured games', trending: 'Trending', filters: 'Filters', search: 'Search directory', results: 'Directory results', overview: 'Page content',
     formatUse: { portrait: 'Tablet and desktop', compact: 'Phone', wide: 'Tablet', content: '' },
   },
 } as const
@@ -125,13 +123,13 @@ function PreviewScene({ placement, locale }: Context & { placement: Placement })
   const { layout, title } = placement
   const text = copy[locale]
   const creative = <PreviewCreative placement={placement} locale={locale} />
-  const home = layout === 'home-lead' || layout === 'home-banner'
+  const home = layout === 'home-lead'
   return <div className={styles.scene} data-layout={layout}>
     {!home && <div className={styles.sceneTitle}>{title[locale]}</div>}
     {home ? <>
-      <div className={styles.homeRail}>{layout === 'home-lead' ? creative : <PreviewBlocks count={3} />}</div>
-      <div className={styles.homeFeature}>{layout === 'home-banner' ? creative : <div className={styles.feature}>{text.featured}</div>}</div>
-      <div className={styles.homeContext}><PreviewBlocks label={text.trending} count={4} /></div>
+      <div className={styles.homeRail}>{creative}</div>
+      <div className={styles.homeFeature}><PreviewBlocks label={text.featured} count={8} tiles /></div>
+      <div className={styles.homeContext}><PreviewBlocks label={text.trending} count={5} /></div>
     </> : layout === 'directory' ? <>
       <div className={styles.directoryRail}>{creative}<PreviewBlocks label={text.filters} count={4} /></div>
       <div className={styles.directorySearch}><MagnifyingGlassIcon size={14} />{text.search}</div>
@@ -146,7 +144,6 @@ function PreviewScene({ placement, locale }: Context & { placement: Placement })
         <PreviewBlocks label={layout === 'showcase' || placement.id === 'sites.overview' ? text.trending : undefined} count={3} />
       </div>
     </>}
-    {home && <div className={styles.homeResults}><PreviewBlocks tiles count={5} /></div>}
   </div>
 }
 
@@ -163,7 +160,7 @@ function PreviewCreative({ placement, locale }: Context & { placement: Placement
   const primary = placement.formats[0]
   const format: AdvertisementFormat = primary === 'content' ? 'wide' : primary
   const artwork = houseAdvertisement(format, locale)
-  const responsive = primary === 'portrait' ? { format: 'compact', media: '(max-width: 767.98px)' } as const
+  const responsive = primary === 'portrait' ? { format: 'compact', media: '(max-width: 639.98px)' } as const
     : placement.formats.includes('wide') ? { format: 'wide', media: '(min-width: 768px) and (max-width: 1023.98px)' } as const : undefined
 
   // Keep the illustration separate from linked-media delivery and interaction tracking.

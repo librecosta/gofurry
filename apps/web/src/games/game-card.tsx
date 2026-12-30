@@ -22,6 +22,7 @@ type Presentation = 'released' | 'added' | 'free' | 'offer' | 'trending' | 'upco
 type CardGame = Pick<GameCardSummary, 'public_id' | 'slug' | 'localizations'> & Partial<Game>
 type CardProps = {
   locale: Locale
+  priority?: boolean
 
 } & ({
   shape: 'timeline'
@@ -116,7 +117,7 @@ export function GameCard(props: CardProps) {
   const label = locale === 'zh' ? '暂无封面' : 'No cover available'
   const artwork = <MediaFrame ratio={shape === 'vertical' ? 'portrait' : 'game'} src={cover}
     className={shape === 'row' ? styles.rowMedia : undefined} fallbackSrc={mediaURL(game.cover?.thumbnail_url)}
-    alt="" loading="lazy" emptyLabel={label} errorLabel={label} />
+    alt="" loading={props.priority ? 'eager' : 'lazy'} fetchPriority={props.priority ? 'high' : undefined} emptyLabel={label} errorLabel={label} />
   const name = <strong className={styles.gameName} lang={localized?.locale}>{localized?.name ?? game.public_id}</strong>
   if (props.shape === 'timeline') return <Link to={href} preload={false} className={styles.card} data-shape="timeline">
     {artwork}

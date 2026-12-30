@@ -3,61 +3,94 @@ package navigation
 import (
 	"context"
 	json "encoding/json/v2"
+	"time"
 
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 )
 
 type HomepageEditorial struct {
-	FeaturedSites []Card                   `json:"featured_sites"`
-	FeaturedGames []catalog.GameCard       `json:"featured_games"`
-	ExploreSites  []catalog.EditorialLabel `json:"explore_sites"`
-	ExploreGames  []catalog.EditorialLabel `json:"explore_games"`
+	FeaturedSites []Card              `json:"featured_sites"`
+	Trending      []Card              `json:"trending"`
+	Random        []Card              `json:"random"`
+	Games         catalog.GameChannel `json:"games"`
 }
 
 func (s *Service) HomepageEditorial(ctx context.Context, locale string, market catalog.ChannelMarket) (HomepageEditorial, error) {
 	if locale != "en" && locale != "zh" {
 		return HomepageEditorial{}, catalog.ErrInvalid
 	}
-	return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (HomepageEditorial, error) {
-		layout, err := q.ReadHomepageEditorial(ctx)
-		if err != nil {
-			return HomepageEditorial{}, err
-		}
-		out := HomepageEditorial{FeaturedSites: []Card{}, ExploreSites: []catalog.EditorialLabel{}, ExploreGames: []catalog.EditorialLabel{}}
-		rows, err := q.PublicHomepageSites(ctx, layout.FeaturedSites)
-		if err != nil {
-			return out, err
-		}
-		for _, row := range rows {
-			var site cardProjection
-			if err := json.Unmarshal(row, &site); err != nil {
+	now := s.now().UTC()
+	out, err := maincache.Read(ctx, maincache.Policy{Scope: maincache.Home, Name: "discovery-v3", TTL: maincache.Prices}, []any{market, locale, now.Format(time.DateOnly)}, func(ctx context.Context) (HomepageEditorial, error) {
+		maincache.LimitExpiry(ctx, now.Truncate(24*time.Hour).Add(24*time.Hour))
+		return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (HomepageEditorial, error) {
+			layout, err := q.ReadHomepageEditorial(ctx)
+			if err != nil {
+				return HomepageEditorial{}, err
+			}
+			out := HomepageEditorial{FeaturedSites: []Card{}, Trending: []Card{}}
+			rows, err := q.PublicHomepageSites(ctx, layout.FeaturedSites)
+			if err != nil {
 				return out, err
 			}
-			out.FeaturedSites = append(out.FeaturedSites, s.project(site))
-		}
-		out.FeaturedGames, err = catalog.New(s.pool).WithAssets(s.assets).ReadHomepageGames(ctx, q, layout.FeaturedGames, locale, market)
-		if err != nil {
-			return out, err
-		}
-		for _, term := range catalog.HomepageSiteInterests(layout.SiteInterests) {
-			name := term.EN
-			if locale == "zh" {
-				name = term.ZH
+			for _, row := range rows {
+				var site cardProjection
+				if err := json.Unmarshal(row, &site); err != nil {
+					return out, err
+				}
+				out.FeaturedSites = append(out.FeaturedSites, s.homepageSite(site, locale, true))
 			}
-			out.ExploreSites = append(out.ExploreSites, catalog.EditorialLabel{Code: term.Code, Name: name})
-		}
-		tags, err := q.PublicHomepageGameInterests(ctx, dbgen.PublicHomepageGameInterestsParams{Codes: layout.GameInterests, Locale: locale})
-		if err != nil {
-			return out, err
-		}
-		for _, row := range tags {
-			var label catalog.EditorialLabel
-			if err := json.Unmarshal(row, &label); err != nil {
+			heat, err := heatState(ctx, q, now)
+			if err != nil {
 				return out, err
 			}
-			out.ExploreGames = append(out.ExploreGames, label)
-		}
-		return out, nil
+			if heat.Status == "ready" {
+				maincache.LimitExpiry(ctx, heat.ComputedAt.Add(2*time.Hour))
+				ranking, err := q.NavigationHome(ctx, dbgen.NavigationHomeParams{Homepage: true, UseHeat: true})
+				if err != nil {
+					return out, err
+				}
+				for _, row := range ranking {
+					var site cardProjection
+					if err := json.Unmarshal(row.Item, &site); err != nil {
+						return out, err
+					}
+					out.Trending = append(out.Trending, s.homepageSite(site, locale, false))
+				}
+			}
+			out.Games, err = catalog.New(s.pool).WithAssets(s.assets).ReadDiscovery(ctx, q, market, locale, append([]string{}, layout.FeaturedGames...))
+			return out, err
+		})
 	})
+	if err != nil {
+		return HomepageEditorial{}, err
+	}
+	// Random discovery remains per visit, outside the shared content cache.
+	var avoid []string
+	for _, group := range [][]Card{out.FeaturedSites, out.Trending} {
+		for _, site := range group {
+			avoid = append(avoid, site.PublicID)
+		}
+	}
+	out.Random, err = read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) ([]Card, error) {
+		return s.randomSites(ctx, q, []string{}, avoid)
+	})
+	return out, err
+}
+
+func (s *Service) homepageSite(site cardProjection, locale string, featured bool) Card {
+	card := s.project(site)
+	for _, text := range card.Localizations {
+		if text.Locale == locale {
+			card.Localizations = []catalog.Localization{text}
+			break
+		}
+	}
+	if !featured {
+		for i := range card.Localizations {
+			card.Localizations[i].Summary = ""
+		}
+	}
+	return card
 }

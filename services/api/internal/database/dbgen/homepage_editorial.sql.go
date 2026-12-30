@@ -80,33 +80,24 @@ func (q *Queries) ManagedHomepageEntities(ctx context.Context, arg ManagedHomepa
 	return items, nil
 }
 
-const managedHomepageGameInterests = `-- name: ManagedHomepageGameInterests :many
-SELECT t.code,t.domain AS category,jsonb_build_array(jsonb_build_object('locale','zh','name',t.zh),
- jsonb_build_object('locale','en','name',t.en))::jsonb AS localizations
-FROM unnest($1::text[]) WITH ORDINALITY wanted(code,position)
-JOIN game_taxonomy_terms t ON t.code=wanted.code
-ORDER BY wanted.position
+const previewHomepageGames = `-- name: PreviewHomepageGames :many
+SELECT g.public_id FROM unnest($1::text[]) WITH ORDINALITY wanted(public_id,position)
+JOIN game_channel_public g ON g.public_id=wanted.public_id ORDER BY wanted.position
 `
 
-type ManagedHomepageGameInterestsRow struct {
-	Code          string `json:"code"`
-	Category      string `json:"category"`
-	Localizations []byte `json:"localizations"`
-}
-
-func (q *Queries) ManagedHomepageGameInterests(ctx context.Context, codes []string) ([]ManagedHomepageGameInterestsRow, error) {
-	rows, err := q.db.Query(ctx, managedHomepageGameInterests, codes)
+func (q *Queries) PreviewHomepageGames(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, previewHomepageGames, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ManagedHomepageGameInterestsRow{}
+	items := []string{}
 	for rows.Next() {
-		var i ManagedHomepageGameInterestsRow
-		if err := rows.Scan(&i.Code, &i.Category, &i.Localizations); err != nil {
+		var public_id string
+		if err := rows.Scan(&public_id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, public_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -114,66 +105,24 @@ func (q *Queries) ManagedHomepageGameInterests(ctx context.Context, codes []stri
 	return items, nil
 }
 
-const publicHomepageGameInterests = `-- name: PublicHomepageGameInterests :many
-SELECT jsonb_build_object('code',t.code,'name',CASE WHEN $1::text='zh' THEN t.zh ELSE t.en END)::jsonb AS label
-FROM unnest($2::text[]) WITH ORDINALITY wanted(code,position)
-JOIN game_taxonomy_terms t ON t.code=wanted.code
-ORDER BY wanted.position
+const previewHomepageSites = `-- name: PreviewHomepageSites :many
+SELECT s.public_id FROM unnest($1::text[]) WITH ORDINALITY wanted(public_id,position)
+JOIN site_public_navigation s ON s.public_id=wanted.public_id AND s.discoverable ORDER BY wanted.position
 `
 
-type PublicHomepageGameInterestsParams struct {
-	Locale string   `json:"locale"`
-	Codes  []string `json:"codes"`
-}
-
-func (q *Queries) PublicHomepageGameInterests(ctx context.Context, arg PublicHomepageGameInterestsParams) ([][]byte, error) {
-	rows, err := q.db.Query(ctx, publicHomepageGameInterests, arg.Locale, arg.Codes)
+func (q *Queries) PreviewHomepageSites(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, previewHomepageSites, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := [][]byte{}
+	items := []string{}
 	for rows.Next() {
-		var label []byte
-		if err := rows.Scan(&label); err != nil {
+		var public_id string
+		if err := rows.Scan(&public_id); err != nil {
 			return nil, err
 		}
-		items = append(items, label)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const publicHomepageGames = `-- name: PublicHomepageGames :many
-SELECT (game_public_card_summary(g.id,g.public_id,g.slug,g.first_published_at,$1::text)
- || jsonb_build_object('genres',game_taxonomy_genres(g.published_information),
-    'systems',game_runtime_platforms(g.id),'platforms',game_channel_sources(g.id,false),
-    'free_distribution',game_free_distribution(g.id)))::jsonb AS card
-FROM unnest($2::text[]) WITH ORDINALITY wanted(public_id,position)
-JOIN game_channel_public g ON g.public_id=wanted.public_id
-ORDER BY wanted.position LIMIT 6
-`
-
-type PublicHomepageGamesParams struct {
-	Locale    string   `json:"locale"`
-	PublicIds []string `json:"public_ids"`
-}
-
-func (q *Queries) PublicHomepageGames(ctx context.Context, arg PublicHomepageGamesParams) ([][]byte, error) {
-	rows, err := q.db.Query(ctx, publicHomepageGames, arg.Locale, arg.PublicIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := [][]byte{}
-	for rows.Next() {
-		var card []byte
-		if err := rows.Scan(&card); err != nil {
-			return nil, err
-		}
-		items = append(items, card)
+		items = append(items, public_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -191,7 +140,7 @@ FROM unnest($1::text[]) WITH ORDINALITY wanted(public_id,position)
 JOIN site_public_navigation visible ON visible.public_id=wanted.public_id AND visible.discoverable
 JOIN sites s ON s.id=visible.id
 LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
-ORDER BY wanted.position LIMIT 6
+ORDER BY wanted.position
 `
 
 func (q *Queries) PublicHomepageSites(ctx context.Context, publicIds []string) ([][]byte, error) {
@@ -215,7 +164,7 @@ func (q *Queries) PublicHomepageSites(ctx context.Context, publicIds []string) (
 }
 
 const readHomepageEditorial = `-- name: ReadHomepageEditorial :one
-SELECT revision,featured_sites,featured_games,site_interests,game_interests
+SELECT revision,featured_sites,featured_games
 FROM homepage_editorial WHERE singleton
 `
 
@@ -223,43 +172,28 @@ type ReadHomepageEditorialRow struct {
 	Revision      int64    `json:"revision"`
 	FeaturedSites []string `json:"featured_sites"`
 	FeaturedGames []string `json:"featured_games"`
-	SiteInterests []string `json:"site_interests"`
-	GameInterests []string `json:"game_interests"`
 }
 
 func (q *Queries) ReadHomepageEditorial(ctx context.Context) (ReadHomepageEditorialRow, error) {
 	row := q.db.QueryRow(ctx, readHomepageEditorial)
 	var i ReadHomepageEditorialRow
-	err := row.Scan(
-		&i.Revision,
-		&i.FeaturedSites,
-		&i.FeaturedGames,
-		&i.SiteInterests,
-		&i.GameInterests,
-	)
+	err := row.Scan(&i.Revision, &i.FeaturedSites, &i.FeaturedGames)
 	return i, err
 }
 
 const saveHomepageEditorial = `-- name: SaveHomepageEditorial :one
 UPDATE homepage_editorial
-SET featured_sites=$1,featured_games=$2,site_interests=$3,game_interests=$4,revision=revision+1
+SET featured_sites=$1,featured_games=$2,revision=revision+1
 WHERE singleton RETURNING revision
 `
 
 type SaveHomepageEditorialParams struct {
 	FeaturedSites []string `json:"featured_sites"`
 	FeaturedGames []string `json:"featured_games"`
-	SiteInterests []string `json:"site_interests"`
-	GameInterests []string `json:"game_interests"`
 }
 
 func (q *Queries) SaveHomepageEditorial(ctx context.Context, arg SaveHomepageEditorialParams) (int64, error) {
-	row := q.db.QueryRow(ctx, saveHomepageEditorial,
-		arg.FeaturedSites,
-		arg.FeaturedGames,
-		arg.SiteInterests,
-		arg.GameInterests,
-	)
+	row := q.db.QueryRow(ctx, saveHomepageEditorial, arg.FeaturedSites, arg.FeaturedGames)
 	var revision int64
 	err := row.Scan(&revision)
 	return revision, err

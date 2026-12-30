@@ -141,8 +141,8 @@ export function decodeSiteSearch(value: unknown, limit: number) {
     return { ...siteIdentity(item), locale, name } as const
   })
 }
-export function decodeCards(value: unknown, max: number) {
-  assert(Array.isArray(value) && value.length <= max)
+export function decodeCards(value: unknown, max?: number) {
+  assert(Array.isArray(value) && (max === undefined || value.length <= max))
   return value.map(card)
 }
 function heat(value: unknown): Heat {

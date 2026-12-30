@@ -278,3 +278,19 @@ test('directory ratings only narrow a confirmed scope and shared links retain th
     expect(await safe.text()).not.toContain('aria-label="Content rating"')
   }
 })
+
+test('genre navigation is shared without a visible header or legacy query', async ({ page, request }) => {
+  const channel = await (await request.get(api + '/discovery')).json()
+  await page.route('https://**', route => route.abort())
+  for (const path of ['/', '/games']) {
+    await page.goto(sfw + path)
+    const genres = page.getByRole('navigation', { name: 'Browse by Genre' })
+    const links = genres.getByRole('link')
+    await expect(links).toHaveCount(channel.genres.length)
+    for (const [index, genre] of channel.genres.entries()) {
+      await expect(links.nth(index)).toHaveAttribute('href', '/games/directory?tags=' + genre.code)
+    }
+    await expect(page.getByRole('heading', { name: 'Browse by Genre' })).toHaveCount(0)
+    if (path === '/' && !channel.offers.length) await expect(page.locator('#offers-games')).toHaveCount(0)
+  }
+})

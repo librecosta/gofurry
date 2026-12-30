@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"context"
 	json "encoding/json/v2"
 	"errors"
 	"mime"
@@ -13,7 +12,6 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
-	"github.com/librecosta/gofurry/services/api/internal/maincache"
 	"github.com/librecosta/gofurry/services/api/internal/navigation"
 	"github.com/rs/zerolog"
 )
@@ -62,7 +60,8 @@ func HomepageEditorial(service *navigation.Service) fiber.Handler {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
 		locale := profileLocale(params["locale"])
-		return publicJSON(c, maincache.Home, "editorial", maincache.Prices, []any{market, locale}, func(ctx context.Context) (any, error) { return service.HomepageEditorial(ctx, locale, market) })
+		result, err := service.HomepageEditorial(c.Context(), locale, market)
+		return navigationResponse(c, result, err)
 	}
 }
 

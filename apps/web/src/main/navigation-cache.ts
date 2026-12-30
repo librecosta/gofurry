@@ -38,7 +38,7 @@ function reusable(data: unknown) {
   if (!data || typeof data !== 'object') return false
   if (('mode' in data && data.mode !== 'SFW') || ('contentMode' in data && data.contentMode !== 'SFW')) return false
   if ('state' in data) return data.state === 'ready' || data.state === 'published' || data.state === 'available'
-  if ('recentUnavailable' in data) return !data.recentUnavailable && 'editorial' in data && !!data.editorial
+  if ('editorial' in data) return !!data.editorial
   return 'title' in data && 'origin' in data
 }
 

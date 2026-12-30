@@ -31,7 +31,7 @@ export async function readOverviewPromotions(request: Request, locale: Locale) {
   return { advertising, showcase }
 }
 
-function news(value: unknown) {
+export function news(value: unknown) {
   if (!summary(value) || !('app_id' in value) || typeof value.app_id !== 'string' || !/^[1-9]\d{0,9}$/.test(value.app_id) ||
       !('title' in value) || typeof value.title !== 'string' || !value.title.trim() ||
       !('gid' in value) || typeof value.gid !== 'string' || !('published_at' in value) || typeof value.published_at !== 'string' ||
@@ -68,12 +68,11 @@ function decode(kind: Kind, value: unknown, view: Criteria['view']): Home | Dire
 }
 
 export async function readGames(kind: Kind, locale: Locale, criteria: Criteria, signal: AbortSignal,
-  { id, limit, homepage }: { id?: string; limit?: number; homepage?: boolean } = {}) {
+  { id, limit }: { id?: string; limit?: number } = {}) {
   const resource = kind === 'members' ? 'collections/' + id : kind === 'home' ? 'discovery' : kind
   const url = new URL('/api/v1/games/' + resource, webConfig().api_origin)
   url.search = criteriaQuery(criteria)
   url.searchParams.set('locale', locale)
-  if (kind === 'home' && homepage) url.searchParams.set('view', 'homepage')
   if (limit !== undefined) url.searchParams.set('limit', String(limit))
   const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(readBudget.catalog)]))
   if (!response.ok) {

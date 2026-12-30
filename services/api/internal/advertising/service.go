@@ -27,7 +27,6 @@ type Placement struct {
 
 var placements = []Placement{
 	{"home.lead", []string{"portrait", "compact"}},
-	{"home.banner", []string{"content"}},
 	{"sites.overview", []string{"compact"}},
 	{"sites.directory", []string{"wide", "compact"}},
 	{"sites.profile", []string{"wide", "compact"}},

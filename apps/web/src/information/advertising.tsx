@@ -30,7 +30,7 @@ const copy = {
     approach: '我们专注于与 Furry 文化及社群相关的推广内容，采用直接合作的方式，让广告成为发现更多优质作品与服务的途径。',
     products: '广告形式', display: '展示广告', sponsored: '赞助内容',
     displayCopy: '在首页、网站与游戏频道的指定位置展示广告素材，帮助用户发现相关作品、产品与服务。',
-    sponsoredCopy: '通过首页焦点推荐、游戏精选等内容位置介绍值得关注的作品与项目。所有付费推荐均明确标注赞助身份。',
+    sponsoredCopy: '通过游戏概览推荐轮播介绍作品和项目。所有付费推荐均明确标注为赞助内容。',
     placements: '广告位置与素材规格',
     capabilities: '合作能力',
     support: [
@@ -68,7 +68,7 @@ const copy = {
     approach: 'We focus on promotions relevant to furry culture and its community, working directly with our partners to help people discover new creative works, products, and services.',
     products: 'Advertising formats', display: 'Display Advertising', sponsored: 'Sponsored Content',
     displayCopy: 'Display your advertisements in designated placements across the homepage, Sites, and Games channels, helping users discover relevant creative works, products, and services.',
-    sponsoredCopy: 'Introduce notable works and projects through featured homepage content and game showcases. All paid recommendations are clearly identified as sponsored content.',
+    sponsoredCopy: 'Introduce notable works and projects through game showcases. All paid recommendations are clearly identified as sponsored content.',
     placements: 'Placements and creative specifications',
     capabilities: 'Partnership Capabilities',
     support: [
