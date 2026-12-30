@@ -108,6 +108,9 @@ WITH scored AS MATERIALIZED (
   CASE WHEN sqlc.arg(operating_status)::text='available' THEN s.discoverable ELSE s.operating_status=sqlc.arg(operating_status) END)
  AND (cardinality(sqlc.arg(categories)::text[])=0 OR s.primary_category=ANY(sqlc.arg(categories)::text[])
   OR s.secondary_categories && sqlc.arg(categories)::text[])
+ AND (sqlc.arg(rating)::text='' OR s.content_rating=sqlc.arg(rating)::text)
+ AND s.navigation_tags @> sqlc.arg(tags_all)::text[]
+ AND NOT s.navigation_tags && sqlc.arg(tags_exclude)::text[]
  AND (cardinality(sqlc.arg(tags)::text[])=0 OR s.navigation_tags && sqlc.arg(tags)::text[])
  AND (cardinality(sqlc.arg(languages)::text[])=0 OR EXISTS (
   SELECT 1 FROM sites i WHERE i.id=s.id

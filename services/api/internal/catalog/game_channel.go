@@ -111,6 +111,8 @@ func (m ChannelMarket) scope() (country, currency, egress string) {
 
 type ChannelCriteria struct {
 	Locale, Keyword, Store, System, Phase, Price, Sort, After string
+	Rating                                                    string   `json:",omitzero"`
+	TagsAll, TagsExclude                                      []string `json:",omitempty"`
 	Genres, Languages, Terms                                  []string
 	Market, ReleasedFrom, ReleasedTo                          string
 	PlayableFrom, PlayableTo, PlannedFrom, PlannedTo          string `json:",omitzero"`
@@ -118,6 +120,10 @@ type ChannelCriteria struct {
 	Limit                                                     int32
 	Tag                                                       string `json:",omitzero"`
 	ContentMode                                               string `json:",omitzero"`
+}
+
+func (c *ChannelCriteria) NormalizeTags() error {
+	return NormalizeTagSets(92, ValidEditorialCode, &c.Terms, &c.TagsAll, &c.TagsExclude)
 }
 
 func (c *ChannelCriteria) normalize(kind string) error {
@@ -174,14 +180,11 @@ func (c *ChannelCriteria) normalize(kind string) error {
 			return ErrInvalid
 		}
 	}
-	if len(c.Terms) > 92 || c.Market != "" && SteamCurrency(c.Market) == "" {
+	if !ValidDirectoryRating(c.Rating, c.ContentMode) || c.Market != "" && SteamCurrency(c.Market) == "" {
 		return ErrInvalid
 	}
-	slices.Sort(c.Terms)
-	for i, code := range c.Terms {
-		if !ValidEditorialCode(code) || i > 0 && c.Terms[i-1] == code {
-			return ErrInvalid
-		}
+	if err := c.NormalizeTags(); err != nil {
+		return err
 	}
 	var err error
 	c.Languages, err = SiteLanguages(c.Languages)
@@ -453,19 +456,16 @@ func (s *Service) GameDirectory(ctx context.Context, market ChannelMarket, c Cha
 	if c.Tag != "" {
 		c.Terms = append(c.Terms, c.Tag)
 	}
-	for _, code := range c.Terms {
-		if domains[code] == "" {
-			return GameDirectoryPage{}, ErrInvalid
-		}
+	if err := NormalizeTagSets(92, func(code string) bool { return domains[code] != "" }, &c.Terms, &c.TagsAll, &c.TagsExclude); err != nil {
+		return GameDirectoryPage{}, err
 	}
-	slices.Sort(c.Terms)
-	c.Terms, c.Genres, c.Tag = slices.Compact(c.Terms), nil, ""
+	c.Genres, c.Tag = nil, ""
 	items, err := s.channelCards(ctx, q, market, c, "directory", nil, "", 0)
 	return GameDirectoryPage{ChannelPage: items, GenreOptions: genres, Taxonomy: taxonomy}, err
 }
 
 func (c ChannelCriteria) recentDirectory() bool {
-	return c.Sort == "added_desc" && len(c.Genres) == 0 && c.Tag == "" && c.Store == "" && c.System == "" && c.Phase == "" && c.Price == "" && c.Keyword == "" && len(c.Terms) == 0 && len(c.Languages) == 0 &&
+	return c.Sort == "added_desc" && len(c.Genres) == 0 && c.Tag == "" && c.Store == "" && c.System == "" && c.Phase == "" && c.Price == "" && c.Keyword == "" && c.Rating == "" && len(c.Terms)+len(c.TagsAll)+len(c.TagsExclude) == 0 && len(c.Languages) == 0 &&
 		c.MinPrice == nil && c.MaxPrice == nil && c.ReleasedFrom == "" && c.ReleasedTo == "" && c.PlayableFrom == "" && c.PlayableTo == "" && c.PlannedFrom == "" && c.PlannedTo == ""
 }
 
@@ -574,7 +574,7 @@ func readChannelRows(ctx context.Context, q *dbgen.Queries, c ChannelCriteria, k
 	return q.GameChannelCards(ctx, dbgen.GameChannelCardsParams{
 		Locale: c.Locale, Country: country, Currency: currency, Egress: egress, ViewKind: kind, SortKey: c.Sort,
 		StoreFilters: directoryCodes(c.Store), SystemFilters: directoryCodes(c.System), PhaseFilter: c.Phase, PriceFilter: c.Price, Keyword: c.Keyword,
-		LanguageFilters: append([]string{}, c.Languages...), TaxonomyFilters: append([]string{}, c.Terms...),
+		LanguageFilters: append([]string{}, c.Languages...), TaxonomyFilters: append([]string{}, c.Terms...), Rating: c.Rating, TagsAll: append([]string{}, c.TagsAll...), TagsExclude: append([]string{}, c.TagsExclude...),
 		MinPrice: priceBound(c.MinPrice), MaxPrice: priceBound(c.MaxPrice), ReleasedFrom: from, ReleasedTo: to,
 		PlayableFrom: playableFrom, PlayableTo: playableTo, PlannedFrom: plannedFrom, PlannedTo: plannedTo,
 		CollectionID: id, AsOf: channelTime(pos.AsOf), HasAfter: pos.ID != "", AfterBucket: pos.Bucket,

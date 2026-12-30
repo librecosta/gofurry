@@ -28,8 +28,8 @@ export type Directory = {
   heat: Heat; tag_registry: Term[]; interactions: boolean
 }
 
-export type Criteria = { q: string; category: string[]; tags: string[]; languages: string[]; sort?: Sort; operating_status?: OperatingFilter }
-export const emptyCriteria: Criteria = { q: '', category: [], tags: [], languages: [] }
+export type Criteria = { q: string; category: string[]; tags: string[]; tags_all: string[]; tags_exclude: string[]; rating?: string; languages: string[]; sort?: Sort; operating_status?: OperatingFilter }
+export const emptyCriteria: Criteria = { q: '', category: [], tags: [], tags_all: [], tags_exclude: [], languages: [] }
 export const normalizeKeyword = normalizeSiteQuery
 const oneOf = (allowed: readonly string[]) => (value: string) => allowed.includes(value)
 
@@ -40,9 +40,12 @@ function codes(value: unknown, allow: (code: string) => boolean) {
 
 export function normalizeCriteria(raw: Record<string, unknown>): Criteria {
   const q = normalizeKeyword(typeof raw.q === 'string' ? raw.q : JSON.stringify(raw.q) ?? '')
+  // Preserve invalid codes for the authoritative API to reject. Dropping them widens results.
+  const tags = (value: unknown) => codes(value == null ? [] : Array.isArray(value) ? value.map(String) : String(value), Boolean)
   const sort = sorts.find(sort => raw.sort === sort)
   return {
-    q, category: codes(raw.category, oneOf(categoryCodes)), tags: codes(raw.tags, oneOf(tagCodes)),
+    q, category: codes(raw.category, oneOf(categoryCodes)), tags: tags(raw.tags),
+    tags_all: tags(raw.tags_all), tags_exclude: tags(raw.tags_exclude), rating: raw.rating == null ? undefined : String(raw.rating),
     languages: [...new Set(codes(raw.languages, code => canonicalSiteLanguage(code) !== undefined).map(code => canonicalSiteLanguage(code)!))].sort().slice(0, siteLanguageLimit),
     sort: sort === 'relevance' && !q ? undefined : sort,
     operating_status: operatingFilters.find(status => status !== 'available' && status === raw.operating_status),
@@ -55,6 +58,8 @@ export function criteriaParams(c: Criteria) {
   return {
     q: c.q || undefined, category: c.category.slice().sort().join(',') || undefined,
     tags: c.tags.slice().sort().join(',') || undefined,
+    tags_all: c.tags_all?.slice().sort().join(',') || undefined,
+    tags_exclude: c.tags_exclude?.slice().sort().join(',') || undefined, rating: c.rating,
     languages: c.languages.slice().sort().join(',') || undefined,
     sort: c.sort,
     operating_status: c.operating_status === 'available' ? undefined : c.operating_status,
@@ -165,6 +170,8 @@ export function decodeHome(value: unknown): Home {
 }
 export function decodeDirectory(value: unknown, pageSize = 24): Directory {
   const d = object(value)
+  // Preserve invalid codes for the authoritative API to reject. Dropping them widens results.
+  const tags = (value: unknown) => codes(value == null ? [] : Array.isArray(value) ? value.map(String) : String(value), Boolean)
   const sort = sorts.find(sort => sort === d.sort), effective = sorts.find(sort => sort === d.effective_sort)
   assert(d.version === 1 && typeof d.total === 'number' && Number.isSafeInteger(d.total) && d.total >= 0 &&
     (d.next === undefined || typeof d.next === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(d.next)) &&

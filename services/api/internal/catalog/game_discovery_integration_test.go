@@ -220,6 +220,10 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	}{
 		{ChannelCriteria{Genres: []string{"rpg"}, Tag: "adventure", Terms: []string{"feral", "anthro"}, Store: "website,steam", System: "web,linux"}, []string{full.PublicID, mixed.PublicID}},
 		{ChannelCriteria{Terms: []string{"feral", "co-op"}}, nil},
+		{ChannelCriteria{TagsAll: []string{"feral", "investigation"}}, []string{full.PublicID}},
+		{ChannelCriteria{Terms: []string{"feral", "anthro", "adventure"}, TagsAll: []string{"story-rich", "vr"}, TagsExclude: []string{"investigation"}, Rating: "sfw"}, []string{mixed.PublicID}},
+		{ChannelCriteria{TagsExclude: []string{"feral", "co-op"}}, []string{missing.PublicID, retiredGame.PublicID, trial.PublicID}},
+		{ChannelCriteria{Terms: []string{"adventure"}, TagsAll: []string{"anthro"}}, nil},
 		{ChannelCriteria{Terms: []string{"investigation", "rts", "detective", "vr"}}, []string{full.PublicID}},
 		{ChannelCriteria{Store: "itch_io,website", System: "windows,web"}, []string{full.PublicID}},
 		{ChannelCriteria{Store: "website", System: "windows,linux"}, nil},

@@ -45,6 +45,12 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 				filters.Keyword = value
 			case key == "genre" && view == "directory":
 				filters.Genres = strings.Split(value, ",")
+			case key == "tags_all" && view == "directory":
+				filters.TagsAll = strings.Split(value, ",")
+			case key == "tags_exclude" && view == "directory":
+				filters.TagsExclude = strings.Split(value, ",")
+			case key == "rating" && view == "directory":
+				filters.Rating = value
 			case key == "tags" && view == "directory":
 				filters.Terms = strings.Split(value, ",")
 			case key == "language" && view == "directory":
@@ -87,7 +93,7 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 				invalid = true
 			}
 		})
-		if invalid {
+		if invalid || view == "directory" && filters.NormalizeTags() != nil {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
 		scope := maincache.Games
@@ -119,14 +125,14 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 }
 
 func gameChannelTTL(view string, f catalog.ChannelCriteria) time.Duration {
-	if f.Keyword != "" || f.After != "" || f.MinPrice != nil || f.MaxPrice != nil ||
+	if len(f.Genres)+len(f.Terms)+len(f.TagsAll)+len(f.TagsExclude) > 2 || f.Keyword != "" || f.After != "" || f.MinPrice != nil || f.MaxPrice != nil ||
 		f.ReleasedFrom != "" || f.ReleasedTo != "" || f.PlayableFrom != "" || f.PlayableTo != "" || f.PlannedFrom != "" || f.PlannedTo != "" {
 		return 0
 	}
 	if view == "collections" {
 		return 2 * time.Hour
 	}
-	if view == "directory" && (f.Sort != "" && f.Sort != "added_desc" || len(f.Genres)+len(f.Terms)+len(f.Languages) > 0 ||
+	if view == "directory" && (f.Sort != "" && f.Sort != "added_desc" || len(f.Genres)+len(f.Terms)+len(f.TagsAll)+len(f.TagsExclude)+len(f.Languages) > 0 || f.Rating != "" ||
 		f.Store != "" || f.System != "" || f.Phase != "" || f.Price != "" || f.Tag != "") {
 		return 10 * time.Minute
 	}

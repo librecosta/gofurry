@@ -156,7 +156,16 @@
   &[data-size='default'] { min-block-size: var(--control-compact); }
   &:is(:disabled, [data-disabled]) { opacity: 0.5; }
 }
+.matchIcon { display: inline-flex; inline-size: 1em; }
 .filterChip {
+  &[data-match] { padding-inline-start: var(--space-4); gap: 2px; }
+  &[data-match='none'] {
+    padding-inline: calc((var(--space-4) + var(--space-8) + 1em + 2px) / 2);
+    .matchIcon { display: none; }
+  }
+  &[data-match='any'] { --chip-surface: color-mix(in srgb, var(--brand-orange) 14%, var(--page-background)); --chip-text: var(--brand-ink); }
+  &[data-match='all'] { --chip-surface: color-mix(in srgb, var(--brand-orange) 36%, var(--page-background)); --chip-text: var(--text); }
+  &[data-match='exclude'] { --chip-surface: var(--danger-surface); --chip-text: var(--danger-text); }
   &:not(:disabled) { cursor: pointer; }
   &:not(:disabled):hover { background: var(--selected); }
   &:not(:disabled):active { background: color-mix(in srgb, var(--selected) 87%, var(--text)); }

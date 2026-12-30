@@ -103,6 +103,8 @@ type Home struct {
 
 type Filters struct {
 	Keyword, Sort, Locale, OperatingStatus string
+	Rating                                 string   `json:",omitzero"`
+	TagsAll, TagsExclude                   []string `json:",omitempty"`
 	Categories, Tags, Languages            []string
 	PageSize                               int32
 }
@@ -187,7 +189,7 @@ func normalize(f Filters) (Filters, error) {
 	if f.Categories, valid = cleanCodes(f.Categories, 8, catalog.NavigationCategory); !valid {
 		return f, catalog.ErrInvalid
 	}
-	if f.Tags, valid = cleanCodes(f.Tags, len(catalog.NavigationTags()), catalog.NavigationTag); !valid {
+	if catalog.NormalizeTagSets(len(catalog.NavigationTags()), catalog.NavigationTag, &f.Tags, &f.TagsAll, &f.TagsExclude) != nil {
 		return f, catalog.ErrInvalid
 	}
 	langs, err := catalog.SiteLanguages(f.Languages)
@@ -256,12 +258,15 @@ func read[T any](ctx context.Context, pool *pgxpool.Pool, fn func(context.Contex
 }
 
 func (s *Service) Directory(ctx context.Context, filters Filters, cursor string) (Directory, error) {
+	if !catalog.ValidDirectoryRating(filters.Rating, database.PublicMode(ctx)) {
+		return Directory{}, catalog.ErrInvalid
+	}
 	f, err := normalize(filters)
 	if err != nil {
 		return Directory{}, err
 	}
 	ttl := 30 * time.Minute
-	if f.Keyword != "" || cursor != "" {
+	if f.Keyword != "" || cursor != "" || len(f.Tags)+len(f.TagsAll)+len(f.TagsExclude) > 2 {
 		ttl = 0
 	}
 	if f.Sort == "heat_7d" {
@@ -306,7 +311,7 @@ func (s *Service) directory(ctx context.Context, f Filters, cursor string) (Dire
 		urls, origins, host := catalog.SiteSearchAddress(f.Keyword)
 		row, err := q.NavigationDirectory(ctx, dbgen.NavigationDirectoryParams{Keyword: f.Keyword, OrderBy: result.EffectiveSort,
 			ExactUrls: urls, ExactOrigins: origins, Hostname: host, Languages: f.Languages,
-			SearchTags: keywordTags(f.Keyword), Locale: f.Locale, UseHeat: generation != 0, Categories: f.Categories, Tags: f.Tags,
+			SearchTags: keywordTags(f.Keyword), Locale: f.Locale, UseHeat: generation != 0, Categories: f.Categories, Tags: f.Tags, Rating: f.Rating, TagsAll: f.TagsAll, TagsExclude: f.TagsExclude,
 			AfterID: after.ID, PageSize: f.PageSize + 1, OperatingStatus: f.OperatingStatus})
 		if err != nil {
 			return result, err

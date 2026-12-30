@@ -25,6 +25,7 @@ function refreshContent() {
   const url = new URL(window.location.href)
   url.searchParams.delete('after')
   url.searchParams.delete('cursor')
+  if (/\/(?:games|sites)\/directory\/?$/.test(url.pathname)) url.searchParams.delete('rating')
   document.documentElement.style.visibility = 'hidden'
   window.location.replace(url)
 }

@@ -192,9 +192,10 @@ WITH settings AS NOT MATERIALIZED (
   (q.game_source_id=g.intake_display_source) DESC NULLS LAST,q.confirmed_at DESC,q.game_source_id
 ), works AS (
  SELECT g.id, g.public_id, g.slug, g.first_published_at, g.intake_display_source, g.published_information,0 AS position FROM game_channel_public g WHERE $22::text='directory'
+ AND ($23::text='' OR EXISTS (SELECT FROM games r WHERE r.id=g.id AND r.content_rating=$23::text))
  UNION ALL
  SELECT g.id, g.public_id, g.slug, g.first_published_at, g.intake_display_source, g.published_information,coalesce(m.position,513)::integer AS position FROM game_collection_effective_members m JOIN game_channel_public g ON g.id=m.game_id
- WHERE m.collection_id=$23::uuid AND $22::text='members'
+ WHERE m.collection_id=$24::uuid AND $22::text='members'
 ), eligible AS NOT MATERIALIZED (
  SELECT g.id, g.public_id, g.slug, g.first_published_at, g.intake_display_source, g.published_information, g.position,p.locale,p.country,p.egress,p.sort,p.phase,p.price,p.keyword,
   p.min_price,p.max_price,p.released_from,p.released_to,p.playable_from,p.playable_to,p.planned_from,p.planned_to,
@@ -203,6 +204,8 @@ WITH settings AS NOT MATERIALIZED (
  WHERE (cardinality(p.stores)=0 OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.platform_code=ANY(p.stores) AND s.active AND NOT game_steam_demo(s.id) AND NOT s.delisted))
  AND (cardinality(p.systems)=0 OR p.systems && game_runtime_platforms(g.id))
  AND (cardinality(p.languages)=0 OR (g.published_information->'supported_languages') ?| p.languages)
+ AND (cardinality($25::text[])=0 OR game_taxonomy_codes(g.published_information) @> $25::text[])
+ AND (cardinality($26::text[])=0 OR NOT game_taxonomy_codes(g.published_information) && $26::text[])
  AND NOT EXISTS (SELECT 1 FROM taxonomy_groups t WHERE NOT (game_taxonomy_codes(g.published_information) && t.codes))
  AND (p.keyword='' OR matches.game_id IS NOT NULL)
  AND (g.first_published_at IS NULL OR g.first_published_at<=$21::timestamptz)
@@ -300,9 +303,9 @@ WITH settings AS NOT MATERIALIZED (
  SELECT r.id,r.public_id,r.slug,r.first_published_at,r.intake_display_source,r.locale,r.country,r.egress,r.price_required,
   r.found_genres,r.systems,r.release_state,r.release,r.quote,r.heat_score,r.is_free,r.latest_update,r.bucket,r.ordering,r.name_key,
   r.timeline_phase,r.timeline_source,r.window_start,r.window_end FROM ranked r
- WHERE NOT $24::boolean OR (r.bucket,r.ordering,r.name_key,r.public_id)>
-  ($25::integer,$26::bigint,$27::text COLLATE "C",$28::text)
- ORDER BY r.bucket,r.ordering,r.name_key,r.public_id LIMIT $29::integer
+ WHERE NOT $27::boolean OR (r.bucket,r.ordering,r.name_key,r.public_id)>
+  ($28::integer,$29::bigint,$30::text COLLATE "C",$31::text)
+ ORDER BY r.bucket,r.ordering,r.name_key,r.public_id LIMIT $32::integer
 ), total AS (
  SELECT count(*)::bigint AS n,coalesce(md5(jsonb_agg(jsonb_build_array(public_id,bucket,ordering,name_key,
   timeline_source,release->>'precision',release->>'app_id') ORDER BY public_id)
@@ -356,7 +359,10 @@ type GameChannelCardsParams struct {
 	PlannedTo       pgtype.Date        `json:"planned_to"`
 	AsOf            pgtype.Timestamptz `json:"as_of"`
 	ViewKind        string             `json:"view_kind"`
+	Rating          string             `json:"rating"`
 	CollectionID    *uuid.UUID         `json:"collection_id"`
+	TagsAll         []string           `json:"tags_all"`
+	TagsExclude     []string           `json:"tags_exclude"`
 	HasAfter        bool               `json:"has_after"`
 	AfterBucket     int32              `json:"after_bucket"`
 	AfterOrdering   int64              `json:"after_ordering"`
@@ -399,7 +405,10 @@ func (q *Queries) GameChannelCards(ctx context.Context, arg GameChannelCardsPara
 		arg.PlannedTo,
 		arg.AsOf,
 		arg.ViewKind,
+		arg.Rating,
 		arg.CollectionID,
+		arg.TagsAll,
+		arg.TagsExclude,
 		arg.HasAfter,
 		arg.AfterBucket,
 		arg.AfterOrdering,

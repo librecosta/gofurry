@@ -78,6 +78,7 @@ WITH settings AS NOT MATERIALIZED (
   (q.game_source_id=g.intake_display_source) DESC NULLS LAST,q.confirmed_at DESC,q.game_source_id
 ), works AS (
  SELECT g.*,0 AS position FROM game_channel_public g WHERE sqlc.arg(view_kind)::text='directory'
+ AND (sqlc.arg(rating)::text='' OR EXISTS (SELECT FROM games r WHERE r.id=g.id AND r.content_rating=sqlc.arg(rating)::text))
  UNION ALL
  SELECT g.*,coalesce(m.position,513)::integer AS position FROM game_collection_effective_members m JOIN game_channel_public g ON g.id=m.game_id
  WHERE m.collection_id=sqlc.narg(collection_id)::uuid AND sqlc.arg(view_kind)::text='members'
@@ -89,6 +90,8 @@ WITH settings AS NOT MATERIALIZED (
  WHERE (cardinality(p.stores)=0 OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.platform_code=ANY(p.stores) AND s.active AND NOT game_steam_demo(s.id) AND NOT s.delisted))
  AND (cardinality(p.systems)=0 OR p.systems && game_runtime_platforms(g.id))
  AND (cardinality(p.languages)=0 OR (g.published_information->'supported_languages') ?| p.languages)
+ AND (cardinality(sqlc.arg(tags_all)::text[])=0 OR game_taxonomy_codes(g.published_information) @> sqlc.arg(tags_all)::text[])
+ AND (cardinality(sqlc.arg(tags_exclude)::text[])=0 OR NOT game_taxonomy_codes(g.published_information) && sqlc.arg(tags_exclude)::text[])
  AND NOT EXISTS (SELECT 1 FROM taxonomy_groups t WHERE NOT (game_taxonomy_codes(g.published_information) && t.codes))
  AND (p.keyword='' OR matches.game_id IS NOT NULL)
  AND (g.first_published_at IS NULL OR g.first_published_at<=sqlc.arg(as_of)::timestamptz)

@@ -20,9 +20,12 @@ const (
 )
 
 type CollectionConfiguration struct {
-	Rules    []string `json:"rules"`
-	Manual   []string `json:"manual"`
-	Excluded []string `json:"excluded"`
+	Rules        []string `json:"rules"`
+	RulesAll     []string `json:"rules_all"`
+	RulesExclude []string `json:"rules_exclude"`
+	Legacy       bool     `json:"legacy"`
+	Manual       []string `json:"manual"`
+	Excluded     []string `json:"excluded"`
 }
 
 type CollectionCompositionEdit struct {
@@ -50,11 +53,14 @@ type CollectionMember struct {
 
 type CollectionComposition struct {
 	CollectionSummary
-	Status   string             `json:"status"`
-	Revision int64              `json:"revision"`
-	Rules    []string           `json:"rules"`
-	Manual   []CollectionMember `json:"manual"`
-	Excluded []CollectionMember `json:"excluded"`
+	Status       string             `json:"status"`
+	Revision     int64              `json:"revision"`
+	Rules        []string           `json:"rules"`
+	RulesAll     []string           `json:"rules_all"`
+	RulesExclude []string           `json:"rules_exclude"`
+	Legacy       bool               `json:"legacy"`
+	Manual       []CollectionMember `json:"manual"`
+	Excluded     []CollectionMember `json:"excluded"`
 }
 
 type CollectionMemberCriteria struct {
@@ -88,7 +94,19 @@ func collectionEditRevision(row dbgen.GameCollection) int64 {
 }
 
 func readCollectionConfiguration(ctx context.Context, q *dbgen.Queries, row dbgen.GameCollection) (in CollectionConfiguration, err error) {
-	in.Rules, err = q.ManagementCollectionTags(ctx, row.ID)
+	rules, err := q.ManagementCollectionTags(ctx, row.ID)
+	in.Rules, in.RulesAll, in.RulesExclude = []string{}, []string{}, []string{}
+	for _, r := range rules {
+		switch r.MatchKind {
+		case "all":
+			in.RulesAll = append(in.RulesAll, r.Code)
+		case "exclude":
+			in.RulesExclude = append(in.RulesExclude, r.Code)
+		default:
+			in.Rules = append(in.Rules, r.Code)
+			in.Legacy = in.Legacy || r.MatchKind == "legacy"
+		}
+	}
 	if err != nil {
 		return in, err
 	}
@@ -100,9 +118,9 @@ func readCollectionConfiguration(ctx context.Context, q *dbgen.Queries, row dbge
 	return in, err
 }
 
-func (in CollectionConfiguration) validate(ctx context.Context, q *dbgen.Queries) error {
+func (in *CollectionConfiguration) validate(ctx context.Context, q *dbgen.Queries) error {
 	if in.Rules == nil || in.Manual == nil || in.Excluded == nil ||
-		len(in.Rules) > maxCollectionRules || len(in.Manual) > maxCollectionPins || len(in.Excluded) > maxCollectionExclusions {
+		len(in.Manual) > maxCollectionPins || len(in.Excluded) > maxCollectionExclusions {
 		return ErrInvalid
 	}
 	seen := make(map[string]bool, len(in.Manual)+len(in.Excluded))
@@ -114,16 +132,17 @@ func (in CollectionConfiguration) validate(ctx context.Context, q *dbgen.Queries
 			seen[id] = true
 		}
 	}
-	for _, code := range in.Rules {
-		if !ValidEditorialCode(code) {
-			return ErrInvalid
-		}
+	if NormalizeTagSets(maxCollectionRules, ValidEditorialCode, &in.Rules, &in.RulesAll, &in.RulesExclude) != nil ||
+		len(in.Rules)+len(in.RulesAll) == 0 && len(in.RulesExclude) > 0 ||
+		in.Legacy && (len(in.RulesAll)+len(in.RulesExclude) > 0 || len(in.Rules) == 0) {
+		return ErrInvalid
 	}
-	terms, err := q.GameTaxonomyTermDomains(ctx, in.Rules)
+	codes := slices.Concat(in.Rules, in.RulesAll, in.RulesExclude)
+	terms, err := q.GameTaxonomyTermDomains(ctx, codes)
 	if err != nil {
 		return err
 	}
-	if len(terms) != len(in.Rules) {
+	if len(terms) != len(codes) {
 		return ErrInvalid
 	}
 	return nil
@@ -174,6 +193,7 @@ func (s *Service) ManagementCollectionComposition(ctx context.Context, id string
 	if err != nil {
 		return out, err
 	}
+	out.RulesAll, out.RulesExclude, out.Legacy = in.RulesAll, in.RulesExclude, in.Legacy
 	out.Status, out.Revision, out.Rules = row.Status, collectionEditRevision(row), in.Rules
 	out.Manual, err = s.compositionCards(ctx, q, in.Manual)
 	if err != nil {
@@ -216,7 +236,7 @@ func (s *Service) ManagementCollectionMembers(ctx context.Context, id string, pr
 		}
 	}
 	rows, err := q.CollectionCompositionPage(ctx, dbgen.CollectionCompositionPageParams{
-		RuleCodes: in.Rules, ManualIds: in.Manual, ExcludedIds: in.Excluded,
+		RuleCodes: in.Rules, RuleAll: in.RulesAll, RuleExclude: in.RulesExclude, Legacy: in.Legacy, ManualIds: in.Manual, ExcludedIds: in.Excluded,
 		Keyword: c.Keyword, MemberSource: c.Source, AfterID: c.After,
 	})
 	if err != nil {
@@ -250,6 +270,7 @@ func (s *Service) ManagementCollectionMembers(ctx context.Context, id string, pr
 
 func (s *Service) SaveCollectionComposition(ctx context.Context, id string, in CollectionCompositionEdit) (ManagementResult, error) {
 	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (out ManagementResult, err error) {
+		explicitRoles := in.Composition.RulesAll != nil && in.Composition.RulesExclude != nil
 		if err := in.Composition.validate(ctx, q); err != nil {
 			return out, err
 		}
@@ -282,7 +303,7 @@ func (s *Service) SaveCollectionComposition(ctx context.Context, id string, in C
 		if err != nil {
 			return out, err
 		}
-		if err := editCollectionTags(ctx, q, row.ID, in.Composition.Rules); err != nil {
+		if err := editCollectionTags(ctx, q, row.ID, in.Composition, explicitRoles); err != nil {
 			return out, err
 		}
 		if err := editCollectionExclusions(ctx, q, row.ID, in.Composition.Excluded); err != nil {
@@ -338,18 +359,49 @@ func syncCollectionKeys(current, desired []string, remove, add func(string) erro
 	return nil
 }
 
-func editCollectionTags(ctx context.Context, q *dbgen.Queries, id uuid.UUID, desired []string) error {
+func editCollectionTags(ctx context.Context, q *dbgen.Queries, id uuid.UUID, in CollectionConfiguration, explicitRoles bool) error {
 	current, err := q.ManagementCollectionTags(ctx, id)
 	if err != nil {
 		return err
 	}
-	return syncCollectionKeys(current, desired,
-		func(code string) error {
-			return q.RemoveGameCollectionRule(ctx, dbgen.RemoveGameCollectionRuleParams{CollectionID: id, Code: code})
-		}, func(code string) error {
-			_, err := q.AddGameTaxonomyCollectionRule(ctx, dbgen.AddGameTaxonomyCollectionRuleParams{CollectionID: id, Code: code})
-			return editorialReference(err)
-		})
+	// Older editors cannot express conversion or preserve required and excluded tags.
+	if !explicitRoles && slices.ContainsFunc(current, func(r dbgen.ManagementCollectionTagsRow) bool { return r.MatchKind != "any" }) {
+		return ErrInvalid
+	}
+	if in.Legacy {
+		if len(current) != len(in.Rules) {
+			return ErrInvalid
+		}
+		for _, r := range current {
+			if r.MatchKind != "legacy" || !slices.Contains(in.Rules, r.Code) {
+				return ErrInvalid
+			}
+		}
+		return nil
+	}
+	desired := make(map[string]string)
+	for kind, codes := range map[string][]string{"any": in.Rules, "all": in.RulesAll, "exclude": in.RulesExclude} {
+		for _, code := range codes {
+			desired[code] = kind
+		}
+	}
+	for _, r := range current {
+		if desired[r.Code] == r.MatchKind {
+			delete(desired, r.Code)
+			continue
+		}
+		if err := q.RemoveGameCollectionRule(ctx, dbgen.RemoveGameCollectionRuleParams{CollectionID: id, Code: r.Code}); err != nil {
+			return err
+		}
+	}
+	for _, code := range slices.Concat(in.Rules, in.RulesAll, in.RulesExclude) {
+		if kind, ok := desired[code]; ok {
+			if _, err := q.AddGameTaxonomyCollectionRule(ctx, dbgen.AddGameTaxonomyCollectionRuleParams{CollectionID: id, Code: code, MatchKind: kind}); err != nil {
+				return editorialReference(err)
+			}
+		}
+	}
+	return nil
 }
 
 func editorialReference(err error) error {

@@ -11,7 +11,7 @@ import { LanguageFilters } from '../navigation/directory-filters'
 import { siteLanguageLimit, siteLanguageName } from '../navigation/site-language'
 import type { Locale } from '../locale-path'
 import { dateFilters, stores, systems, type Criteria, type TaxonomyGroup } from './data'
-import { genrePalette } from './genre-palette'
+import { DraftSummary, RatingFilter, TagFilters, roleOf, moveTag, tagLabel } from '../catalog/directory-tags'
 import { text } from './messages'
 import { money } from './profile-data'
 import { useStoreRegion } from '../preferences'
@@ -34,19 +34,23 @@ export const directoryLabels = {
 }
 
 const listFields = ['system', 'store', 'language'] as const
-const filterFields = ['genre', 'tag', 'tags', ...listFields, 'phase', 'price', 'market', 'min_price', 'max_price', ...dateFilters] as const
+const filterFields = ['genre', 'tag', 'tags', 'tags_all', 'tags_exclude', 'rating', ...listFields, 'phase', 'price', 'market', 'min_price', 'max_price', ...dateFilters] as const
 const resetPatch: Partial<Criteria> = Object.fromEntries(filterFields.map(key => [key, undefined]))
 export const clearDirectoryFilters = () => resetPatch
 const codes = (value?: string) => value?.split(',').filter(Boolean) ?? []
-const selectedTerms = (criteria: Criteria) => new Set([...codes(criteria.genre), ...codes(criteria.tag), ...codes(criteria.tags)])
+const selectedTerms = (c: Criteria) => ({
+  tags: [...new Set([...codes(c.genre), ...codes(c.tag), ...codes(c.tags)])],
+  tags_all: codes(c.tags_all), tags_exclude: codes(c.tags_exclude),
+})
 const toggleCode = (selection: readonly string[], code: string) => (selection.includes(code) ? selection.filter(item => item !== code) : [...selection, code]).sort().join(',') || undefined
 const marketFor = (locale: Locale, store: StoreRegion, selected?: string) => {
   const [code] = priceMarkets(locale, store, selected)
   return markets.find(option => option.value === code)!
 }
 
-function taxonomyPatch(terms: Set<string>, code: string): Partial<Criteria> {
-  return { genre: undefined, tag: undefined, tags: toggleCode([...terms], code) }
+function taxonomyPatch(terms: ReturnType<typeof selectedTerms>): Partial<Criteria> {
+  return { genre: undefined, tag: undefined, tags: terms.tags.join(',') || undefined,
+    tags_all: terms.tags_all.join(',') || undefined, tags_exclude: terms.tags_exclude.join(',') || undefined }
 }
 
 function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
@@ -72,13 +76,9 @@ export function GameDirectoryFilters({ value, taxonomy, locale, onChange }: Filt
     Number(!!value.phase) + Number(!!value.price) + Number(!!(value.min_price || value.max_price)) + Number(!!value.market)
   const languages = codes(value.language)
   return <div className={styles.filterGroups}>
-    {taxonomy.map(group => <Disclosure key={group.code} title={group.name}
-      count={group.terms.filter(term => terms.has(term.code)).length}
-      initialOpen={['genre', 'character', 'play-mode'].includes(group.code)}>
-      <div className={styles.chips}>{group.terms.map(term => <FilterChip key={term.code} label={term.name}
-        selected={terms.has(term.code)} palette={group.code === 'genre' ? genrePalette(term.code) : undefined}
-        onSelect={() => onChange(taxonomyPatch(terms, term.code))} />)}</div>
-    </Disclosure>)}
+    <RatingFilter locale={locale} value={value.rating} onChange={rating => onChange({ rating })} />
+    <TagFilters groups={taxonomy} locale={locale} value={terms} onChange={next => onChange(taxonomyPatch(next))}
+      disclosure={props => <Disclosure {...props} />} />
     <Disclosure title={m.business} count={businessCount} initialOpen={businessCount > 0}>
       <FilterGroup label={copy.phase}><SegmentedControl label={copy.phase} value={value.phase ?? 'all'}
         choices={(['all', 'released', 'upcoming'] as const).map(key => ({ value: key, label: copy[key] }))}
@@ -165,14 +165,17 @@ export function activeDirectoryFilters(value: Criteria, taxonomy: TaxonomyGroup[
   const copy = text[locale]
   const terms = selectedTerms(value)
   const market = marketFor(locale, store, value.market)
-  const chips = taxonomy.flatMap(group => group.terms.filter(term => terms.has(term.code)).map(term => ({
-    key: term.code, label: term.name, palette: group.code === 'genre' ? genrePalette(term.code) : undefined, remove: taxonomyPatch(terms, term.code),
-  })))
+  const chips = taxonomy.flatMap(group => group.terms.flatMap(term => {
+    const role = roleOf(terms, term.code)
+    return role ? [{ key: term.code, label: tagLabel(locale, role, term.name, group.name), palette: undefined,
+      remove: taxonomyPatch(moveTag(terms, role, term.code)) }] : []
+  }))
   for (const field of listFields) for (const code of codes(value[field])) {
     chips.push({ key: field + code, label: field === 'language' ? siteLanguageName(code, locale) : copy[code as keyof typeof copy],
       palette: undefined, remove: { [field]: toggleCode(codes(value[field]), code) } })
   }
   const scalar = (key: string, label: string, remove: Partial<Criteria>) => chips.push({ key, label, remove, palette: undefined })
+  if (value.rating) scalar('rating', value.rating.toUpperCase(), { rating: undefined })
   if (value.phase) scalar('phase', copy[value.phase as 'released' | 'upcoming' | 'unknown'], { phase: undefined })
   if (value.price) scalar('price', copy[value.price as 'free' | 'discount'], { price: undefined })
   if (value.market) scalar('market', market.label, { market: undefined, min_price: undefined, max_price: undefined })
@@ -203,6 +206,7 @@ export function GameDirectoryFilterDialog({ value, taxonomy, locale, onApply }: 
       <DialogClose render={<Button variant="secondary" size="compact" />}>{m.cancel}</DialogClose>
       <DialogClose render={<Button size="compact" onClick={() => onApply(draft)} />}>{m.apply}</DialogClose>
     </>}>
+    <DraftSummary locale={locale} labels={activeDirectoryFilters(draft, taxonomy, locale).map(item => item.label)} />
     <GameDirectoryFilters value={draft} taxonomy={taxonomy} locale={locale}
       onChange={patch => setDraft(current => ({ ...current, ...patch }))} />
   </Dialog>

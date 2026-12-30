@@ -251,6 +251,10 @@ func TestNavigationPostgreSQLValkey(t *testing.T) {
 		{Filters{Locale: "zh", Keyword: "兽装"}, 2}, {Filters{Locale: "en", Keyword: "%_"}, 2},
 		{Filters{Locale: "en", Keyword: "' OR 1=1 --"}, 0}, {Filters{Locale: "en", Keyword: "  "}, 3},
 		{Filters{Locale: "en", Categories: []string{"community", "resources"}, Tags: []string{"portfolio", "forum"}}, 3},
+		{Filters{Locale: "en", TagsAll: []string{"portfolio", "fursuit"}}, 2},
+		{Filters{Locale: "zh", Tags: []string{"portfolio", "directory"}, TagsAll: []string{"fursuit"}, TagsExclude: []string{"forum"}, Rating: "sfw"}, 2},
+		{Filters{Locale: "en", TagsExclude: []string{"portfolio"}}, 1},
+		{Filters{Locale: "en", TagsAll: []string{"portfolio", "forum"}}, 0},
 		{Filters{Locale: "en", Categories: []string{"marketplace"}}, 0},
 		{Filters{Locale: "en", Keyword: "Hidden Secret"}, 0},
 	} {

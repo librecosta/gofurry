@@ -15,7 +15,7 @@ function relayReadError(response: Response) {
   }
   return response.status === 400 ? new Response(null, { status: 400, headers }) : unavailable()
 }
-const queryKeys = ['q', 'category', 'tags', 'languages', 'sort', 'locale', 'cursor', 'page_size', 'operating_status']
+const queryKeys = ['q', 'category', 'tags', 'tags_all', 'tags_exclude', 'rating', 'languages', 'sort', 'locale', 'cursor', 'page_size', 'operating_status']
 
 export async function navigationAPI(path: 'discovery' | 'directory' | 'random' | 'search', query: string, signal?: AbortSignal) {
   const base = webConfig().api_origin

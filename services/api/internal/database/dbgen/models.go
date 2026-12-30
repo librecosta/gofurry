@@ -478,6 +478,7 @@ type GameCollectionMember struct {
 type GameCollectionTaxonomyRule struct {
 	CollectionID uuid.UUID `json:"collection_id"`
 	Code         string    `json:"code"`
+	MatchKind    string    `json:"match_kind"`
 }
 
 type GameCurrentHeat struct {

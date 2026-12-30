@@ -87,6 +87,12 @@ func NavigationDirectory(service *navigation.Service) fiber.Handler {
 				f.Keyword = text
 			case "category":
 				f.Categories = strings.Split(text, ",")
+			case "rating":
+				f.Rating = text
+			case "tags_all":
+				f.TagsAll = strings.Split(text, ",")
+			case "tags_exclude":
+				f.TagsExclude = strings.Split(text, ",")
 			case "tags":
 				f.Tags = strings.Split(text, ",")
 			case "languages":

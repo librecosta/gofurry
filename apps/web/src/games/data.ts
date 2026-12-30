@@ -61,7 +61,7 @@ export type Home = {
 }
 export type Collection = Summary & { member_count: number; members: List<Game>; as_of_date?: string }
 export type Kind = 'home' | 'directory' | 'collections' | 'members'
-export type Criteria = { q?: string; genre?: string; tag?: string; store?: string; system?: string; phase?: string; price?: string; market?: string; min_price?: string; max_price?: string; language?: string; tags?: string;
+export type Criteria = { q?: string; genre?: string; tag?: string; store?: string; system?: string; phase?: string; price?: string; market?: string; min_price?: string; max_price?: string; language?: string; tags?: string; tags_all?: string; tags_exclude?: string; rating?: string;
   released_from?: string; released_to?: string; playable_from?: string; playable_to?: string; planned_from?: string; planned_to?: string; sort?: string; after?: string; view?: string }
 export const publicSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const editorialCode = (value: string) => value.length <= 64 && publicSlug.test(value)
@@ -74,7 +74,7 @@ export function gamePath(kind: Kind, locale: Locale, entity?: Pick<Summary, 'pub
 
 export function criteriaQuery(c: Criteria) {
   const query = new URLSearchParams()
-  for (const key of ['q', 'genre', 'tag', 'store', 'system', 'phase', 'price', 'market', 'min_price', 'max_price', 'language', 'tags', ...dateFilters, 'sort', 'view', 'after'] as const) {
+  for (const key of ['q', 'genre', 'tag', 'store', 'system', 'phase', 'price', 'market', 'min_price', 'max_price', 'language', 'tags', 'tags_all', 'tags_exclude', 'rating', ...dateFilters, 'sort', 'view', 'after'] as const) {
     const value = c[key]
     if (value && !(key === 'sort' && (value === 'added_desc' || value === 'published_desc'))) query.set(key, value)
   }
@@ -85,7 +85,7 @@ export function criteriaQuery(c: Criteria) {
 export function parseCriteria(raw: string, kind: Kind): Criteria | null {
   if (raw.length > 6000 || /%(?![0-9A-Fa-f]{2})/.test(raw)) return null
   const out: Criteria = {}
-  const allowed = kind === 'directory' ? ['q','genre','tag','store','system','phase','price','market','min_price','max_price','language','tags',...dateFilters,'sort','after']
+  const allowed = kind === 'directory' ? ['q','genre','tag','store','system','phase','price','market','min_price','max_price','language','tags','tags_all','tags_exclude','rating',...dateFilters,'sort','after']
     : kind === 'collections' ? ['q','sort','after'] : kind === 'members' ? ['view','after'] : []
   const seen = new Set<string>()
   for (const [key, value] of new URLSearchParams(businessQuery(raw))) {
@@ -94,10 +94,13 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
     if (key === 'q') {
       if ([...value].length > 100) return null
       out.q = value.trim()
-    } else if (key === 'genre' || key === 'tags') {
-      const values = value.split(',')
-      if (values.length > (key === 'genre' ? 23 : 92) || values.some(item => !editorialCode(item)) || new Set(values).size !== values.length) return null
+    } else if (key === 'genre' || key === 'tags' || key === 'tags_all' || key === 'tags_exclude') {
+      const values = [...new Set(value.split(','))]
+      if (values.length > (key === 'genre' ? 23 : 92) || values.some(item => !editorialCode(item))) return null
       out[key] = values.sort().join(',')
+    } else if (key === 'rating') {
+      if (value !== 'sfw' && value !== 'nsfw') return null
+      out.rating = value
     } else if (key === 'tag') {
       if (!editorialCode(value)) return null
       out.tag = value
@@ -129,6 +132,9 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
       if (canonical) out[name] = canonical
     }
   }
+  const any = new Set([out.genre, out.tag, out.tags].flatMap(v => v?.split(',') ?? []))
+  const terms = [...any, ...(out.tags_all?.split(',') ?? []), ...(out.tags_exclude?.split(',') ?? [])]
+  if (terms.length > 92 || new Set(terms).size !== terms.length) return null
   return out
 }
 

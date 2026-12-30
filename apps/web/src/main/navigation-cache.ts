@@ -61,7 +61,7 @@ export function installNavigationCache(router: RegisteredRouter, navigation: Nav
       if (!source || source.store !== current.store || source.contentExpiresAt !== current.contentExpiresAt) return true
       const search = match.search
       return match.status !== 'success' || !reusable(match.loaderData) ||
-        ['q', 'after', 'cursor', 'article'].some(key => key in search)
+        ['q', 'after', 'cursor', 'article', 'tags_all', 'tags_exclude'].some(key => key in search)
     } })
   }
   function remember(scope: MainPreferences | undefined, matches: readonly { id: string; staticData: { publicPageRetention?: number } }[] = []) {

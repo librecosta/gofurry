@@ -221,3 +221,60 @@ test('market rankings share the four-page limit and reset cursors with each regi
   await expect(rows).toHaveAttribute('start', '1')
   expect(Object.fromEntries(requests.at(-1)!)).toEqual({ locale: 'zh', limit: '15', sort: 'budget', budget: '50000', market: 'jp' })
 })
+
+test('directory tag roles move atomically and restore from history', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(sfw + '/zh/games/directory')
+  await expect(page.getByRole('button', { name: '偏好设置', exact: true })).toBeEnabled()
+  const sidebar = page.getByRole('complementary', { name: '筛选条件' })
+  const choice = (name: string) => sidebar.getByRole('radio', { name, exact: true })
+  const chip = (name: string) => sidebar.getByRole('button', { name, exact: true })
+  await expect(choice('任一')).toBeChecked()
+  await expect(sidebar.getByRole('radiogroup', { name: '内容分级' })).toHaveCount(0)
+  const requests: string[] = []
+  page.on('request', req => { if (req.url().includes('/_serverFn/')) requests.push(req.method()) })
+  await choice('排除').click()
+  await choice('任一').click()
+  await expect(choice('任一')).toBeChecked()
+  expect(requests).toEqual([])
+  await chip('冒险探索').click()
+  await chip('解谜').click()
+  await choice('必选').click()
+  await chip('兽人').click()
+  await choice('排除').click()
+  await chip('解谜').click()
+  await expect(page).toHaveURL(/\?tags=adventure&tags_all=anthro&tags_exclude=puzzle$/)
+  await expect(chip('解谜')).toHaveAttribute('data-match', 'exclude')
+  const summary = sidebar.locator('summary').filter({ hasText: '核心类型' })
+  await summary.click()
+  await expect(summary).toContainText('2')
+  await chip('兽人').click()
+  await expect(page).toHaveURL(/\?tags=adventure&tags_exclude=anthro%2Cpuzzle$/)
+  await expect(chip('解谜')).toBeHidden()
+  await chip('兽人').click()
+  await expect(page).toHaveURL(/\?tags=adventure&tags_exclude=puzzle$/)
+  await page.reload()
+  await expect(page.getByRole('button', { name: '偏好设置', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: /移除.*排除.*解谜/ }).click()
+  await expect(page).toHaveURL(/\?tags=adventure$/)
+  await page.goBack()
+  await expect(chip('解谜')).toHaveAttribute('data-match', 'exclude')
+  await page.goForward()
+  await expect(chip('解谜')).toHaveAttribute('data-match', 'none')
+  await page.getByRole('button', { name: '清除筛选' }).click()
+  await expect(page).toHaveURL(/\/games\/directory$/)
+})
+
+test('directory ratings only narrow a confirmed scope and shared links retain their tags', async ({ request }) => {
+  for (const [kind, tag] of [['games', 'adventure'], ['sites', 'forum']]) {
+    const directory = '/' + kind + '/directory'
+    const url = sfw + '/api/v1' + directory + '?locale=en&'
+    for (const query of ['rating=nsfw', 'rating=unknown', 'tags_all=nonexistent', 'tags=' + tag + '&tags_exclude=' + tag]) {
+      expect((await request.get(url + query)).status()).toBe(400)
+    }
+    const safe = await request.get(sfw + directory + '?tags=' + tag + '&rating=nsfw')
+    expect(safe.status()).toBe(200)
+    expect(new URL(safe.url()).search).toBe('?tags=' + tag)
+    expect(await safe.text()).not.toContain('aria-label="Content rating"')
+  }
+})

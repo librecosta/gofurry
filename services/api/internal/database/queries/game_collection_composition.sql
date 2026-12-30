@@ -3,17 +3,19 @@ SELECT * FROM game_collections WHERE public_id=$1;
 
 -- name: CollectionCompositionPage :one
 WITH automatic AS MATERIALIZED (
- SELECT id AS game_id FROM game_channel_published
- WHERE game_taxonomy_codes(published_information) && sqlc.arg(rule_codes)::text[]
+ SELECT game_automatic_members(sqlc.arg(rule_codes)::text[],sqlc.arg(rule_all)::text[],
+   sqlc.arg(rule_exclude)::text[],sqlc.arg(legacy)::boolean)::uuid AS game_id
 ), manual AS (
  SELECT g.id AS game_id,array_position(sqlc.arg(manual_ids)::text[],g.public_id::text)::integer AS pin_position
  FROM games g WHERE g.public_id=ANY(sqlc.arg(manual_ids)::text[])
-), effective AS MATERIALIZED (
+), combined AS MATERIALIZED (
  SELECT g.id,g.public_id,g.content_rating,p.id IS NOT NULL AS published,m.pin_position AS position,
   CASE WHEN a.game_id IS NULL THEN 'manual' WHEN m.game_id IS NULL THEN 'automatic' ELSE 'both' END AS source
  FROM automatic a FULL JOIN manual m USING (game_id)
  JOIN games g ON g.id=coalesce(a.game_id,m.game_id)
- LEFT JOIN game_channel_published p ON p.id=g.id
+ JOIN game_channel_published p ON p.id=g.id
+), effective AS MATERIALIZED (
+ SELECT * FROM combined g
  WHERE NOT (g.public_id=ANY(sqlc.arg(excluded_ids)::text[]))
 ), matching AS MATERIALIZED (
  SELECT e.* FROM effective e
@@ -32,8 +34,8 @@ WITH automatic AS MATERIALIZED (
  ORDER BY public_id LIMIT 31
 )
 SELECT (SELECT count(*) FROM automatic)::bigint AS automatic,
- cardinality(sqlc.arg(manual_ids)::text[])::integer AS manual,
- cardinality(sqlc.arg(excluded_ids)::text[])::integer AS excluded,
+ (SELECT count(*) FROM combined WHERE source='manual')::integer AS manual,
+ (SELECT count(*) FROM combined WHERE public_id=ANY(sqlc.arg(excluded_ids)::text[]))::integer AS excluded,
  count(*)::bigint AS effective,
  count(*) FILTER (WHERE published AND content_rating='sfw')::bigint AS sfw,
  count(*) FILTER (WHERE published AND content_rating='nsfw')::bigint AS nsfw,

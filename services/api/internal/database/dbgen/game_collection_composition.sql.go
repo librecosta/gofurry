@@ -27,37 +27,39 @@ func (q *Queries) AddGameCollectionExclusion(ctx context.Context, arg AddGameCol
 
 const collectionCompositionPage = `-- name: CollectionCompositionPage :one
 WITH automatic AS MATERIALIZED (
- SELECT id AS game_id FROM game_channel_published
- WHERE game_taxonomy_codes(published_information) && $3::text[]
+ SELECT game_automatic_members($2::text[],$3::text[],
+   $4::text[],$5::boolean)::uuid AS game_id
 ), manual AS (
- SELECT g.id AS game_id,array_position($1::text[],g.public_id::text)::integer AS pin_position
- FROM games g WHERE g.public_id=ANY($1::text[])
-), effective AS MATERIALIZED (
+ SELECT g.id AS game_id,array_position($6::text[],g.public_id::text)::integer AS pin_position
+ FROM games g WHERE g.public_id=ANY($6::text[])
+), combined AS MATERIALIZED (
  SELECT g.id,g.public_id,g.content_rating,p.id IS NOT NULL AS published,m.pin_position AS position,
   CASE WHEN a.game_id IS NULL THEN 'manual' WHEN m.game_id IS NULL THEN 'automatic' ELSE 'both' END AS source
  FROM automatic a FULL JOIN manual m USING (game_id)
  JOIN games g ON g.id=coalesce(a.game_id,m.game_id)
- LEFT JOIN game_channel_published p ON p.id=g.id
- WHERE NOT (g.public_id=ANY($2::text[]))
+ JOIN game_channel_published p ON p.id=g.id
+), effective AS MATERIALIZED (
+ SELECT id, public_id, content_rating, published, position, source FROM combined g
+ WHERE NOT (g.public_id=ANY($1::text[]))
 ), matching AS MATERIALIZED (
  SELECT e.id, e.public_id, e.content_rating, e.published, e.position, e.source FROM effective e
- WHERE ($4::text='' OR e.source=$4)
- AND ($5::text='' OR e.public_id=$5 OR EXISTS (
-  SELECT FROM game_channel_locales l WHERE l.game_id=e.id AND strpos(lower(l.name),lower($5))>0
+ WHERE ($7::text='' OR e.source=$7)
+ AND ($8::text='' OR e.public_id=$8 OR EXISTS (
+  SELECT FROM game_channel_locales l WHERE l.game_id=e.id AND strpos(lower(l.name),lower($8))>0
  ) OR EXISTS (
-  SELECT FROM game_localizations l WHERE l.game_id=e.id AND strpos(lower(l.name),lower($5))>0
+  SELECT FROM game_localizations l WHERE l.game_id=e.id AND strpos(lower(l.name),lower($8))>0
  ) OR EXISTS (
   SELECT FROM game_sources s WHERE s.game_id=e.id
-   AND (s.external_key=$5 OR s.platform_code||':'||s.external_key=lower($5)
-    OR s.source_url=$5)
+   AND (s.external_key=$8 OR s.platform_code||':'||s.external_key=lower($8)
+    OR s.source_url=$8)
  ))
 ), page AS (
- SELECT public_id,source,position FROM matching WHERE public_id>$6::text
+ SELECT public_id,source,position FROM matching WHERE public_id>$9::text
  ORDER BY public_id LIMIT 31
 )
 SELECT (SELECT count(*) FROM automatic)::bigint AS automatic,
- cardinality($1::text[])::integer AS manual,
- cardinality($2::text[])::integer AS excluded,
+ (SELECT count(*) FROM combined WHERE source='manual')::integer AS manual,
+ (SELECT count(*) FROM combined WHERE public_id=ANY($1::text[]))::integer AS excluded,
  count(*)::bigint AS effective,
  count(*) FILTER (WHERE published AND content_rating='sfw')::bigint AS sfw,
  count(*) FILTER (WHERE published AND content_rating='nsfw')::bigint AS nsfw,
@@ -67,9 +69,12 @@ FROM effective
 `
 
 type CollectionCompositionPageParams struct {
-	ManualIds    []string `json:"manual_ids"`
 	ExcludedIds  []string `json:"excluded_ids"`
 	RuleCodes    []string `json:"rule_codes"`
+	RuleAll      []string `json:"rule_all"`
+	RuleExclude  []string `json:"rule_exclude"`
+	Legacy       bool     `json:"legacy"`
+	ManualIds    []string `json:"manual_ids"`
 	MemberSource string   `json:"member_source"`
 	Keyword      string   `json:"keyword"`
 	AfterID      string   `json:"after_id"`
@@ -88,9 +93,12 @@ type CollectionCompositionPageRow struct {
 
 func (q *Queries) CollectionCompositionPage(ctx context.Context, arg CollectionCompositionPageParams) (CollectionCompositionPageRow, error) {
 	row := q.db.QueryRow(ctx, collectionCompositionPage,
-		arg.ManualIds,
 		arg.ExcludedIds,
 		arg.RuleCodes,
+		arg.RuleAll,
+		arg.RuleExclude,
+		arg.Legacy,
+		arg.ManualIds,
 		arg.MemberSource,
 		arg.Keyword,
 		arg.AfterID,

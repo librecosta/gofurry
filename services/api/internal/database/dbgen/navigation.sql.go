@@ -226,17 +226,20 @@ WITH scored AS MATERIALIZED (
   CASE WHEN $10::text='available' THEN s.discoverable ELSE s.operating_status=$10 END)
  AND (cardinality($11::text[])=0 OR s.primary_category=ANY($11::text[])
   OR s.secondary_categories && $11::text[])
- AND (cardinality($12::text[])=0 OR s.navigation_tags && $12::text[])
- AND (cardinality($13::text[])=0 OR EXISTS (
+ AND ($12::text='' OR s.content_rating=$12::text)
+ AND s.navigation_tags @> $13::text[]
+ AND NOT s.navigation_tags && $14::text[]
+ AND (cardinality($15::text[])=0 OR s.navigation_tags && $15::text[])
+ AND (cardinality($16::text[])=0 OR EXISTS (
   SELECT 1 FROM sites i WHERE i.id=s.id
-   AND i.supported_languages && $13::text[]))
+   AND i.supported_languages && $16::text[]))
  AND ($5::text='' OR f.site_id IS NOT NULL)
 ), anchor AS MATERIALIZED (
  SELECT id, public_id, metric, name_key FROM scored WHERE public_id=$1::text
 ), page AS (
  SELECT a.id, a.public_id, a.metric, a.name_key FROM scored a LEFT JOIN anchor b ON true
  WHERE $1::text='' OR a.metric<b.metric OR (a.metric=b.metric AND (a.name_key,a.public_id)>(b.name_key,b.public_id))
- ORDER BY a.metric DESC,a.name_key,a.public_id LIMIT $14
+ ORDER BY a.metric DESC,a.name_key,a.public_id LIMIT $17
 )
 SELECT (SELECT count(*) FROM scored)::bigint AS total, ($1::text='' OR EXISTS(SELECT 1 FROM anchor))::boolean AS cursor_valid,
  coalesce(jsonb_agg(jsonb_build_object(
@@ -263,6 +266,9 @@ type NavigationDirectoryParams struct {
 	Hostname        string   `json:"hostname"`
 	OperatingStatus string   `json:"operating_status"`
 	Categories      []string `json:"categories"`
+	Rating          string   `json:"rating"`
+	TagsAll         []string `json:"tags_all"`
+	TagsExclude     []string `json:"tags_exclude"`
 	Tags            []string `json:"tags"`
 	Languages       []string `json:"languages"`
 	PageSize        int32    `json:"page_size"`
@@ -287,6 +293,9 @@ func (q *Queries) NavigationDirectory(ctx context.Context, arg NavigationDirecto
 		arg.Hostname,
 		arg.OperatingStatus,
 		arg.Categories,
+		arg.Rating,
+		arg.TagsAll,
+		arg.TagsExclude,
 		arg.Tags,
 		arg.Languages,
 		arg.PageSize,
