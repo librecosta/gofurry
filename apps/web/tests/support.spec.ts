@@ -99,6 +99,7 @@ test('personal queue and official reply use the signed session', async ({ page }
   )
   await page.route('**/api/v1/me/notifications**', (r) => r.fulfill({ json: { unread: false, items: [] } }))
   let reply = ''
+  let filter: { q: string; kind?: string } | undefined
   await page.route('**/api/v1/support/files', r=>{
   const data=r.request().postDataBuffer()!
   expect(data.subarray(8,12).toString()).toBe('WEBP')
@@ -116,9 +117,18 @@ test('personal queue and official reply use the signed session', async ({ page }
       expect(data.revision).toBe(2)
       return r.fulfill({ json: item })
     }
-    return r.fulfill({ json: data.id ? thread : { items: [item], more: false } })
+    if (!data.id) filter = { q: data.q, kind: data.kind }
+    return r.fulfill({ json: data.id ? thread : { items: [item], total: 1, more: false } })
   })
   await page.goto('/zh/support/tickets')
+  await page.getByRole('button', { name: '知道了' }).click()
+  await expect(page).toHaveURL(/\/zh\/account\/tickets$/)
+  await page.getByRole('tab', { name: '反馈' }).click()
+  const search = page.getByRole('searchbox', { name: '搜索工单' })
+  await search.fill('10428')
+  await search.press('Enter')
+  await expect.poll(() => filter).toEqual({ q: '10428', kind: 'feedback' })
+  await expect(page).toHaveURL(/\/zh\/account\/tickets\?kind=feedback$/)
   await page.getByRole('link', { name: /10428/ }).click()
   await expect(page.getByText('GoFurry 官方')).toBeVisible()
   const png = await page.evaluate(() => {
@@ -138,6 +148,9 @@ test('personal queue and official reply use the signed session', async ({ page }
   await page.getByLabel('补充信息', { exact: true }).fill('Chromium')
   await page.getByRole('button', { name: '发送回复' }).click()
   await expect.poll(() => reply).toBe('Chromium')
+  await page.getByRole('button', { name: '返回', exact: true }).click()
+  await expect(search).toHaveValue('10428')
+  await expect(page.getByRole('tab', { name: '反馈' })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('locked links offer only a private link report and never request media', async ({page})=>{

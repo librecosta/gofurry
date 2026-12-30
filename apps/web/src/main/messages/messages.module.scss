@@ -167,11 +167,6 @@
 .scroll {
   flex: 1;
   min-height: 0;
-  --focus-indicator: var(--focus-ring);
-  --scrollbar-track: transparent;
-  --scrollbar-thumb: color-mix(in srgb, var(--text-muted) 32%, transparent);
-  --scrollbar-thumb-hover: color-mix(in srgb, var(--text-muted) 58%, transparent);
-  --scrollbar-thumb-active: var(--text-secondary);
   > [role='region'] {
     overscroll-behavior: contain;
     overflow-anchor: none;

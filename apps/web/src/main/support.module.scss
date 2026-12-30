@@ -1,7 +1,9 @@
-.page {
-  max-width: 780px;
-  margin-inline: auto;
-  padding-block: var(--space-24) var(--space-48);
+.page,.embedded {
+  &.page {
+    max-width: 780px;
+    margin-inline: auto;
+    padding-block: var(--space-24) var(--space-48);
+  }
   overflow-wrap: anywhere;
   line-height: 1.6;
   h1 {

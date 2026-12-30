@@ -25,7 +25,7 @@ async function fixture(page: Page) {
     if (req.method() === 'POST') {
       const action = req.postDataJSON()
       writes.push(action)
-      if (action.action === 'preferences') updates = action.updates
+      if (action.action === 'preferences' && action.field === 'updates') updates = action.enabled
       if (action.action === 'delete') deleted = true
       if (action.action.startsWith('read')) read = true
       return r.fulfill({ status: 204 })
@@ -120,7 +120,7 @@ for (const path of ['/account', '/workspace/', '/start/']) {
     })
     await expect(support).toHaveAttribute(
       'href',
-      path === '/account' ? /\/support\/tickets$/ : /\/support\?from=/,
+      path === '/account' ? /\/account\/tickets$/ : /\/support\?from=/,
     )
     await expect(favorite).toBeDisabled()
     await expect(overview).toHaveAttribute('href', '/workspace/')
@@ -212,11 +212,11 @@ test('account-only details and cloud preferences', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Delete message' }).click()
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(page.getByText('No messages')).toBeVisible()
-  await page.goto('/account')
-  await page.getByRole('checkbox', { name: 'Product updates' }).click()
+  await page.goto('/account/preferences?tab=messages')
+  await page.getByRole('switch', { name: 'Product updates' }).click()
   await expect
     .poll(() => writes)
-    .toContainEqual({ action: 'preferences', announcements: true, updates: false })
+    .toContainEqual({ action: 'preferences', field: 'updates', enabled: false })
 })
 
 test('guest has no notification request', async ({ page }) => {

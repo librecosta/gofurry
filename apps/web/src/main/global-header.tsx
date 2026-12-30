@@ -1,6 +1,6 @@
 import '@gofurry/account/notifications.css'
 import { cx } from '../styles/classes'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createContext, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { BrowsersIcon } from '@phosphor-icons/react/dist/ssr/Browsers'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
@@ -50,7 +50,7 @@ const languages = [
   { value: 'zh', label: <span lang="zh-Hans">简体中文</span> },
 ] as const
 
-type HeaderPreferences = {
+export type HeaderPreferences = {
   locale: Locale
   appearance: ThemePreference
   contentPreference: MainContentPreference
@@ -58,7 +58,7 @@ type HeaderPreferences = {
   onStoreChange?: () => void
   onAppearanceChange: (appearance: ThemePreference) => void
   onContentPreferenceChange: (preference: MainContentPreference) => void
-  onConfirmNSFW?: (trigger: HTMLButtonElement) => void
+  onConfirmNSFW?: (trigger: HTMLElement | null) => void
 }
 
 export function GlobalHeader({ channel, account, onLogout, signingOut, ...preferences }: HeaderPreferences & { channel?: MainChannel; account?: AccountEntry; onLogout?: () => void; signingOut?: boolean }) {
@@ -153,13 +153,6 @@ export function GlobalHeader({ channel, account, onLogout, signingOut, ...prefer
   const settings = <HeaderPreferencesPanel {...preferences} closePreferences={() => {
     setPanel(null)
     return preferencesButton.current
-  }} onContentPreferenceChange={next => {
-    if (next === 'NSFW' && preferences.onConfirmNSFW && preferences.contentPreference === 'SFW') {
-      setPanel(null)
-      if (preferencesButton.current) preferences.onConfirmNSFW(preferencesButton.current)
-    } else {
-      preferences.onContentPreferenceChange(next)
-    }
   }} />
   return <header ref={masthead} className={styles.header} lang={lang}>
     <PageContainer className={cx(styles.row, account && !account.profile && styles.withSignIn)}>
@@ -234,9 +227,11 @@ function headerPopoverOffset({ side }: { side: string }) {
   return side === 'bottom' && window.matchMedia('(max-width: 767.98px)').matches ? 6 + 8 + 40 : 6
 }
 
-function HeaderPreferencesPanel({
+export const BrowserPreferences = createContext<HeaderPreferences | null>(null)
+
+export function HeaderPreferencesPanel({
   locale, appearance, contentPreference, onLocaleChange, onAppearanceChange, onContentPreferenceChange, onStoreChange,
-  closePreferences,
+  closePreferences, onConfirmNSFW,
 }: HeaderPreferences & { closePreferences: () => HTMLElement | null }) {
   const links = useLinkPreference(locale)
   const region = useStoreRegion()
@@ -253,7 +248,12 @@ function HeaderPreferencesPanel({
     </div>
     <div className={styles.preference}>
       <span>{copy.content}</span>
-      <SegmentedControl label={copy.content} choices={contentModes} value={contentPreference} onChange={onContentPreferenceChange} />
+      <SegmentedControl label={copy.content} choices={contentModes} value={contentPreference} onChange={next => {
+        if (next === 'NSFW' && onConfirmNSFW && contentPreference === 'SFW') {
+          const button = closePreferences()
+          onConfirmNSFW(button)
+        } else onContentPreferenceChange(next)
+      }} />
     </div>
     <SelectField label={locale === 'zh' ? '商店区域' : 'Store region'} value={region}
       options={[{ value: 'auto', label: locale === 'zh' ? '自动（根据语言）' : 'Automatic (Based on language)' },

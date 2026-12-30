@@ -45,12 +45,12 @@ func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uui
 		return jsontext.Value(b), err
 	}
 	var req struct {
-		Source        string      `json:"source"`
-		Action        string      `json:"action"`
-		IDs           []uuid.UUID `json:"ids"`
-		Through       int64       `json:"through"`
-		Announcements *bool       `json:"announcements"`
-		Updates       *bool       `json:"updates"`
+		Source  string      `json:"source"`
+		Action  string      `json:"action"`
+		IDs     []uuid.UUID `json:"ids"`
+		Through int64       `json:"through"`
+		Field   string      `json:"field"`
+		Enabled *bool       `json:"enabled"`
 	}
 	if !c.Is("json") || len(c.Body()) > 8192 || json.Unmarshal(c.Body(), &req, json.RejectUnknownMembers(true)) != nil {
 		return nil, invalid
@@ -77,10 +77,10 @@ func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uui
 		return nil, invalid
 	}
 	if req.Action == "preferences" {
-		if req.Announcements == nil || req.Updates == nil {
+		if req.Enabled == nil || (req.Field != "announcements" && req.Field != "updates") || !singlePreference(c.Body(), false) {
 			return nil, invalid
 		}
-		return nil, q.SetInboxPreferences(ctx, dbgen.SetInboxPreferencesParams{Owner: owner, Announcements: *req.Announcements, Updates: *req.Updates})
+		return nil, q.SetInboxPreferences(ctx, dbgen.SetInboxPreferencesParams{Owner: owner, Field: req.Field, Enabled: *req.Enabled})
 	}
 	switch req.Action {
 	case "read", "delete":
@@ -99,4 +99,19 @@ func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uui
 		return nil, fiber.NewError(404, "notification_not_found")
 	}
 	return nil, err
+}
+
+// Both decoders reject unknown members and duplicate keys. Exclude fields
+// belonging to other commands, including legacy multi-setting snapshots.
+func singlePreference(body []byte, localized bool) bool {
+	var fields map[string]jsontext.Value
+	if json.Unmarshal(body, &fields) != nil {
+		return false
+	}
+	for key := range fields {
+		if key != "action" && key != "field" && key != "enabled" && !(localized && key == "locale") {
+			return false
+		}
+	}
+	return true
 }

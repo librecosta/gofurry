@@ -1,6 +1,7 @@
+import { accountPath, guestTicketPath } from '@gofurry/account/profile'
 import { useState } from 'react'
 import { request, type Self } from '@gofurry/account/client'
-import { Button } from '../ui/actions'
+import { Button, ButtonLink } from '../ui/actions'
 import { Dialog } from '../ui/dialogs'
 import { Textarea } from '../ui/fields'
 import { SelectField } from '../ui/picker-fields'
@@ -107,9 +108,10 @@ export function ReportDialog({
               </>
             )}
             <p>
-              <a href={(z ? '/zh' : '') + '/support/tickets/' + receipt.id} rel="noreferrer">
+              <ButtonLink variant="secondary" size="compact" rel="noreferrer"
+                href={receipt.guest ? guestTicketPath(z ? 'zh' : 'en', receipt.id) : accountPath(z ? 'zh' : 'en', 'tickets', receipt.id)}>
                 {z ? '查看工单' : 'View ticket'}
-              </a>
+              </ButtonLink>
             </p>
           </div>
         ) : (

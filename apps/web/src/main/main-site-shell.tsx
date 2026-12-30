@@ -12,7 +12,7 @@ import { defaultLocale, localizedPath, type Locale } from '../locale-path'
 import { usePreferences } from '../preferences'
 import { ChannelNavigation } from './channel-navigation'
 import { GlobalFooter } from './global-footer'
-import { GlobalHeader } from './global-header'
+import { GlobalHeader, BrowserPreferences, type HeaderPreferences } from './global-header'
 import { DocumentScrollGauge } from './ui/document-scroll-gauge'
 import { NavigationProgressBar } from './ui/navigation-progress-bar'
 import { PageContainer } from './ui/page-container'
@@ -39,7 +39,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const path = localizedPath(pathname, defaultLocale())
   const legalPage = ['/terms', '/privacy', '/legal'].includes(path)
   const section = path.split('/')[1]
-  const messages = section === 'messages'
+  const workspace = section === 'messages' || section === 'account'
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
   const links = useMatches({ select: matches => matches[matches.length - 1]?.links })
@@ -74,7 +74,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     window.history.replaceState(window.history.state, '', window.location.pathname + search + window.location.hash)
   }, [])
 
-  const trigger = useRef<HTMLButtonElement>(null)
+  const trigger = useRef<HTMLElement>(null)
   const [unlock, setUnlock] = useState<{ destination?: URL; settings?: boolean }>()
   useEffect(() => setUnlock(undefined), [location.href])
   const requestUnlock: UnlockRequest = (button, destination) => {
@@ -217,22 +217,25 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     }
   }, [contentExpiresAt, contentPreference, renewalExpiresAt, renewing, store, router])
 
+  const controls: HeaderPreferences = {
+    locale, appearance: preferences.themePreference, contentPreference,
+    onLocaleChange: changeLanguage, onAppearanceChange: preferences.setTheme,
+    onStoreChange: () => contentChannel.current?.postMessage(null),
+    onContentPreferenceChange: next => { if (next !== contentPreference) void changeContent({ mode: next }) },
+    onConfirmNSFW: contentExpiresAt ? undefined : button => {
+      trigger.current = button
+      setUnlock({ settings: true })
+    },
+  }
   return <ExternalLinks locale={locale} dialog={ExternalLinkDialog} privateReferrer={contentPreference === 'NSFW'}>
-    <div className={styles.shell} data-messages={messages || undefined}>
+    <div className={styles.shell} data-workspace={workspace || undefined}>
       <NavigationProgressBar />
-      <GlobalHeader account={account.entry} onLogout={logout} signingOut={signingOut} channel={channel} locale={locale} appearance={preferences.themePreference}
-        contentPreference={contentPreference} onLocaleChange={changeLanguage}
-        onAppearanceChange={preferences.setTheme} onStoreChange={() => contentChannel.current?.postMessage(null)}
-        onContentPreferenceChange={next => { if (next !== contentPreference) void changeContent({ mode: next }) }}
-        onConfirmNSFW={contentExpiresAt ? undefined : button => {
-          trigger.current = button
-          setUnlock({ settings: true })
-        }} />
+      <GlobalHeader account={account.entry} onLogout={logout} signingOut={signingOut} channel={channel} {...controls} />
       <ChannelNavigation pathname={pathname} locale={locale} />
       <main className={styles.content} data-channel={channel}>
-        <PageContainer><ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}>{children}</CurrentAccount.Provider></ContentAccess></PageContainer>
+        <PageContainer><ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}><BrowserPreferences value={controls}>{children}</BrowserPreferences></CurrentAccount.Provider></ContentAccess></PageContainer>
       </main>
-      {!messages && <><GlobalFooter locale={locale} />
+      {!workspace && <><GlobalFooter locale={locale} />
       <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
         compactEdge={path === '/games/directory' || path === '/games/collections'} /></>}
     </div>

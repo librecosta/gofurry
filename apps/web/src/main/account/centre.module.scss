@@ -138,3 +138,14 @@
   }
   .actions { margin-block-start: var(--space-16); }
 }
+
+.centre[data-part] {
+ padding-block:0;
+ &[data-part=gate]{padding-block:36px 16px;text-align:start;}
+ .actions {display:grid; justify-content:stretch;justify-items:start;gap:10px;}
+ .danger{width:100%;padding-top:20px;margin-top:18px;border-top:1px solid var(--divider);}
+ .remove{margin-inline-start:-8px;}
+ .security{display:grid;gap:24px;}
+ p{font-size:14px;line-height:1.6}
+ .security p,.danger p{margin-top:10px}
+}

@@ -1,5 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
-import { createLink, Link } from '@tanstack/react-router'
+import { accountPath, guestTicketPath } from '../account/profile'
+import { useListLocation, useTicketOrigin } from './account/location'
+import { createLink, Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { CurrentAccount, signIn } from '../account/current'
 import { Publisher } from '@gofurry/account/notifications'
 import { useCopy } from '../use-copy'
@@ -34,12 +36,12 @@ import styles from './support.module.scss'
 
 const BackLink = createLink(ButtonLink)
 
-type Mode = 'new' | 'list' | 'detail'
+type Mode = 'new' | 'detail'
 function useLabels() {
   const { locale } = usePreferences()
   const i = locale === 'zh' ? 0 : 1
   const home = (i ? '' : '/zh') + '/support'
-  const list = home + '/tickets'
+  const list = accountPath(locale, 'tickets')
   const date = (value: string) =>
     new Date(value).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
   const options = (choices: Record<string, string[]>) =>
@@ -63,13 +65,16 @@ export function Support({ mode, id = '' }: { mode: Mode; id?: string }) {
   return (
     <section className={styles.page}>
       <header className={styles.header}>
-        <h1>{mode === 'new' ? feedback : mode === 'list' ? mine : i ? 'Ticket details' : '工单详情'}</h1>
-        {mode !== 'detail' ? <ReturnToHub /> : !entry.checking && (
-          <BackLink variant="ghost" size="compact" to={session ? list : home}
-            state={state => ({ ...state, ticketList: session && typeof window !== 'undefined' ? history.state?.ticketList : undefined })}>
-            <ArrowLeftIcon size={16} aria-hidden />
-            {session ? mine : feedback}
-          </BackLink>
+        <h1>{mode === 'new' ? feedback : i ? 'Ticket details' : '工单详情'}</h1>
+        {mode !== 'detail' ? (
+          <ReturnToHub />
+        ) : (
+          !entry.checking && (
+            <BackLink variant="ghost" size="compact" to={session ? list : home}>
+              <ArrowLeftIcon size={16} aria-hidden />
+              {session ? mine : feedback}
+            </BackLink>
+          )
         )}
       </header>
       {entry.checking ? (
@@ -100,12 +105,6 @@ function Content({ session, mode, id }: { session?: string; mode: Mode; id: stri
   })
   const auth = guest ? { guest } : { session }
   if (mode === 'new') return <Composer auth={auth} />
-  if (mode === 'list')
-    return session ? (
-      <Tickets session={session} />
-    ) : (
-      <Button onClick={() => signIn()}>{i ? 'Sign in to view' : '登录后查看'}</Button>
-    )
   if (!guest && (!session || enterCode))
     return (
       <form
@@ -227,37 +226,50 @@ function TicketHeading({ ticket, outcome = ticket.outcome }: { ticket: Ticket; o
   )
 }
 
+export function AccountTickets({ id }: { id?: string }) {
+  const { entry } = useContext(CurrentAccount)!
+  const session = entry.session!
+  return (
+    <div className={styles.embedded}>
+      {id ? <Thread key={id} auth={{ session }} id={id} /> : <Tickets session={session} />}
+    </div>
+  )
+}
+
 function Tickets({ session }: { session: string }) {
   const { list, i, date, options } = useLabels()
   const uid = useContext(CurrentAccount)?.entry.profile?.uid
-  const [initial] = useState(() => {
-    const prior = history.state?.ticketList
-    return uid && prior?.uid === uid ? prior : undefined
-  })
-  const [page, go] = useState<number>(initial?.page ?? 1)
-  const [status, setStatus] = useState<string>(initial?.status ?? 'all')
-  const [term, setTerm] = useState<string>(initial?.q ?? '')
-  const [q, search] = useState<string>(term)
-  useEffect(() => {
-    history.replaceState({ ...history.state, ticketList: { page, q, status, uid } }, '')
-  }, [page, q, status, uid])
-  const result = useView<Page>(
-    { session },
-    { index: page, q, status: status === 'all' ? '' : status },
-  )
+  const origin = useTicketOrigin(uid)
+  const { page, index, query, go, change } = useListLocation('tickets')
+  const status = String(query.status ?? 'all')
+  const location = useLocation()
+  const navigate = useNavigate()
+  const prior = (location.state as { ticketSearch?: { uid: number; q: string } }).ticketSearch
+  const q = prior && prior.uid === uid && typeof prior.q === 'string' ? prior.q : ''
+  const [term, setTerm] = useState(q)
+  useEffect(() => setTerm(q), [q, location.state.__TSR_key])
+  function search(value: string) {
+    void navigate({
+      to: '.',
+      search: { ...query, page: undefined },
+      state: state => ({ ...state, ticketSearch: { uid, q: value } }),
+      resetScroll: false,
+    })
+  }
+  const result = useView<Page>({ session }, { index, q, kind: query.kind, status: query.status })
   const { error, reload } = result
   const data = result.data ?? result.previous
   const loading = !result.data && !error
   useEffect(() => {
-    if (result.data && page > 1 && !result.data.items.length) go(Math.max(1, Math.ceil(result.data.total / 20)))
+    if (result.data && page > 1 && !result.data.items.length)
+      go(Math.max(1, Math.ceil(result.data.total / 20)), true)
   }, [result.data, page])
   return (
     <>
       <form
         className={styles.pair}
-        onSubmit={(e) => {
+        onSubmit={e => {
           e.preventDefault()
-          go(1)
           search(term)
         }}
       >
@@ -270,24 +282,31 @@ function Tickets({ session }: { session: string }) {
             open: states.open,
             in_progress: states.in_progress,
             waiting: states.waiting,
+            resolved: states.resolved,
+            closed: states.closed,
+            cancelled: states.cancelled,
             done: ['已解决、关闭或取消', 'Completed'],
           })}
-          onValueChange={(v) => {
-            setStatus(v || 'all')
-            go(1)
+          onValueChange={v => {
+            change({ status: v === 'all' ? undefined : (v ?? undefined) })
           }}
         />
         <SearchField
           label={i ? 'Search tickets' : '搜索工单'}
           hideLabel
+          onKeyDown={event => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              event.currentTarget.form?.requestSubmit()
+            }
+          }}
           placeholder={i ? 'Title or number, press Enter' : '按标题或编号搜索，回车确认'}
           value={term}
           clearLabel={i ? 'Clear' : '清空'}
-          onValueChange={(v) => {
+          onValueChange={v => {
             setTerm(v)
             if (!v) {
               search('')
-              go(1)
             }
           }}
         />
@@ -296,17 +315,22 @@ function Tickets({ session }: { session: string }) {
         <Load error={error} reload={reload} />
       ) : (
         <>
-          {!data.items.length && (
-            <EmptyState title={i ? 'No matching tickets' : '暂无符合条件的工单'} />
-          )}
+          {!data.items.length && <EmptyState title={i ? 'No matching tickets' : '暂无符合条件的工单'} />}
           <div className={styles.stack} aria-busy={loading}>
             {loading && <Spinner label={i ? 'Loading' : '加载中'} />}
-            {data.items.map((t) => (
-              <Link key={t.id} to={list + '/' + t.id} className={styles.item} preload={false}
-                state={state => ({ ...state, ticketList: { page, q, status, uid } })}>
+            {data.items.map(t => (
+              <Link
+                key={t.id}
+                to={list + '/' + t.id}
+                className={styles.item}
+                preload={false}
+                state={state => ({ ...state, ticketSearch: undefined, ...origin })}
+              >
                 <TicketHeading ticket={t} />
                 <div className={styles.actions}>
-                  <small>#{t.number} · {ticketLabel(t, i)}</small>
+                  <small>
+                    #{t.number} · {ticketLabel(t, i)}
+                  </small>
                   <time dateTime={t.updated}>{date(t.updated)}</time>
                 </div>
               </Link>
@@ -328,8 +352,8 @@ function Receipt({
   guest?: string
   back: string
 }) {
-  const { list, i } = useLabels()
-  const href = list + '/' + ticket.id
+  const { locale, i } = useLabels()
+  const href = guest ? guestTicketPath(locale, ticket.id) : accountPath(locale, 'tickets', ticket.id)
   const { busy, copy, status } = useCopy(location.origin + href + (guest ? '\n' + guest : ''))
   return (
     <div className={styles.receipt} role="status">
@@ -361,7 +385,9 @@ function Receipt({
         </>
       )}
       <div className={styles.line}>
-        <a href={href}>{i ? 'View ticket' : '查看工单'} →</a>
+        <ButtonLink variant="secondary" href={href}>
+          {i ? 'View ticket' : '查看工单'}
+        </ButtonLink>
         {back && <a href={back}>{i ? 'Return to page' : '返回原页面'}</a>}
       </div>
     </div>
@@ -516,7 +542,7 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
   )
 }
 
-function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void }) {
+function Thread({ auth, id, reset }: { auth: Auth; id: string; reset?: () => void }) {
   const { i, date, locale } = useLabels()
   const [page, go] = useState(1)
   const { data, error, reload } = useView<Detail>(auth, { id, index: page })
@@ -530,7 +556,7 @@ function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void
     return (
       <>
         <Load error={error} reload={reload} />
-        {!!error && <Button onClick={reset}>{i ? 'Use a guest code' : '使用游客查询码'}</Button>}
+        {!!error && reset && <Button onClick={reset}>{i ? 'Use a guest code' : '使用游客查询码'}</Button>}
       </>
     )
   const active = !['resolved', 'closed', 'cancelled'].includes(data.status)

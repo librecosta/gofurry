@@ -1,4 +1,4 @@
-import { NotificationSettings } from '../inbox'
+import { IdentityDetails } from './overview'
 import { useRef, useState, type RefObject } from 'react'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr/PencilSimple'
@@ -8,7 +8,7 @@ import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowC
 import { accountText, displayName, type AccountState, type Profile } from '../../account/profile'
 import { AccountUID } from '../../account/menu'
 import type { Locale } from '../../locale-path'
-import { CommunitySettings } from '../community/personal'
+
 import { Button, IconButton } from '../ui/actions'
 import { Avatar } from '../../account/avatar'
 import { AvatarEditor } from '../ui/avatar/editor'
@@ -23,6 +23,7 @@ import styles from './centre.module.scss'
 
 type Action = 'restore' | 'logout' | 'remove' | 'recover'
 type Props = {
+  part?: 'profile' | 'security' | 'gate'
   locale: Locale
   state: AccountState
   onLogin?: () => void
@@ -41,7 +42,7 @@ function date(value: string, locale: Locale, precise = false) {
 }
 
 export function PersonalCentre(props: Props) {
-  const { locale, state, onIdentity, onRetry } = props
+  const { locale, state, onIdentity, onRetry, part } = props
   const m = centreText[locale]
   const avatar = useRef<HTMLButtonElement>(null)
   const [action, setAction] = useState<Action>()
@@ -73,13 +74,13 @@ export function PersonalCentre(props: Props) {
     remove: [m.removeTitle, m.removeBody], recover: [m.recoverTitle, m.recoverBody],
   }[action ?? 'logout']
 
-  return <section className={styles.centre} aria-labelledby="account-title">
-    <div className={styles.heading}>
+  return <section className={styles.centre} data-part={part}>
+    {(!part || part === 'gate') && <div className={styles.heading}>
       <h1 tabIndex={-1} id="account-title">{account.account}</h1>
       {state.kind === 'signed' && <Button variant="ghost" size="compact" className={styles.identity} onClick={onIdentity}>
         {m.identity} <ArrowUpRightIcon size={15} aria-hidden="true" />
       </Button>}
-    </div>
+    </div>}
     {state.kind === 'checking' && <Skeleton className={styles.loading} />}
     {state.kind === 'error' && <ErrorState title={state.reason ? m[state.reason] : m.readFailed} action={<Button variant="secondary" onClick={onRetry}>{m.retry}</Button>} />}
     {(state.kind === 'guest' || state.kind === 'expired') && <div className={styles.guest}>
@@ -91,14 +92,23 @@ export function PersonalCentre(props: Props) {
       <Button onClick={event => ask('recover', event.currentTarget)}>{m.recover}</Button>
     </div>}
     {state.kind === 'signed' && <>
-      <ProfileCard key={state.profile.uid} profile={state.profile} locale={locale} onRename={props.onRename}
-        avatar={avatar} onAvatar={props.onAvatar} onRestore={() => ask('restore', avatar.current)} />
-      <CommunitySettings uid={state.profile.uid} />
-      <NotificationSettings />
-      <div className={styles.actions}>
-        <Button variant="secondary" onClick={event => ask('logout', event.currentTarget)}>{m.logout}</Button>
+      {(!part || part === 'profile') && <ProfileCard key={state.profile.uid} profile={state.profile} locale={locale} onRename={props.onRename}
+        avatar={avatar} onAvatar={props.onAvatar} onRestore={() => ask('restore', avatar.current)} />}
+      {part === 'security' && <div className={styles.security}>
+       <IdentityDetails profile={state.profile} locale={locale} />
+       <div>
+        <Button variant="secondary" onClick={onIdentity}>{m.identity}<ArrowUpRightIcon size={16}/></Button>
+        <p>{locale==='zh'?'前往 LibreCosta 管理密码、安全验证和登录设备。':'Manage your password, verification and devices at LibreCosta.'}</p>
+       </div>
+      </div>}
+      {part!=='profile' && <div className={styles.actions}>
+        <Button variant="secondary" onClick={event => ask('logout', event.currentTarget)}>{part ? (locale==='zh'?'退出 GoFurry':'Sign out of GoFurry') : m.logout}</Button>
+        {part && <p>{m.logoutBody}</p>}
+        <div className={styles.danger}>
         <Button variant="ghost" className={styles.remove} onClick={event => ask('remove', event.currentTarget)}>{m.remove}</Button>
-      </div>
+        {part && <p>{locale==='zh'?'仅注销 GoFurry 账户。30 天内可重新登录并取消注销，LibreCosta 账号和其他产品不受影响。':'Close only your GoFurry account. Sign back in within 30 days to cancel. Your LibreCosta account and other products are unaffected.'}</p>}
+        </div>
+      </div>}
     </>}
     <Dialog title={dialog[0]} description={feedback === 'verify' ? m.verifyBody : dialog[1]} closeLabel={m.close}
       control={{ open: !!action, onOpenChange: open => { if (!open && !busy) setAction(undefined) } }} finalFocus={action === 'restore' ? avatar : trigger}

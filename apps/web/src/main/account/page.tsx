@@ -6,7 +6,7 @@ import { localizedPath } from '../../locale-path'
 import { usePreferences } from '../../preferences'
 import { PersonalCentre } from './centre'
 
-export function AccountPage() {
+export function AccountPage({part='gate'}:{part?:'profile'|'security'|'gate'}) {
   const { locale } = usePreferences()
   const navigate = useNavigate()
   const { state, self, refresh, commit } = useContext(CurrentAccount)!
@@ -25,7 +25,7 @@ export function AccountPage() {
     }
   }
 
-  return <PersonalCentre key={tag} locale={locale} state={state}
+  return <PersonalCentre part={part} key={tag} locale={locale} state={state}
     onLogin={() => signIn()} onRetry={refresh} onVerify={() => signIn(true)}
     onIdentity={() => {
       if (self?.authenticated) window.open(self.identity_account_url, '_blank', 'noopener,noreferrer')

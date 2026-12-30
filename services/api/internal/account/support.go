@@ -225,7 +225,10 @@ func (s *Service) Ticket(c fiber.Ctx) error {
 	var err error
 	switch in.Action {
 	case "view":
-		data, err = json.Marshal(fiber.Map{"id": in.ID, "page": in.Index, "q": strings.TrimSpace(in.Q), "status": in.Status})
+		if in.Kind != "" && (in.ID != "" || (in.Kind != "feedback" && in.Kind != "submission")) {
+			return failure(c, 400, "support_invalid")
+		}
+		data, err = json.Marshal(fiber.Map{"id": in.ID, "kind": in.Kind, "page": in.Index, "q": strings.TrimSpace(in.Q), "status": in.Status})
 	case "access":
 		if in.Asset == nil || in.ID == "" {
 			return failure(c, 400, "support_invalid")

@@ -102,11 +102,12 @@ ON CONFLICT(owner,source) DO UPDATE SET
 
 -- name: SetInboxPreferences :exec
 INSERT INTO inbox_preferences(owner,announcements,updates)
-SELECT sqlc.arg(owner)::uuid,CASE WHEN sqlc.arg(announcements)::boolean THEN 0 END,
-    CASE WHEN sqlc.arg(updates)::boolean THEN 0 END
+VALUES(sqlc.arg(owner)::uuid,
+    CASE WHEN sqlc.arg(field)::text='announcements' AND NOT sqlc.arg(enabled)::boolean THEN NULL ELSE 0 END,
+    CASE WHEN sqlc.arg(field)::text='updates' AND NOT sqlc.arg(enabled)::boolean THEN NULL ELSE 0 END)
 ON CONFLICT(owner) DO UPDATE SET
-    announcements=CASE WHEN sqlc.arg(announcements) THEN coalesce(inbox_preferences.announcements,(SELECT last_number FROM inbox_clock)) END,
-    updates=CASE WHEN sqlc.arg(updates) THEN coalesce(inbox_preferences.updates,(SELECT last_number FROM inbox_clock)) END;
+    announcements=CASE WHEN sqlc.arg(field)::text='announcements' THEN CASE WHEN sqlc.arg(enabled)::boolean THEN coalesce(inbox_preferences.announcements,(SELECT last_number FROM inbox_clock)) END ELSE inbox_preferences.announcements END,
+    updates=CASE WHEN sqlc.arg(field)::text='updates' THEN CASE WHEN sqlc.arg(enabled)::boolean THEN coalesce(inbox_preferences.updates,(SELECT last_number FROM inbox_clock)) END ELSE inbox_preferences.updates END;
 
 -- name: DeliveryAdmin :one
 WITH entries AS (

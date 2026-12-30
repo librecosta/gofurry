@@ -54,7 +54,7 @@ export default function ContentUnlockDialog({ locale, acceptedBefore, destinatio
   renewal?: boolean
   onClose: () => void | Promise<void>
   onAccept: (acceptance?: { ageConfirmed: true; termsAccepted: true; termsID: string }) => Promise<void>
-  finalFocus: RefObject<HTMLButtonElement | null>
+  finalFocus: RefObject<HTMLElement | null>
 }) {
   const text = copy[locale]
   const warnings = useLinkPreference(locale)

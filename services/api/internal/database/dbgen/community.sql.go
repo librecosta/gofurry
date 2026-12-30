@@ -72,26 +72,27 @@ func (q *Queries) CommunityRead(ctx context.Context, arg CommunityReadParams) ([
 }
 
 const communitySettings = `-- name: CommunitySettings :exec
-INSERT INTO community_preferences(owner,profile,history,credit,likes) VALUES($1,$2,$3,$4,$5)
- ON CONFLICT(owner) DO UPDATE SET profile=excluded.profile,history=excluded.history,credit=excluded.credit,likes=excluded.likes
+INSERT INTO community_preferences(owner,profile,history,credit,likes)
+VALUES($1::uuid,
+    CASE WHEN $2::text='profile' THEN $3::boolean ELSE true END,
+    CASE WHEN $2::text='history' THEN $3::boolean ELSE false END,
+    CASE WHEN $2::text='credit' THEN $3::boolean ELSE false END,
+    CASE WHEN $2::text='likes' THEN $3::boolean ELSE true END)
+ON CONFLICT(owner) DO UPDATE SET
+    profile=CASE WHEN $2::text='profile' THEN excluded.profile ELSE community_preferences.profile END,
+    history=CASE WHEN $2::text='history' THEN excluded.history ELSE community_preferences.history END,
+    credit=CASE WHEN $2::text='credit' THEN excluded.credit ELSE community_preferences.credit END,
+    likes=CASE WHEN $2::text='likes' THEN excluded.likes ELSE community_preferences.likes END
 `
 
 type CommunitySettingsParams struct {
 	Owner   uuid.UUID `json:"owner"`
-	Profile bool      `json:"profile"`
-	History bool      `json:"history"`
-	Credit  bool      `json:"credit"`
-	Likes   bool      `json:"likes"`
+	Field   string    `json:"field"`
+	Enabled bool      `json:"enabled"`
 }
 
 func (q *Queries) CommunitySettings(ctx context.Context, arg CommunitySettingsParams) error {
-	_, err := q.db.Exec(ctx, communitySettings,
-		arg.Owner,
-		arg.Profile,
-		arg.History,
-		arg.Credit,
-		arg.Likes,
-	)
+	_, err := q.db.Exec(ctx, communitySettings, arg.Owner, arg.Field, arg.Enabled)
 	return err
 }
 

@@ -121,6 +121,27 @@ func TestCommunityLifecycle(t *testing.T) {
 	run(accept, b)
 	run(accept, b)
 	check("count(*)=2 from contribution_links where ticket=$1", key)
+	check(`community_read($1,'','{"action":"contributions","page":0,"kind":"game"}') @> '{"all":1,"sites":1,"total":0}'`, a)
+	check(`community_read($1,'','{"action":"contributions","page":0,"kind":"site"}') @> '{"all":1,"total":1}'`, a)
+	check(`support_view($1,NULL,false,'{"kind":"submission","status":"done","q":"Site"}')->>'total'='1'`, a)
+	check(`support_view($1,NULL,false,'{"kind":"feedback"}')->>'total'='0'`, a)
+	patch := func(field string, enabled bool) {
+		t.Helper()
+		if err := q.CommunitySettings(ctx, dbgen.CommunitySettingsParams{Owner: a, Field: field, Enabled: enabled}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	patch("profile", false)
+	patch("likes", false)
+	check("NOT profile AND NOT likes AND credit FROM community_preferences WHERE owner=$1", a)
+	patch("credit", false)
+	patch("history", true)
+	check("NOT credit AND history AND NOT profile FROM community_preferences WHERE owner=$1", a)
+	check("profile AND likes AND credit AND NOT history FROM community_preferences WHERE owner=$1", b)
+	patch("history", false)
+	patch("profile", true)
+	patch("credit", true)
+	patch("likes", true)
 	const messages = `message_page($1,'{"source":"submission","direction":"","locale":"en"}')`
 	check("jsonb_array_length("+messages+"#>'{items,0,targets}')=2 AND "+messages+"::text NOT LIKE '%Private details%'", a)
 	check("jsonb_array_length("+messages+"->'items')=0", b)

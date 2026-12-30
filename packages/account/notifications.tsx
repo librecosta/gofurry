@@ -1,5 +1,5 @@
 import { useState, useEffect, useSyncExternalStore } from 'react'
-import { accountText } from './profile'
+import { accountPath, accountText } from './profile'
 import { BellIcon, StarIcon, SquaresFourIcon, ShieldCheckIcon, SealCheckIcon } from '@phosphor-icons/react'
 import { request, write } from './client'
 
@@ -53,12 +53,11 @@ export const inboxPath = (l: Locale) => (l === 'zh' ? '/zh' : '') + '/messages'
 export function destination(n: Notice, l: Locale) {
   if (n.topic === 'community')
     return (
-      (l === 'zh' ? '/zh' : '') +
-      '/my-reviews' +
+      accountPath(l, 'reviews') +
       (n.community ? '?review=' + encodeURIComponent(n.community) : '')
     )
   if (n.topic === 'governance') return '/workspace/shares/'
-  if (n.topic === 'ticket' && n.ticket) return (l === 'zh' ? '/zh' : '') + '/support/tickets/' + n.ticket
+  if (n.topic === 'ticket' && n.ticket) return accountPath(l, 'tickets', n.ticket)
   if (n.topic === 'storage') return '/workspace/settings/data/'
   if (n.slug)
     return (l === 'zh' ? '/zh' : '') + (n.kind === 'article' ? '/articles/' : '/announcements/') + n.slug

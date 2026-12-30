@@ -40,9 +40,8 @@ type communityRequest struct {
 	Spoiler    bool       `json:"spoiler"`
 	Revision   int64      `json:"revision"`
 	Credit     *bool      `json:"credit"`
-	Profile    *bool      `json:"profile"`
-	History    *bool      `json:"history"`
-	Likes      *bool      `json:"likes"`
+	Field      string     `json:"field"`
+	Enabled    *bool      `json:"enabled"`
 	Token      *uuid.UUID `json:"token"`
 	Identifier string     `json:"identifier"`
 	Name       string     `json:"name"`
@@ -64,7 +63,7 @@ func (r *communityRequest) valid() bool {
 	}
 	entity := r.Kind == "site" || r.Kind == "game"
 	switch r.Action {
-	case "settings", "contributions":
+	case "settings":
 		return true
 	case "messages":
 		if r.Source != "" && !messageSource(r.Source) {
@@ -74,7 +73,7 @@ func (r *communityRequest) valid() bool {
 			return r.Cursor == 0 && r.Stamp == nil
 		}
 		return r.Source != "" && r.Message == nil && r.Cursor > 0 && r.Stamp != nil && (r.Direction == "older" || r.Direction == "newer")
-	case "mine":
+	case "mine", "contributions":
 		return r.Kind == "" || entity
 	case "profile", "history":
 		return r.UID > 0
@@ -83,7 +82,7 @@ func (r *communityRequest) valid() bool {
 	case "summary", "reviews", "contributors":
 		return entity && r.Target != "" && slices.Contains([]string{"", "latest", "oldest", "popular"}, r.Sort)
 	case "preferences":
-		return r.Credit != nil && r.History != nil && r.Likes != nil && r.Profile != nil
+		return r.Enabled != nil && slices.Contains([]string{"profile", "history", "credit", "likes"}, r.Field)
 	case "credit":
 		return r.ID != "" && r.Credit != nil
 	case "save":
@@ -147,7 +146,8 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 			return fiber.ErrForbidden
 		}
 		var r communityRequest
-		if !c.Is("json") || len(c.BodyRaw()) > 32<<10 || json.Unmarshal(c.BodyRaw(), &r, json.RejectUnknownMembers(true)) != nil || !r.valid() {
+		if !c.Is("json") || len(c.BodyRaw()) > 32<<10 || json.Unmarshal(c.BodyRaw(), &r, json.RejectUnknownMembers(true)) != nil || !r.valid() ||
+			(r.Action == "preferences" && !singlePreference(c.BodyRaw(), true)) {
 			return failure(c, 400, "support_invalid")
 		}
 		data, err := json.Marshal(r)
@@ -225,7 +225,7 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 			var e error
 			switch r.Action {
 			case "preferences":
-				e = q.CommunitySettings(ctx, dbgen.CommunitySettingsParams{Owner: id, Profile: *r.Profile, History: *r.History, Credit: *r.Credit, Likes: *r.Likes})
+				e = q.CommunitySettings(ctx, dbgen.CommunitySettingsParams{Owner: id, Field: r.Field, Enabled: *r.Enabled})
 			case "credit":
 				var n int64
 				n, e = q.ContributionCredit(ctx, dbgen.ContributionCreditParams{Person: id, Ticket: r.ID, Credit: *r.Credit})

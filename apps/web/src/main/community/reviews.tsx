@@ -1,6 +1,7 @@
+import { accountPath } from '@gofurry/account/profile'
 import { useEffect, useState } from 'react'
 import { LoadingRegion, EmptyState, Spinner } from '../ui/feedback'
-import { useLocation } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import { Button } from '../ui/actions'
 import { TargetImage } from './target'
 import { ThumbsUpIcon } from '@phosphor-icons/react/dist/ssr/ThumbsUp'
@@ -136,7 +137,7 @@ export function ReviewText({ review: r }: { review: Review }) {
   )
 }
 function Report({ id, cancel }: { id: string; cancel: () => void }) {
-  const { t, root, zh } = useCommunity()
+  const { t, zh } = useCommunity()
   const [category, choose] = useState('spam'),
     [body, set] = useState(''),
     [token] = useState(() => crypto.randomUUID())
@@ -180,7 +181,7 @@ function Report({ id, cancel }: { id: string; cancel: () => void }) {
                 body: body.trim() || t('请核实这篇评测。', 'Please check this review.'),
                 category,
               },
-              r => location.assign(root + '/support/tickets/' + r.id),
+              r => location.assign(accountPath(zh ? 'zh' : 'en', 'tickets', r.id)),
             )
           }
         >
@@ -546,10 +547,10 @@ export function PersonalReview({
   const { locale } = useCommunity()
   return (
     <article className={s.record} id={'review-' + item.id}>
-      <a className={s.entity} href={targetURL(item.target, locale) + '?tab=reviews&review=' + item.id}>
+      <Link className={s.entity} to={targetURL(item.target, locale)} search={{tab:'reviews',review:item.id}}>
         <TargetImage item={item.target} base={base} />
         {item.target.name}
-      </a>
+      </Link>
       {history ? (
         <>
           <time>{new Date(item.created).toLocaleDateString(locale)}</time>

@@ -1,23 +1,22 @@
 import { ChatTextIcon } from '@phosphor-icons/react/dist/ssr/ChatText'
 import { ThumbsUpIcon } from '@phosphor-icons/react/dist/ssr/ThumbsUp'
 import { ThumbsDownIcon } from '@phosphor-icons/react/dist/ssr/ThumbsDown'
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { StackIcon } from '@phosphor-icons/react/dist/ssr/Stack'
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
-import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
+import { accountPath } from '../../account/profile'
+import { CurrentAccount } from '../../account/current'
+import { useListLocation, useTicketOrigin } from '../account/location'
 import { Tag } from '../ui/data-display'
 import { AccountPages } from '../support-navigation'
 import { EmptyState, ErrorState, LoadingRegion, Spinner } from '../ui/feedback'
 import { TargetImage } from './target'
-import { useLocation, useNavigate } from '@tanstack/react-router'
-import { Button, ButtonLink } from '../ui/actions'
-import { Checkbox, Switch } from '../ui/choices'
-import { SelectField } from '../ui/picker-fields'
+import { Link, createLink } from '@tanstack/react-router'
+import { ButtonLink } from '../ui/actions'
+import { Switch } from '../ui/choices'
 import {
-  choices,
   kinds,
-  Login,
   s,
   targetURL,
   useCommunity,
@@ -26,83 +25,11 @@ import {
   AuthorLabel,
   type Author,
   type Page,
-  type Settings,
   type Target,
 } from './client'
 import { PersonalReview, Filters, type Review } from './reviews'
 
-export function CommunitySettings({ uid }: { uid: number }) {
-  const { root, session, t } = useCommunity()
-  const { data, error } = useRead<Settings>(session ? { action: 'settings' } : null)
-  return (
-    <section id="privacy" className={s.stack}>
-      <div className={s.line}>
-        <a href={root + '/my-reviews'}>{t('我的评价', 'My reviews')}</a>
-        <a href={root + '/contributions'}>{t('我的贡献', 'My contributions')}</a>
-        <a href={root + '/users/' + uid}>{t('我的公开页', 'My public profile')}</a>
-      </div>
-      <h2>{t('社区隐私', 'Community privacy')}</h2>
-      {error && <ErrorState title={error} />}
-      {!data && !error && <LoadingRegion label={t('加载中', 'Loading')} />}
-      {data && <Preferences key={session} initial={data} />}
-    </section>
-  )
-}
-function Preferences({ initial }: { initial: Settings }) {
-  const { t } = useCommunity()
-  const [values, change] = useState(initial)
-  const { run, busy, error } = useWrite()
-  const [saved, save] = useState(false)
-  const { profile, history, credit, likes } = values
-  return (
-    <>
-      {initial.limit && (
-        <p>
-          {t('社区互动受限 · ', 'Community access limited · ')}
-          {initial.limit}
-        </p>
-      )}
-      {(['profile', 'history', 'credit', 'likes'] as const).map((k, i) => (
-        <Checkbox
-          key={k}
-          checked={values[k]}
-          disabled={busy || (k === 'history' && !profile)}
-          onCheckedChange={v => {
-            change({ ...values, [k]: v })
-            save(false)
-          }}
-          label={
-            [
-              t('公开个人主页', 'Public profile'),
-              t('在公开主页展示文字评测历史', 'Include written reviews on my profile'),
-              t('新投稿默认公开署名', 'Credit me publicly by default on new submissions'),
-              t('接收评测点赞消息', 'Messages about review likes'),
-            ][i]
-          }
-        />
-      ))}
-      <small>
-        {t(
-          '关闭主页不会移除详情页的评测和已有署名。可在我的贡献中逐条调整署名。',
-          'A private profile keeps individual reviews and credits on detail pages. Manage credits under My contributions.',
-        )}
-      </small>
-      <div className={s.line}>
-        <Button
-          variant="secondary"
-          loading={busy}
-          onClick={() =>
-            void run({ action: 'preferences', profile, history, credit, likes }, () => save(true))
-          }
-        >
-          {t('保存隐私设置', 'Save privacy settings')}
-        </Button>
-        {saved && <span role="status">{t('已保存', 'Saved')}</span>}
-      </div>
-      {error}
-    </>
-  )
-}
+const TicketLink = createLink(ButtonLink)
 
 type Contribution = {
   ticket?: string
@@ -115,6 +42,7 @@ type Credits = Page<Contribution> & {
   author: Author
   history: boolean
   total: number
+  all: number
   sites: number
   base: string
 }
@@ -130,9 +58,9 @@ function Metrics({ data }: { data: Credits | ReviewPage }) {
             { Icon: ThumbsDownIcon, name: t('不推荐', 'Not recommended'), value: data.all - data.yes },
           ]
         : [
-            { Icon: StackIcon, name: t('全部贡献', 'Total'), value: data.total },
+            { Icon: StackIcon, name: t('全部贡献', 'Total'), value: data.all },
             { Icon: GlobeIcon, name: t('网站贡献', 'Sites'), value: data.sites },
-            { Icon: GameControllerIcon, name: t('游戏贡献', 'Games'), value: data.total - data.sites },
+            { Icon: GameControllerIcon, name: t('游戏贡献', 'Games'), value: data.all - data.sites },
           ]
       ).map(({ Icon, name, value }) => (
         <div key={name}>
@@ -146,7 +74,8 @@ function Metrics({ data }: { data: Credits | ReviewPage }) {
 }
 
 function CreditCard({ item, base }: { item: Contribution; base: string }) {
-  const { t, zh, locale, root } = useCommunity()
+  const { t, zh, locale } = useCommunity()
+  const origin = useTicketOrigin(useContext(CurrentAccount)?.entry.profile?.uid)
   const [credit, setCredit] = useState(item.credit)
   const { run, busy, error } = useWrite()
   return (
@@ -156,10 +85,10 @@ function CreditCard({ item, base }: { item: Contribution; base: string }) {
 
         {item.targets?.length ? (
           item.targets.map(x => (
-            <a key={x.id} href={targetURL(x, locale)} className={s.entity}>
+            <Link key={x.id} to={targetURL(x, locale)} className={s.entity}>
               <TargetImage item={x} base={base} />
               {x.name}
-            </a>
+            </Link>
           ))
         ) : (
           <small>{t('关联内容暂不可见', 'Linked content unavailable')}</small>
@@ -167,9 +96,14 @@ function CreditCard({ item, base }: { item: Contribution; base: string }) {
       </div>
       <div className={s.actions}>
         <time dateTime={item.accepted_at}>{new Date(item.accepted_at).toLocaleDateString(locale)}</time>
-        <ButtonLink variant="secondary" size="compact" href={root + '/support/tickets/' + item.ticket}>
+        <TicketLink
+          variant="secondary"
+          size="compact"
+          to={accountPath(locale, 'tickets', item.ticket)}
+          state={state => ({ ...state, ...origin })}
+        >
           {t('查看工单', 'View ticket')}
-        </ButtonLink>
+        </TicketLink>
         <Switch
           compact
           label={t('公开署名', 'Public credit')}
@@ -185,25 +119,25 @@ function CreditCard({ item, base }: { item: Contribution; base: string }) {
   )
 }
 
-function Contributions({ uid }: { uid?: number }) {
-  const { root, locale, t, zh } = useCommunity()
-  const navigate = useNavigate()
-  const requested = Number(new URLSearchParams(useLocation().searchStr).get('page'))
+export function Contributions({ uid }: { uid?: number }) {
+  const { locale, t, zh } = useCommunity()
+  const list = useListLocation('contributions')
   const [profilePage, setProfilePage] = useState(1)
-  const page = uid
-    ? profilePage
-    : Number.isSafeInteger(requested) && requested > 0 && requested <= 100000
-      ? requested
-      : 1
-  function next(n: number) {
+  const page = uid ? profilePage : list.page
+  function next(n: number, replace = false) {
     if (uid) setProfilePage(n)
-    else void navigate({ to: '.', search: n > 1 ? { page: n } : {}, resetScroll: false })
+    else list.go(n, replace)
   }
-  const read = useRead<Credits>({ action: uid ? 'profile' : 'contributions', uid, page: page - 1 })
+  const read = useRead<Credits>(
+    uid
+      ? { action: 'profile', uid, page: profilePage - 1 }
+      : { action: 'contributions', kind: list.query.kind, page: list.index },
+  )
   const data = read.data ?? read.previous
   const busy = !read.data && !read.error
   useEffect(() => {
-    if (read.data && page > 1 && !read.data.items.length) next(Math.max(1, Math.ceil(read.data.total / 20)))
+    if (read.data && page > 1 && !read.data.items.length)
+      next(Math.max(1, Math.ceil(read.data.total / 20)), true)
   }, [read.data, page])
   if (read.error) return <ErrorState title={read.error} />
   if (!data) return <LoadingRegion label={t('加载中', 'Loading')} />
@@ -266,12 +200,18 @@ type ReviewPage = Page<Review & { target: Target }> & {
   base: string
 }
 
-function PersonalList({ uid }: { uid?: number }) {
-  const { t, zh } = useCommunity()
-  const [filter, set] = useState('all'),
-    [kind, choose] = useState('all'),
-    [page, next] = useState(0)
-  const ref = new URLSearchParams(useLocation().searchStr).get('review')
+export function PersonalList({ uid }: { uid?: number }) {
+  const { t } = useCommunity()
+  const list = useListLocation('reviews')
+  const [historyPage, setPage] = useState(0)
+  const page = uid ? historyPage : list.index
+  const filter = uid ? 'all' : String(list.query.attitude ?? 'all')
+  const kind = uid ? 'all' : String(list.query.kind ?? 'all')
+  const ref = list.query.review
+  function next(n: number, replace = false) {
+    if (uid) setPage(n)
+    else list.go(n + 1, replace)
+  }
   const {
     data: current,
     previous,
@@ -283,33 +223,18 @@ function PersonalList({ uid }: { uid?: number }) {
     page,
     kind: kind === 'all' ? '' : kind,
     positive: filter === 'all' ? undefined : filter === 'yes',
-    id: !uid && ref && /^[a-z0-9]{16}$/.test(ref) ? ref : '',
+    id: !uid && ref ? ref : '',
   })
   const data = current ?? previous
   useEffect(() => {
-    if (current && page && !current.items.length) next(Math.max(0, Math.ceil(current.total / 20) - 1))
+    if (current && page && !current.items.length) next(Math.max(0, Math.ceil(current.total / 20) - 1), true)
   }, [current, page])
   return (
     <>
       {!uid && data && <Metrics data={data} />}
       {!uid && (
-        <div className={s.tools}>
-          <SelectField
-            value={kind}
-            label={t('内容类型', 'Content type')}
-            options={choices({ all: ['全部', 'All'], site: ['网站', 'Sites'], game: ['游戏', 'Games'] }, zh)}
-            onValueChange={v => {
-              next(0)
-              choose(v ?? 'all')
-            }}
-          />
-          <Filters
-            filter={filter}
-            set={v => {
-              set(v)
-              next(0)
-            }}
-          />
+        <div className={s.attitudeFilter}>
+          <Filters filter={filter} set={v => list.change({ attitude: v === 'all' ? undefined : v })} />
         </div>
       )}
       {error && <ErrorState title={error} />}
@@ -338,26 +263,20 @@ function PersonalList({ uid }: { uid?: number }) {
     </>
   )
 }
-export function PersonalPage({ uid, reviews }: { uid?: number; reviews?: boolean }) {
-  const { session, t, mode, root } = useCommunity()
+export function PersonalPage({ uid }: { uid: number }) {
+  const { session, t, mode, locale } = useCommunity()
+  const own = useContext(CurrentAccount)?.entry.profile?.uid === uid
   return (
     <section key={[uid, session, mode].join('/')} className={s.page}>
-      <header className={s.pageHeader}>
-        <h1>
-          {uid
-            ? t('个人主页', 'Profile')
-            : reviews
-              ? t('我的评价', 'My reviews')
-              : t('我的贡献', 'My contributions')}
-        </h1>
-        {!uid && !reviews && (
-          <ButtonLink href={root + '/submit'}>
-            <PlusIcon size={16} aria-hidden />
-            {t('提交内容', 'Submit content')}
+      <div className={s.spread}>
+        <h1>{t('个人主页', 'Profile')}</h1>
+        {own && (
+          <ButtonLink variant="secondary" size="compact" href={accountPath(locale, 'profile') + '?tab=public'}>
+            {t('管理公开主页', 'Manage public profile')}
           </ButtonLink>
         )}
-      </header>
-      {!uid && !session ? <Login /> : reviews ? <PersonalList /> : <Contributions uid={uid} />}
+      </div>
+      <Contributions uid={uid} />
     </section>
   )
 }

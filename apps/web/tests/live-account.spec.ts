@@ -11,11 +11,11 @@ const profile = {
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
 test('account metadata is private and public HTML contains no profile', async ({ request }) => {
-  for (const path of ['/account', '/zh/account']) {
+  for (const path of ['/account', '/zh/account/profile', '/account/reviews', '/account/tickets']) {
     const response = await request.get(path)
     expect(response.status()).toBe(200)
     expect(response.headers()['cache-control']).toContain('private, no-store')
-    expect(response.headers()['x-robots-tag']).toBeUndefined()
+    expect(response.headers()['x-robots-tag']).toBe('noindex')
     const html = await response.text()
     expect(html).toContain('name="robots" content="noindex, follow"')
     expect(html).not.toMatch(/session_tag|Faolan Grey|data-gallery-section/)
@@ -60,10 +60,10 @@ test('one foreground read serves the menu and account route, including retries a
   const resume = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
   await resume()
   await expect.poll(() => reads).toBe(3)
-  await expect(button(page, 'Change avatar')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Edit profile' })).toBeVisible()
   await resume()
   await expect(page.getByText('Your session has expired.')).toBeVisible()
-  await expect(button(page, 'Change avatar')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Edit profile' })).toHaveCount(0)
 })
 
 test('stale edits refresh the profile and reauthentication never replays closure', async ({ page }) => {
@@ -83,23 +83,25 @@ test('stale edits refresh the profile and reauthentication never replays closure
     expect(route.request().postDataJSON()).toEqual({ action: 'request', confirm: true })
     return route.fulfill({ status: 401, json: { error: { message: 'reauthentication_required' } } })
   })
-  const path = '/account?from=main#profile'
+  const path = '/account/security'
   await page.route('**/api/v1/auth/login?*', route => {
     const query = new URL(route.request().url()).searchParams
     expect(query.get('return_to')).toBe(path)
     expect(query.get('reauthenticate')).toBe('1')
     return route.fulfill({ status: 303, headers: { location: path } })
   })
-  await page.goto(path)
+  await page.goto('/account/profile')
+  await button(page, 'Got it').click()
   await button(page, 'Edit display name').click()
   const field = page.getByRole('textbox', { name: 'Display name' })
   await field.fill('Aspen')
   await field.press('Enter')
   await expect(page.getByText('Pine')).toBeVisible()
+  await page.getByRole('link', { name: 'Account management' }).click()
   await button(page, 'Close GoFurry account').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Close GoFurry account' }).click()
   await Promise.all([page.waitForEvent('domcontentloaded'), button(page, 'Verify with LibreCosta').click()])
-  await expect(button(page, 'Change avatar')).toBeVisible()
+  await expect(button(page, 'Close GoFurry account')).toBeVisible()
   expect(attempts).toBe(1)
 })
 
@@ -115,7 +117,8 @@ test('Main invalidates Start on rename and logout without sharing a profile', as
     signed = false
     return route.fulfill({ status: 204 })
   })
-  await page.goto('/account')
+  await page.goto('/account/profile')
+  await button(page, 'Got it').click()
   const start = await context.newPage()
   await start.goto('/start')
   await expect(button(start, 'User menu')).toBeVisible()
@@ -134,7 +137,8 @@ test('Main invalidates Start on rename and logout without sharing a profile', as
   await button(start, 'User menu').press('Enter')
   await expect(start.getByText('Maple')).toBeVisible()
   await page.bringToFront()
-  await button(page, 'Sign out').click()
+  await page.getByRole('link', { name: 'Account management' }).click()
+  await button(page, 'Sign out of GoFurry').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('heading', { name: 'My account' })).toHaveCount(0)
   await start.bringToFront()
@@ -187,7 +191,7 @@ test('avatar failures preserve the crop, and a lost receipt response only retrie
     return route.fulfill({ json: { avatar: { small: '/64.webp', medium: '/256.webp', large: '/512.webp' } } })
   })
   await page.route(/\/(64|256|512)\.webp$/, route => route.abort())
-  await page.goto('/account')
+  await page.goto('/account/profile')
   await button(page, 'Change avatar').waitFor()
   const image = await page.evaluate(async () => {
     const canvas = document.createElement('canvas')

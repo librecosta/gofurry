@@ -230,21 +230,22 @@ func (q *Queries) PublicationAdmin(ctx context.Context, arg PublicationAdminPara
 
 const setInboxPreferences = `-- name: SetInboxPreferences :exec
 INSERT INTO inbox_preferences(owner,announcements,updates)
-SELECT $1::uuid,CASE WHEN $2::boolean THEN 0 END,
-    CASE WHEN $3::boolean THEN 0 END
+VALUES($1::uuid,
+    CASE WHEN $2::text='announcements' AND NOT $3::boolean THEN NULL ELSE 0 END,
+    CASE WHEN $2::text='updates' AND NOT $3::boolean THEN NULL ELSE 0 END)
 ON CONFLICT(owner) DO UPDATE SET
-    announcements=CASE WHEN $2 THEN coalesce(inbox_preferences.announcements,(SELECT last_number FROM inbox_clock)) END,
-    updates=CASE WHEN $3 THEN coalesce(inbox_preferences.updates,(SELECT last_number FROM inbox_clock)) END
+    announcements=CASE WHEN $2::text='announcements' THEN CASE WHEN $3::boolean THEN coalesce(inbox_preferences.announcements,(SELECT last_number FROM inbox_clock)) END ELSE inbox_preferences.announcements END,
+    updates=CASE WHEN $2::text='updates' THEN CASE WHEN $3::boolean THEN coalesce(inbox_preferences.updates,(SELECT last_number FROM inbox_clock)) END ELSE inbox_preferences.updates END
 `
 
 type SetInboxPreferencesParams struct {
-	Owner         uuid.UUID `json:"owner"`
-	Announcements bool      `json:"announcements"`
-	Updates       bool      `json:"updates"`
+	Owner   uuid.UUID `json:"owner"`
+	Field   string    `json:"field"`
+	Enabled bool      `json:"enabled"`
 }
 
 func (q *Queries) SetInboxPreferences(ctx context.Context, arg SetInboxPreferencesParams) error {
-	_, err := q.db.Exec(ctx, setInboxPreferences, arg.Owner, arg.Announcements, arg.Updates)
+	_, err := q.db.Exec(ctx, setInboxPreferences, arg.Owner, arg.Field, arg.Enabled)
 	return err
 }
 

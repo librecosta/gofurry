@@ -1,3 +1,4 @@
+import { accountPath } from '@gofurry/account/profile'
 import { useState } from 'react'
 import { write } from '@gofurry/account/client'
 import { Button } from '../../ui/actions/Actions'
@@ -100,7 +101,7 @@ export function Decisions({
           {time(current.created)} – {current.until ? time(current.until) : z ? '无固定期限' : 'Until lifted'}
         </small>
         {current.appeal ? (
-          <a href={(z ? '/zh' : '') + '/support/tickets/' + current.appeal}>
+          <a href={accountPath(z ? 'zh' : 'en', 'tickets', current.appeal)}>
             {z ? '查看申诉工单' : 'View appeal'}
           </a>
         ) : (

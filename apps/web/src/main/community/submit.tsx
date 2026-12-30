@@ -1,9 +1,10 @@
+import { accountPath } from '@gofurry/account/profile'
 import { TargetPicker } from './target'
 import { ReturnToHub } from '../support-navigation'
 import { ErrorState, LoadingRegion } from '../ui/feedback'
 import { useState } from 'react'
 import { useLocation } from '@tanstack/react-router'
-import { Button } from '../ui/actions'
+import { Button, ButtonLink } from '../ui/actions'
 import { Checkbox } from '../ui/choices'
 import { SelectField } from '../ui/picker-fields'
 import { TextField, Textarea } from '../ui/fields'
@@ -132,7 +133,7 @@ function Proposal({
     void run<{ id: string; existing?: boolean; duplicate?: Target }>({ ...payload, token: key }, (r) => {
       if (r.existing || r.duplicate) {
         setExisting(r)
-      } else location.assign(root + '/support/tickets/' + r.id)
+      } else location.assign(accountPath(locale, 'tickets', r.id))
     })
   }
   return (
@@ -225,9 +226,9 @@ function Proposal({
         </div>
       )}
       {existing?.id && (
-        <a href={root + '/support/tickets/' + existing.id}>
+        <ButtonLink variant="secondary" href={accountPath(locale, 'tickets', existing.id)}>
           {t('你已投稿，查看并补充原工单', 'Already submitted. Add information to your ticket.')}
-        </a>
+        </ButtonLink>
       )}
       {failure}
       <div>

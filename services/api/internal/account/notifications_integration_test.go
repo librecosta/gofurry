@@ -90,11 +90,19 @@ func TestPublicationInbox(t *testing.T) {
 	if page(other).Items[0].Read || page(other).Items[0].Slug != id {
 		t.Fatal("shared state")
 	}
-	a.call(t, "POST", path, `{"action":"preferences","announcements":false,"updates":true}`, 204, "")
+	a.call(t, "POST", path, `{"action":"preferences","announcements":false,"updates":true}`, 400, "invalid_notification_request")
+	a.call(t, "POST", path, `{"action":"preferences","field":"announcements","enabled":false}`, 204, "")
+	for range 2 {
+		a.call(t, "POST", path, `{"action":"preferences","field":"updates","enabled":true}`, 204, "")
+	}
+	var unchanged bool
+	if err := a.pool.QueryRow(ctx, "SELECT announcements IS NULL AND updates=0 FROM inbox_preferences WHERE owner=$1", a.id).Scan(&unchanged); err != nil || !unchanged {
+		t.Fatal("independent subscription boundaries", err)
+	}
 	if len(page(a.id).Items) > 0 {
 		t.Fatal("disabled topic visible")
 	}
-	a.call(t, "POST", path, `{"action":"preferences","announcements":true,"updates":true}`, 204, "")
+	a.call(t, "POST", path, `{"action":"preferences","field":"announcements","enabled":true}`, 204, "")
 	if page(a.id).Unread {
 		t.Fatal("old items returned")
 	}

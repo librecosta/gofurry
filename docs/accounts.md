@@ -38,7 +38,7 @@ Use same-origin requests. Keep these responses out of shared caches, HTML loader
 - On `401 reauthentication_required` during closure or cancellation start `GET /api/v1/auth/login?reauthenticate=1&return_to=...` with an encoded local path. Identity verifies the password on its own origin. The callback must match the original product session and account. Read `/me` again and require a new explicit confirmation. Never replay a closure request automatically.
 - Use the stable `error.message` code. A 401 may require sign-in or recent authentication. A 403 can indicate a blocked account or invalid origin. A 409 distinguishes `display_name_cooldown`, `session_changed` and `refresh_pending`. Re-read before retrying. A 503 denies access temporarily. Preserve the local session.
 
-Main reads the profile after hydration. Start and [Workspace](workspace.md) use the same account client on mount. The localized `/account` shell is private and excluded from indexing. No user data is included in server-rendered HTML. Foreground tabs recheck after an account change or a return to the page. The `gf-account` channel only signals invalidation. Start keeps its search draft in the current tab across sign-in and consumes it on return. The UI Gallery uses isolated examples.
+Main reads the profile after hydration. Start and [Workspace](workspace.md) use the same account client on mount. The localized `/account` shell (overview, `profile`, `reviews`, `contributions`, `tickets`, `preferences` and `security`) is private and excluded from indexing. No user data is included in server-rendered HTML. Foreground tabs recheck after an account change or a return to the page. The `gf-account` channel only signals invalidation. Start keeps its search draft in the current tab across sign-in and consumes it on return. The UI Gallery uses isolated examples.
 
 [Workspace folders](workspace.md#gallery-and-folders) and [gallery uploads](gallery-storage.md) use the same session and lifecycle checks. They require an active product account outside the closure grace period.
 
@@ -73,7 +73,8 @@ tier notices use the membership interval at publication, and UID dispatch
 binds to the product account. Each reader has separate sparse state. Account
 removal cascades to personal state, preferences and direct deliveries.
 
-`preferences` saves `announcements` and `updates` together. Disabling hides
+`preferences` takes one `field` (`announcements` or `updates`) and a boolean `enabled`.
+An unchanged subscription retains its original boundary. Disabling hides
 that topic, and enabling it starts after the current publication number.
 Storage obligations and ticket updates remain visible regardless of either switch. Deleting
 an inbox item has no effect on the underlying obligation or another reader.
@@ -82,8 +83,9 @@ days. Critical storage events have their own resolution window. Official message
 
 ## Support tickets
 
-Start at `/contribute` to choose submission or feedback. Main serves `/support`, `/support/tickets` and `/support/tickets/{id}` with the
-usual optional `/zh` prefix. Do not put private content into HTML, analytics,
+Start at `/contribute` to choose submission or feedback. Main serves `/support`, `/account/tickets` and `/account/tickets/{id}` with the
+usual optional `/zh` prefix. The old list redirects. Keep `/support/tickets/{id}` for guest access and historical links. Only the signed owner can use the account detail route.
+Use `kind=feedback` or `kind=submission` for a filtered queue. Other types remain under All. Do not put private content into HTML, analytics,
 the sitemap or shared caches. Leave the related page empty until the user supplies a local path. A display
 number is a search term, never a credential.
 
@@ -191,7 +193,7 @@ Disabling in Admin cancels queued alerts. No email or browser polling.
 
 ## Community
 
-Use Main at `/submit`, `/contributions`, `/my-reviews` and `/users/{uid}`,
+Use Main at `/submit`, `/account/contributions`, `/account/reviews` and `/users/{uid}`,
 also under `/zh`. Open `?tab=reviews` on a site or game. Main relays same-origin
 JSON through `POST /community-data` to `POST /api/v1/community`. Web verifies
 the content confirmation and supplies the server credential. The API checks
@@ -209,6 +211,7 @@ and operation. A State failure denies the write.
   all its links. Revoke before reprocessing an erroneous acceptance.
   The credit preference starts off. A successful submission remembers the
   choice for future forms. Edit each accepted credit separately.
+- Send community `preferences` with one `field` (`profile`, `history`, `credit` or `likes`) and boolean `enabled`. Keep the per-ticket `credit` action separate. The private contribution list returns overall `all` and `sites` counts and a filtered `total` for `kind=site` or `kind=game`, including corrections. List URLs start at page 1. Community requests start at 0, support requests at 1.
 - Profiles default to public with written history off. A private profile
   disables profile links. Each public byline and written review keeps its
   own visibility. Never include ticket details, hidden targets or the

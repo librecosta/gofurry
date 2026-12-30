@@ -6,7 +6,7 @@ test('community routes keep personal data out of HTML and submissions require lo
     const response = await page.goto(path)
     expect(response?.headers()['cache-control']).toContain('private')
     expect(await response?.text()).not.toMatch(/session_tag|avatar_prefix|gf_session/)
-    await expect(page.getByRole('button', { name: 'Sign in to continue' })).toBeVisible()
+    await expect(page.getByRole('main').getByRole('button', { name: path.startsWith('/submit') ? 'Sign in to continue' : 'Sign in', exact: true })).toBeVisible()
     await expect(page.locator('textarea')).toHaveCount(0)
   }
 })

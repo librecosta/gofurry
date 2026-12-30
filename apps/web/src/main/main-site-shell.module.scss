@@ -11,7 +11,12 @@
   &[data-channel='home'] { padding-block-start: 0; }
 }
 
-.shell[data-messages] {
+.shell[data-workspace] {
+  --focus-indicator: var(--focus-ring);
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: color-mix(in srgb, var(--text-muted) 32%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--text-muted) 58%, transparent);
+  --scrollbar-thumb-active: var(--text-secondary);
   min-block-size: 0;
   block-size: var(--viewport-height);
   block-size: 100dvh;
