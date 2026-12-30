@@ -212,6 +212,8 @@ and operation. A State failure denies the write.
   The credit preference starts off. A successful submission remembers the
   choice for future forms. Edit each accepted credit separately.
 - Send community `preferences` with one `field` (`profile`, `history`, `credit` or `likes`) and boolean `enabled`. Keep the per-ticket `credit` action separate. The private contribution list returns overall `all` and `sites` counts and a filtered `total` for `kind=site` or `kind=game`, including corrections. List URLs start at page 1. Community requests start at 0, support requests at 1.
+- `POST /community-data` with action `overview` and the UI locale uses the current product session and signed content mode. It returns the visible non-deleted review count and recommended subset, accepted tickets once each and their site subset, and owned ticket totals. Active includes open, in progress and waiting. Waiting counts only tickets awaiting a reply. Read capacity separately with `GET /api/v1/gallery/storage`.
+- `show_contribution_history` and `show_membership` use the same single-field community command, defaulting to true even without a preferences row. Disabled history omits contribution rows and totals from `profile`. Individual bylines remain independent. Hidden membership returns a null author tier. Owner preview at `/users/{uid}?preview=visitor` omits the session header on both public reads. Share only the canonical address.
 - Profiles default to public with written history off. A private profile
   disables profile links. Each public byline and written review keeps its
   own visibility. Never include ticket details, hidden targets or the

@@ -1,3 +1,6 @@
+import { MembershipBadge } from '../account/membership'
+import { useProfileRefresh } from './visibility'
+import { MetricCards } from './metrics'
 import { ChatTextIcon } from '@phosphor-icons/react/dist/ssr/ChatText'
 import { ThumbsUpIcon } from '@phosphor-icons/react/dist/ssr/ThumbsUp'
 import { ThumbsDownIcon } from '@phosphor-icons/react/dist/ssr/ThumbsDown'
@@ -12,7 +15,7 @@ import { Tag } from '../ui/data-display'
 import { AccountPages } from '../support-navigation'
 import { EmptyState, ErrorState, LoadingRegion, Spinner } from '../ui/feedback'
 import { TargetImage } from './target'
-import { Link, createLink } from '@tanstack/react-router'
+import { Link, createLink, useLocation } from '@tanstack/react-router'
 import { ButtonLink } from '../ui/actions'
 import { Switch } from '../ui/choices'
 import {
@@ -41,6 +44,7 @@ type Contribution = {
 type Credits = Page<Contribution> & {
   author: Author
   history: boolean
+  contributions_hidden?: boolean
   total: number
   all: number
   sites: number
@@ -50,26 +54,22 @@ type Credits = Page<Contribution> & {
 function Metrics({ data }: { data: Credits | ReviewPage }) {
   const { t } = useCommunity()
   return (
-    <div className={s.metrics} data-reviews={'yes' in data || undefined}>
-      {('yes' in data
-        ? [
-            { Icon: ChatTextIcon, name: t('全部评价', 'All reviews'), value: data.all },
-            { Icon: ThumbsUpIcon, name: t('推荐', 'Recommended'), value: data.yes },
-            { Icon: ThumbsDownIcon, name: t('不推荐', 'Not recommended'), value: data.all - data.yes },
-          ]
-        : [
-            { Icon: StackIcon, name: t('全部贡献', 'Total'), value: data.all },
-            { Icon: GlobeIcon, name: t('网站贡献', 'Sites'), value: data.sites },
-            { Icon: GameControllerIcon, name: t('游戏贡献', 'Games'), value: data.all - data.sites },
-          ]
-      ).map(({ Icon, name, value }) => (
-        <div key={name}>
-          <Icon size={22} aria-hidden />
-          <span>{name}</span>
-          <strong>{value}</strong>
-        </div>
-      ))}
-    </div>
+    <MetricCards
+      variant={'yes' in data ? 'reviews' : 'contributions'}
+      items={
+        'yes' in data
+          ? [
+              { Icon: ChatTextIcon, name: t('全部评价', 'All reviews'), value: data.all },
+              { Icon: ThumbsUpIcon, name: t('推荐', 'Recommended'), value: data.yes },
+              { Icon: ThumbsDownIcon, name: t('不推荐', 'Not recommended'), value: data.all - data.yes },
+            ]
+          : [
+              { Icon: StackIcon, name: t('全部贡献', 'Total'), value: data.all },
+              { Icon: GlobeIcon, name: t('网站贡献', 'Sites'), value: data.sites },
+              { Icon: GameControllerIcon, name: t('游戏贡献', 'Games'), value: data.all - data.sites },
+            ]
+      }
+    />
   )
 }
 
@@ -119,7 +119,7 @@ function CreditCard({ item, base }: { item: Contribution; base: string }) {
   )
 }
 
-export function Contributions({ uid }: { uid?: number }) {
+export function Contributions({ uid, preview = false }: { uid?: number; preview?: boolean }) {
   const { locale, t, zh } = useCommunity()
   const list = useListLocation('contributions')
   const [profilePage, setProfilePage] = useState(1)
@@ -132,11 +132,12 @@ export function Contributions({ uid }: { uid?: number }) {
     uid
       ? { action: 'profile', uid, page: profilePage - 1 }
       : { action: 'contributions', kind: list.query.kind, page: list.index },
+    preview,
   )
   const data = read.data ?? read.previous
   const busy = !read.data && !read.error
   useEffect(() => {
-    if (read.data && page > 1 && !read.data.items.length)
+    if (read.data && !read.data.contributions_hidden && page > 1 && !read.data.items.length)
       next(Math.max(1, Math.ceil(read.data.total / 20)), true)
   }, [read.data, page])
   if (read.error) return <ErrorState title={read.error} />
@@ -147,47 +148,55 @@ export function Contributions({ uid }: { uid?: number }) {
         <>
           <AuthorLabel user={data.author} />
           <span>
-            UID {uid} · {data.author.tier.toUpperCase()}
+            UID {uid} <MembershipBadge publicView tier={data.author.tier} />
           </span>
-          <h2>{t('公开贡献', 'Public contributions')}</h2>
-          <div className={s.line}>
-            <strong>
-              {t('贡献', 'Contributions')} {data.total}
-            </strong>
-            {t('网站', 'Sites')} {data.sites} · {t('游戏', 'Games')} {data.total - data.sites}
-          </div>
+          {!data.contributions_hidden && (
+            <>
+              <h2>{t('公开贡献', 'Public contributions')}</h2>
+              <div className={s.line}>
+                <strong>
+                  {t('贡献', 'Contributions')} {data.total}
+                </strong>
+                {t('网站', 'Sites')} {data.sites} · {t('游戏', 'Games')} {data.total - data.sites}
+              </div>
+            </>
+          )}
         </>
       ) : (
         <Metrics data={data} />
       )}
-      <div className={s.records} aria-busy={busy}>
-        {busy && <Spinner label={t('加载中', 'Loading')} />}
-        {!data.total && <EmptyState title={t('暂无贡献', 'No contributions yet')} />}
-        {data.items.map((r, i) =>
-          r.ticket ? (
-            <CreditCard key={r.ticket} item={r} base={data.base} />
-          ) : (
-            <article className={s.entry} key={i}>
-              <div className={s.spread}>
-                <strong>{kinds[r.kind][zh ? 0 : 1]}</strong>
-                <time>{new Date(r.accepted_at).toLocaleDateString(locale)}</time>
-              </div>
-              <div className={s.line}>
-                {r.targets?.map(x => (
-                  <a key={x.id} href={targetURL(x, locale)}>
-                    {x.name}
-                  </a>
-                ))}
-              </div>
-            </article>
-          ),
-        )}
-      </div>
-      <AccountPages page={page} total={data.total} busy={busy} go={next} />
+      {!data.contributions_hidden && (
+        <>
+          <div className={s.records} aria-busy={busy}>
+            {busy && <Spinner label={t('加载中', 'Loading')} />}
+            {!data.total && <EmptyState title={t('暂无贡献', 'No contributions yet')} />}
+            {data.items.map((r, i) =>
+              r.ticket ? (
+                <CreditCard key={r.ticket} item={r} base={data.base} />
+              ) : (
+                <article className={s.entry} key={i}>
+                  <div className={s.spread}>
+                    <strong>{kinds[r.kind][zh ? 0 : 1]}</strong>
+                    <time>{new Date(r.accepted_at).toLocaleDateString(locale)}</time>
+                  </div>
+                  <div className={s.line}>
+                    {r.targets?.map(x => (
+                      <a key={x.id} href={targetURL(x, locale)}>
+                        {x.name}
+                      </a>
+                    ))}
+                  </div>
+                </article>
+              ),
+            )}
+          </div>
+          <AccountPages page={page} total={data.total} busy={busy} go={next} />
+        </>
+      )}
       {uid && data.history && (
         <>
           <h2>{t('公开评测', 'Written reviews')}</h2>
-          <PersonalList uid={uid} />
+          <PersonalList uid={uid} preview={preview} />
         </>
       )}
     </>
@@ -200,7 +209,7 @@ type ReviewPage = Page<Review & { target: Target }> & {
   base: string
 }
 
-export function PersonalList({ uid }: { uid?: number }) {
+export function PersonalList({ uid, preview = false }: { uid?: number; preview?: boolean }) {
   const { t } = useCommunity()
   const list = useListLocation('reviews')
   const [historyPage, setPage] = useState(0)
@@ -217,14 +226,17 @@ export function PersonalList({ uid }: { uid?: number }) {
     previous,
     error,
     reload,
-  } = useRead<ReviewPage>({
-    action: uid ? 'history' : 'mine',
-    uid,
-    page,
-    kind: kind === 'all' ? '' : kind,
-    positive: filter === 'all' ? undefined : filter === 'yes',
-    id: !uid && ref ? ref : '',
-  })
+  } = useRead<ReviewPage>(
+    {
+      action: uid ? 'history' : 'mine',
+      uid,
+      page,
+      kind: kind === 'all' ? '' : kind,
+      positive: filter === 'all' ? undefined : filter === 'yes',
+      id: !uid && ref ? ref : '',
+    },
+    preview,
+  )
   const data = current ?? previous
   useEffect(() => {
     if (current && page && !current.items.length) next(Math.max(0, Math.ceil(current.total / 20) - 1), true)
@@ -265,18 +277,32 @@ export function PersonalList({ uid }: { uid?: number }) {
 }
 export function PersonalPage({ uid }: { uid: number }) {
   const { session, t, mode, locale } = useCommunity()
-  const own = useContext(CurrentAccount)?.entry.profile?.uid === uid
+  const owner = useContext(CurrentAccount)?.entry.profile
+  const own = owner?.uid === uid
+  const preview = new URLSearchParams(useLocation().searchStr).get('preview') === 'visitor'
+  const [version, refresh] = useState(0)
+  useProfileRefresh(() => refresh(v => v + 1))
   return (
-    <section key={[uid, session, mode].join('/')} className={s.page}>
+    <section
+      key={[uid, session, mode, preview, version, owner?.display_name, owner?.avatar?.small].join('/')}
+      className={s.page}
+    >
       <div className={s.spread}>
         <h1>{t('个人主页', 'Profile')}</h1>
         {own && (
-          <ButtonLink variant="secondary" size="compact" href={accountPath(locale, 'profile') + '?tab=public'}>
-            {t('管理公开主页', 'Manage public profile')}
-          </ButtonLink>
+          <div className={s.line}>
+            {preview && <small>{t('正在以访客视角查看', 'Viewing as a visitor')}</small>}
+            <ButtonLink
+              variant="secondary"
+              size="compact"
+              href={accountPath(locale, 'profile') + '?tab=public'}
+            >
+              {preview ? t('返回个人中心', 'Back to my account') : t('管理公开主页', 'Manage public profile')}
+            </ButtonLink>
+          </div>
         )}
       </div>
-      <Contributions uid={uid} />
+      <Contributions uid={uid} preview={preview} />
     </section>
   )
 }

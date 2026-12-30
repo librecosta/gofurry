@@ -32,11 +32,11 @@ export function Alert({ tone = 'neutral', children, live }: {
   </div>
 }
 
-export function Progress({ label, value, showPercentage = false }: { label: string; value: number; showPercentage?: boolean }) {
+export function Progress({ label, value, showPercentage = false, valueText }: { label: string; value: number; showPercentage?: boolean; valueText?: string }) {
   return <BaseProgress.Root value={value} className={styles.progress}>
     <div className={styles.progressCaption}>
       <BaseProgress.Label>{label}</BaseProgress.Label>
-      {showPercentage && <BaseProgress.Value className={styles.progressValue} aria-hidden="true" />}
+      {valueText ? <span className={styles.progressValue}>{valueText}</span> : showPercentage && <BaseProgress.Value className={styles.progressValue} aria-hidden="true" />}
     </div>
     <BaseProgress.Track className={styles.progressTrack}><BaseProgress.Indicator className={styles.progressFill} /></BaseProgress.Track>
   </BaseProgress.Root>

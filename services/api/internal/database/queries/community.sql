@@ -25,17 +25,21 @@ SELECT community_manage_list(sqlc.arg(payload)::jsonb)::jsonb AS result;
 -- name: CommunityManage :one
 SELECT community_manage(sqlc.arg(entry)::text,sqlc.arg(actor)::uuid,sqlc.arg(command)::text,sqlc.arg(payload)::jsonb)::bigint AS revision;
 -- name: CommunitySettings :exec
-INSERT INTO community_preferences(owner,profile,history,credit,likes)
+INSERT INTO community_preferences(owner,profile,history,credit,likes,show_contribution_history,show_membership)
 VALUES(sqlc.arg(owner)::uuid,
     CASE WHEN sqlc.arg(field)::text='profile' THEN sqlc.arg(enabled)::boolean ELSE true END,
     CASE WHEN sqlc.arg(field)::text='history' THEN sqlc.arg(enabled)::boolean ELSE false END,
     CASE WHEN sqlc.arg(field)::text='credit' THEN sqlc.arg(enabled)::boolean ELSE false END,
-    CASE WHEN sqlc.arg(field)::text='likes' THEN sqlc.arg(enabled)::boolean ELSE true END)
+    CASE WHEN sqlc.arg(field)::text='likes' THEN sqlc.arg(enabled)::boolean ELSE true END,
+    CASE WHEN sqlc.arg(field)::text='show_contribution_history' THEN sqlc.arg(enabled)::boolean ELSE true END,
+    CASE WHEN sqlc.arg(field)::text='show_membership' THEN sqlc.arg(enabled)::boolean ELSE true END)
 ON CONFLICT(owner) DO UPDATE SET
     profile=CASE WHEN sqlc.arg(field)::text='profile' THEN excluded.profile ELSE community_preferences.profile END,
     history=CASE WHEN sqlc.arg(field)::text='history' THEN excluded.history ELSE community_preferences.history END,
     credit=CASE WHEN sqlc.arg(field)::text='credit' THEN excluded.credit ELSE community_preferences.credit END,
-    likes=CASE WHEN sqlc.arg(field)::text='likes' THEN excluded.likes ELSE community_preferences.likes END;
+    likes=CASE WHEN sqlc.arg(field)::text='likes' THEN excluded.likes ELSE community_preferences.likes END,
+    show_contribution_history=CASE WHEN sqlc.arg(field)::text='show_contribution_history' THEN excluded.show_contribution_history ELSE community_preferences.show_contribution_history END,
+    show_membership=CASE WHEN sqlc.arg(field)::text='show_membership' THEN excluded.show_membership ELSE community_preferences.show_membership END;
 -- name: ContributionCredit :execrows
 UPDATE submissions s SET credit=sqlc.arg(credit)::boolean FROM support_tickets t
  WHERE s.ticket=t.id AND t.id=sqlc.arg(ticket)::text AND t.owner=sqlc.arg(person)::uuid AND s.outcome='accepted';

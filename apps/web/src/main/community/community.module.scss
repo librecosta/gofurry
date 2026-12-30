@@ -111,7 +111,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-12);
-  > div {
+  > :is(div, a) {
     display: grid;
     grid-template-columns: auto auto;
     justify-content: start;
@@ -131,6 +131,79 @@
       color: var(--category-violet-text);
     }
   }
+  &[data-overview] > a {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    text-decoration: none;
+    min-width: 0;
+    &:hover {
+      filter: brightness(0.96);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+    &:nth-child(2) {
+      background: var(--category-violet-surface);
+      color: var(--category-violet-text);
+    }
+    &:last-child {
+      background: var(--category-teal-surface);
+      color: var(--category-teal-text);
+    }
+    small {
+      grid-column: 1/-1;
+      line-height: 1.5;
+      font-size: 13px;
+    }
+    strong {
+      font-size: 28px;
+    }
+    @media (max-width: 660px) {
+      grid-template-columns: 1fr;
+      padding: 12px 6px;
+      justify-items: center;
+      text-align: center;
+      align-content: start;
+      font-size: 13px;
+      svg:last-of-type {
+        display: none;
+      }
+      small {
+        font-size: 12px;
+        text-wrap: balance;
+      }
+      &:lang(en) > span {
+        display: grid;
+        align-items: center;
+        min-height: 3.1em;
+      }
+      &:lang(en) > small {
+        overflow-wrap: anywhere;
+      }
+    }
+  }
+  &[data-overview] {
+    @media (max-width: 660px) {
+      gap: 8px;
+    }
+    @media (max-width: 359px) {
+      grid-template-columns: 1fr;
+      > a {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        justify-items: start;
+        align-items: center;
+        padding: 12px;
+        text-align: start;
+        strong {
+          grid-column: 3;
+          grid-row: 1/3;
+        }
+        small {
+          grid-column: 1/3;
+        }
+      }
+    }
+  }
   strong {
     grid-column: 1/-1;
     font-size: 26px;
@@ -138,7 +211,7 @@
   }
   @media (max-width: 540px) {
     gap: var(--space-8);
-    > div {
+    > :is(div, a) {
       grid-template-columns: minmax(0, 1fr);
       justify-items: center;
       align-content: space-between;
@@ -344,4 +417,6 @@
   }
 }
 
-.attitudeFilter { width: min(100%, 210px); }
+.attitudeFilter {
+  width: min(100%, 210px);
+}

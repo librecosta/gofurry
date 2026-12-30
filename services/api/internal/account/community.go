@@ -63,6 +63,8 @@ func (r *communityRequest) valid() bool {
 	}
 	entity := r.Kind == "site" || r.Kind == "game"
 	switch r.Action {
+	case "overview":
+		return r.UID == 0
 	case "settings":
 		return true
 	case "messages":
@@ -82,7 +84,7 @@ func (r *communityRequest) valid() bool {
 	case "summary", "reviews", "contributors":
 		return entity && r.Target != "" && slices.Contains([]string{"", "latest", "oldest", "popular"}, r.Sort)
 	case "preferences":
-		return r.Enabled != nil && slices.Contains([]string{"profile", "history", "credit", "likes"}, r.Field)
+		return r.Enabled != nil && slices.Contains([]string{"profile", "history", "credit", "likes", "show_contribution_history", "show_membership"}, r.Field)
 	case "credit":
 		return r.ID != "" && r.Credit != nil
 	case "save":

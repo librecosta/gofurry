@@ -194,7 +194,7 @@ function Reader({ children, area }: { children: ReactNode; area: Area }) {
     <ScrollArea ref={ref} label={title(area, locale)} className={s.scroll}>
       <div
         className={s.body}
-        data-narrow={['profile', 'overview', 'security', 'preferences'].includes(area) || undefined}
+        data-narrow={['security', 'preferences'].includes(area) || undefined}
       >
         {children}
       </div>

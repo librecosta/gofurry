@@ -1,3 +1,7 @@
+import { useCopy } from '../../use-copy'
+import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
+import { publicPath, useProfileRefresh, visibilityChanged } from '../community/visibility'
+import { Status } from '../ui/data-display'
 import { useContext, useState } from 'react'
 import { useLocation } from '@tanstack/react-router'
 import { changeInbox, useInbox } from '@gofurry/account/notifications'
@@ -10,16 +14,26 @@ import { ErrorState, LoadingRegion } from '../ui/feedback'
 import { useToast } from '../ui/toast'
 import s from './preferences.module.scss'
 
-type Field = 'profile' | 'history' | 'credit' | 'likes' | 'announcements' | 'updates'
+type Field =
+  | 'show_contribution_history'
+  | 'show_membership'
+  | 'profile'
+  | 'history'
+  | 'credit'
+  | 'likes'
+  | 'announcements'
+  | 'updates'
 function Toggle({
   field,
   label,
   settings,
+  description,
   disabled,
   save,
 }: {
   field: Field
   label: string
+  description?: string
   settings: Partial<Record<Field, boolean>>
   disabled?: boolean
   save: (field: Field, value: boolean) => Promise<void>
@@ -32,7 +46,17 @@ function Toggle({
   const { t } = useCommunity()
   return (
     <Switch
-      label={label}
+      aria-label={label}
+      label={
+        description ? (
+          <>
+            {label}
+            <small>{description}</small>
+          </>
+        ) : (
+          label
+        )
+      }
       checked={pending ?? checked}
       disabled={disabled || pending !== undefined}
       onCheckedChange={async enabled => {
@@ -86,10 +110,12 @@ export function SettingsPanel({ profile = false }: { profile?: boolean }) {
   const controls = useContext(BrowserPreferences)!
   const messages = new URLSearchParams(useLocation().searchStr).get('tab') === 'messages'
   const { data, previous, error, reload } = useRead<Settings>(session ? { action: 'settings' } : null)
+  useProfileRefresh(reload)
   const values = data ?? previous
   async function save(field: Field, enabled: boolean) {
     await send(locale, session, { action: 'preferences', field, enabled })
     reload()
+    visibilityChanged()
   }
   const loaded = error ? (
     <ErrorState title={error} action={<Button onClick={reload}>{t('重试', 'Retry')}</Button>} />
@@ -98,37 +124,54 @@ export function SettingsPanel({ profile = false }: { profile?: boolean }) {
   ) : null
   if (profile)
     return (
-      <div className={s.group}>
-        {loaded ??
-          (values && (
-            <>
-              <Toggle
-                field="profile"
-                label={t('公开个人主页', 'Public profile')}
-                settings={values}
-                save={save}
-              />
-              <Toggle
-                field="history"
-                label={t('在公开主页展示文字评价历史', 'Show written reviews on my profile')}
-                settings={values}
-                disabled={!values.profile}
-                save={save}
-              />
-              <p>
-                {t(
-                  '关闭主页不会隐藏已发布的评价和已有贡献署名。',
-                  'Making your profile private keeps published reviews and existing credits visible.',
-                )}
-              </p>
-              <div>
-                <ButtonLink variant="secondary" href={root + '/users/' + entry.profile!.uid}>
-                  {t('查看我的主页', 'View my profile')}
-                </ButtonLink>
-              </div>
-            </>
-          ))}
-      </div>
+      loaded ??
+      (values && (
+        <div className={s.public}>
+          <PublicLink uid={entry.profile!.uid} open={!!data?.profile} loading={!data} />
+          <Toggle
+            field="profile"
+            label={t('公开个人主页', 'Public profile')}
+            description={t('允许其他用户访问你的个人主页。', 'Let others visit your profile.')}
+            settings={values}
+            save={save}
+          />
+          <Toggle
+            field="history"
+            label={t('展示文字评价历史', 'Show written reviews')}
+            description={t('在主页展示已发布的文字评价。', 'Show published written reviews on your profile.')}
+            settings={values}
+            disabled={!values.profile}
+            save={save}
+          />
+          <Toggle
+            field="show_contribution_history"
+            label={t('展示公开署名贡献', 'Show contribution history')}
+            description={t(
+              '在主页展示已公开署名的贡献记录。',
+              'List contributions you have publicly credited.',
+            )}
+            settings={values}
+            disabled={!values.profile}
+            save={save}
+          />
+          <Toggle
+            field="show_membership"
+            label={t('展示会员身份', 'Show membership')}
+            description={t(
+              '允许在公开场景展示你的会员标识。',
+              'Allow your membership badge to appear publicly.',
+            )}
+            settings={values}
+            save={save}
+          />
+          <p>
+            {t(
+              '关闭主页不会隐藏已发布的评价和已有贡献署名。',
+              'Making your profile private keeps published reviews and existing credits visible.',
+            )}
+          </p>
+        </div>
+      ))
     )
   return (
     <div className={s.settings}>
@@ -197,6 +240,45 @@ export function SettingsPanel({ profile = false }: { profile?: boolean }) {
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+function PublicLink({ uid, open, loading }: { uid: number; open: boolean; loading: boolean }) {
+  const { locale, t } = useCommunity()
+  const path = publicPath(locale, uid)
+  const url = new URL(path, window.location.origin).href
+  const { status, busy, copy } = useCopy(url)
+  return (
+    <div className={s.publicLink}>
+      <div>
+        <h2>{t('我的公开主页', 'My public profile')}</h2>
+        {!loading && (
+          <Status tone={open ? 'success' : 'neutral'}>
+            {open ? t('已公开', 'Public') : t('未公开', 'Private')}
+          </Status>
+        )}
+      </div>
+      <ButtonLink
+        variant="secondary"
+        size="compact"
+        href={path + '?preview=visitor'}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {t('访客视角', 'Visitor preview')}
+        <ArrowUpRightIcon size={15} />
+      </ButtonLink>
+      <span>{url}</span>
+      <Button variant="ghost" size="compact" disabled={!open || busy} onClick={copy}>
+        <span aria-live="polite">
+          {open && status
+            ? status === 'copied'
+              ? t('已复制', 'Copied')
+              : t('复制失败', 'Copy failed')
+            : t('复制链接', 'Copy link')}
+        </span>
+      </Button>
     </div>
   )
 }

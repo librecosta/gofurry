@@ -1,6 +1,8 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react'
+import type { ProductTier } from '../../account/profile'
 import { CurrentAccount, signIn } from '../../account/current'
 import { usePreferences } from '../../preferences'
+import { publicPath } from './visibility'
 import { entityPath } from '../../catalog/public-path'
 import { Button } from '../ui/actions'
 import { LoadingRegion } from '../ui/feedback'
@@ -8,8 +10,8 @@ import styles from './community.module.scss'
 export { styles as s }
 export type Kind = 'game' | 'site'
 export type Target = { kind: Kind; id: string; slug: string; name: string; image?: string; domain?: string }
-export type Author = { uid: number; name: string; avatar?: string; profile: boolean; tier: string }
-export type Settings = { profile: boolean; history: boolean; credit: boolean; likes: boolean; limit?: string }
+export type Author = { uid: number; name: string; avatar?: string; profile: boolean; tier: ProductTier | null }
+export type Settings = { show_contribution_history:boolean; show_membership:boolean; profile: boolean; history: boolean; credit: boolean; likes: boolean; limit?: string }
 export type Page<T> = { items: T[]; more: boolean }
 export type Detail = { kind: Kind; target: string }
 export const targetURL = (t: Target, lang: 'zh' | 'en') =>
@@ -134,14 +136,14 @@ export function useWrite() {
   }
 }
 export function AuthorLabel({ user }: { user: Author }) {
-  const { root } = useCommunity()
+  const { locale } = useCommunity()
   const label = (
     <span className={styles.identity}>
       {user.avatar ? <img alt="" src={user.avatar} /> : <span aria-hidden>{Array.from(user.name)[0]}</span>}
       {user.name}
     </span>
   )
-  return user.profile ? <a href={root + '/users/' + user.uid}>{label}</a> : label
+  return user.profile ? <a href={publicPath(locale,user.uid)}>{label}</a> : label
 }
 export function More({ next }: { next: () => void }) {
   const { t } = useCommunity()

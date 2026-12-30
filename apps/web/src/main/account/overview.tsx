@@ -1,71 +1,147 @@
-import { useContext } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { createLink } from '@tanstack/react-router'
+import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
+import { ChatTextIcon } from '@phosphor-icons/react/dist/ssr/ChatText'
+import { HandHeartIcon } from '@phosphor-icons/react/dist/ssr/HandHeart'
+import { TicketIcon } from '@phosphor-icons/react/dist/ssr/Ticket'
+import { LockSimpleIcon } from '@phosphor-icons/react/dist/ssr/LockSimple'
 import { CurrentAccount } from '../../account/current'
-import { accountPath, displayName, type Profile } from '../../account/profile'
-import { Avatar } from '../../account/avatar'
+import { accountPath, displayName } from '../../account/profile'
 import { AccountUID } from '../../account/menu'
-import { usePreferences } from '../../preferences'
-import { ButtonLink } from '../ui/actions'
-import type { Locale } from '../../locale-path'
+import { Button, ButtonLink } from '../ui/actions'
+import { ErrorState, Skeleton } from '../ui/feedback'
+import { useCommunity, useRead, type Settings } from '../community/client'
+import { MetricCards } from '../community/metrics'
+import { date, MembershipBadge } from './membership'
+import { StoragePanel } from './storage'
+import { publicPath, useProfileRefresh } from '../community/visibility'
 import s from './overview.module.scss'
 
 const Navigate = createLink(ButtonLink)
-const tiers = { free: 'Free', go: 'Go', plus: 'Plus', pro: 'Pro' }
+type Stats = {
+  reviews: { total: number; recommended: number }
+  contributions: { total: number; sites: number }
+  tickets: { total: number; active: number; waiting: number }
+}
 
-export function IdentityDetails({ profile, locale }: { profile: Profile; locale: Locale }) {
-  const zh = locale === 'zh'
+function Community() {
+  const { locale, t } = useCommunity()
+  const { data, error, reload } = useRead<Stats>({ action: 'overview' })
+  if (error || (data && (!data.reviews || !data.contributions || !data.tickets)))
+    return (
+      <ErrorState
+        title={t('无法加载社区统计', 'Could not load community statistics')}
+        action={
+          <Button variant="secondary" onClick={reload}>
+            {t('重试', 'Retry')}
+          </Button>
+        }
+      />
+    )
+  if (!data)
+    return (
+      <div aria-busy="true">
+        <Skeleton className={s.loading} />
+      </div>
+    )
+  const { reviews: r, contributions: c, tickets: q } = data
+  const n = (value: number) => value.toLocaleString(locale)
+  const detail = q.waiting
+    ? t(n(q.waiting) + ' 条等待回复', n(q.waiting) + ' awaiting your reply')
+    : q.active
+      ? t(n(q.active) + ' 条处理中', n(q.active) + ' in progress')
+      : q.total
+        ? t('暂无待处理工单', 'No open tickets')
+        : t('暂无工单', 'No tickets yet')
   return (
-    <dl className={s.details}>
-      <div>
-        <dt>{zh ? '用户编号' : 'User ID'}</dt>
-        <dd>
-          <AccountUID locale={locale} uid={profile.uid} />
-        </dd>
-      </div>
-      <div>
-        <dt>{zh ? '加入时间' : 'Joined'}</dt>
-        <dd>
-          <time dateTime={profile.created_at}>
-            {new Date(profile.created_at).toLocaleDateString(zh ? 'zh-CN' : 'en', { dateStyle: 'long' })}
-          </time>
-        </dd>
-      </div>
-      {profile.membership && (
-        <div>
-          <dt>{zh ? '会员身份' : 'Membership'}</dt>
-          <dd>{tiers[profile.membership.effective_tier]}</dd>
-        </div>
-      )}
-    </dl>
+    <MetricCards
+      variant="overview"
+      items={[
+        {
+          Icon: ChatTextIcon,
+          name: t('我的评价', 'My reviews'),
+          value: r.total,
+          to: accountPath(locale, 'reviews'),
+          detail: t(
+            '推荐 ' + n(r.recommended) + ' · 不推荐 ' + n(r.total - r.recommended),
+            n(r.recommended) + ' recommended · ' + n(r.total - r.recommended) + ' not recommended',
+          ),
+        },
+        {
+          Icon: HandHeartIcon,
+          name: t('我的贡献', 'My contributions'),
+          value: c.total,
+          to: accountPath(locale, 'contributions'),
+          detail: t(
+            '网站 ' + n(c.sites) + ' · 游戏 ' + n(c.total - c.sites),
+            'Sites ' + n(c.sites) + ' · Games ' + n(c.total - c.sites),
+          ),
+        },
+        {
+          Icon: TicketIcon,
+          name: t('我的工单', 'My tickets'),
+          value: q.total,
+          to: accountPath(locale, 'tickets'),
+          detail,
+        },
+      ]}
+    />
   )
 }
-export function Overview() {
+export function Overview({ photo }: { photo: ReactNode }) {
   const { entry } = useContext(CurrentAccount)!
   const profile = entry.profile!
-  const { locale } = usePreferences()
-  const zh = locale === 'zh'
+  const { locale, t } = useCommunity()
+  const { data, reload } = useRead<Settings>({ action: 'settings' })
+  useProfileRefresh(reload)
   return (
     <div className={s.overview}>
       <div className={s.intro}>
-        <Avatar size={96} avatar={profile.avatar} shape="soft-square" />
-        <div>
-          <h2>{displayName(profile, locale)}</h2>
-          <div className={s.actions}>
-            <Navigate to={accountPath(locale, 'profile')} size="compact" variant="secondary">
-              {zh ? '编辑资料' : 'Edit profile'}
-            </Navigate>
+        {photo}
+        <div className={s.identity}>
+          <div className={s.name}>
+            <h2>{displayName(profile, locale)}</h2>
+            <MembershipBadge tier={profile.membership.effective_tier} />
+          </div>
+          <AccountUID locale={locale} uid={profile.uid} />
+          <time dateTime={profile.created_at}>
+            {t('加入于 ', 'Joined ')}
+            {date(profile.created_at, locale)}
+          </time>
+        </div>
+        <div className={s.actions}>
+          <Navigate to={accountPath(locale, 'profile')} size="compact" variant="secondary">
+            {t('编辑资料', 'Edit profile')}
+          </Navigate>
+          {data?.profile ? (
+            <ButtonLink
+              size="compact"
+              variant="ghost"
+              href={publicPath(locale, profile.uid)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t('查看主页', 'View profile')}
+              <ArrowUpRightIcon size={15} />
+            </ButtonLink>
+          ) : (
             <Navigate
               to={accountPath(locale, 'profile')}
               search={{ tab: 'public' }}
               size="compact"
               variant="ghost"
             >
-              {zh ? '管理公开主页' : 'Manage public profile'}
+              {data && !data.profile && <LockSimpleIcon size={15} aria-label={t('未公开', 'Private')} />}
+              {t('管理主页', 'Manage profile')}
             </Navigate>
-          </div>
+          )}
         </div>
       </div>
-      <IdentityDetails profile={profile} locale={locale} />
+      <section className={s.stats}>
+        <h2>{t('我的社区', 'My community')}</h2>
+        <Community />
+      </section>
+      <StoragePanel />
     </div>
   )
 }

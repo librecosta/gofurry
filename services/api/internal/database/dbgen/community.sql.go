@@ -72,17 +72,21 @@ func (q *Queries) CommunityRead(ctx context.Context, arg CommunityReadParams) ([
 }
 
 const communitySettings = `-- name: CommunitySettings :exec
-INSERT INTO community_preferences(owner,profile,history,credit,likes)
+INSERT INTO community_preferences(owner,profile,history,credit,likes,show_contribution_history,show_membership)
 VALUES($1::uuid,
     CASE WHEN $2::text='profile' THEN $3::boolean ELSE true END,
     CASE WHEN $2::text='history' THEN $3::boolean ELSE false END,
     CASE WHEN $2::text='credit' THEN $3::boolean ELSE false END,
-    CASE WHEN $2::text='likes' THEN $3::boolean ELSE true END)
+    CASE WHEN $2::text='likes' THEN $3::boolean ELSE true END,
+    CASE WHEN $2::text='show_contribution_history' THEN $3::boolean ELSE true END,
+    CASE WHEN $2::text='show_membership' THEN $3::boolean ELSE true END)
 ON CONFLICT(owner) DO UPDATE SET
     profile=CASE WHEN $2::text='profile' THEN excluded.profile ELSE community_preferences.profile END,
     history=CASE WHEN $2::text='history' THEN excluded.history ELSE community_preferences.history END,
     credit=CASE WHEN $2::text='credit' THEN excluded.credit ELSE community_preferences.credit END,
-    likes=CASE WHEN $2::text='likes' THEN excluded.likes ELSE community_preferences.likes END
+    likes=CASE WHEN $2::text='likes' THEN excluded.likes ELSE community_preferences.likes END,
+    show_contribution_history=CASE WHEN $2::text='show_contribution_history' THEN excluded.show_contribution_history ELSE community_preferences.show_contribution_history END,
+    show_membership=CASE WHEN $2::text='show_membership' THEN excluded.show_membership ELSE community_preferences.show_membership END
 `
 
 type CommunitySettingsParams struct {

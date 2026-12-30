@@ -100,6 +100,12 @@ func TestCommunityLifecycle(t *testing.T) {
  (uuidv7(),'f100000000000001','cp-site-a','published','sfw',now()),
  (uuidv7(),'f100000000000002','cp-site-b','published','sfw',now())`)
 	run(`insert into site_localizations(site_id,locale,name,summary) select id,'en',slug,'Test site' from sites where slug in ('cp-site-a','cp-site-b')`)
+	const overview = `community_read($1,'','{"action":"overview"}')`
+	check(overview+` @> '{"tickets":{"total":0,"waiting":0,"active":0},"contributions":{"total":0},"reviews":{"total":0}}'`, a)
+	check(`community_read($1,'','{"action":"settings"}') @> '{"show_membership":true,"show_contribution_history":true}'`, a)
+	reject(`select community_read(NULL,'','{"action":"overview"}')`, "support_missing")
+	run("update users set membership_tier='plus' where id=$1", a)
+	run("insert into community_preferences(owner,show_membership,show_contribution_history) values($1,false,false)", a)
 	const submit = `SELECT community_submit($1,'qa',$2,'{"action":"submit","kind":"site","title":"Site","body":"Private details","token":"019a0000-0000-7000-8000-000000000001","identifier":"https://submission.example/","rating":"sfw","credit":true}')`
 	const key = "f200000000000001"
 	reject(submit, "support_invalid", nil, key)
@@ -131,6 +137,13 @@ func TestCommunityLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	check(overview+` @> '{"tickets":{"total":1,"active":0},"contributions":{"total":1,"sites":1}}'`, a)
+	const public = `community_read(NULL,'','{"action":"profile","uid":92000001,"page":0}')`
+	check(public + ` @> '{"author":{"tier":null},"contributions_hidden":true}' AND NOT (` + public + ` ?| array['total','sites','items','more'])`)
+	check("credit AND NOT show_membership AND NOT show_contribution_history FROM community_preferences WHERE owner=$1", a)
+	check("credit from submissions where ticket=$1", key)
+	patch("show_contribution_history", true)
+	check(public + `->>'total'='1' AND ` + public + `#>>'{author,tier}' IS NULL`)
 	patch("profile", false)
 	patch("likes", false)
 	check("NOT profile AND NOT likes AND credit FROM community_preferences WHERE owner=$1", a)
@@ -138,6 +151,10 @@ func TestCommunityLifecycle(t *testing.T) {
 	patch("history", true)
 	check("NOT credit AND history AND NOT profile FROM community_preferences WHERE owner=$1", a)
 	check("profile AND likes AND credit AND NOT history FROM community_preferences WHERE owner=$1", b)
+	check("show_contribution_history AND NOT show_membership FROM community_preferences WHERE owner=$1", a)
+	patch("show_membership", true)
+	check("NOT profile AND history FROM community_preferences WHERE owner=$1", a)
+	check("membership_tier='plus' FROM users WHERE id=$1", a)
 	patch("history", false)
 	patch("profile", true)
 	patch("credit", true)
@@ -159,6 +176,9 @@ func TestCommunityLifecycle(t *testing.T) {
 	const count = `(community_read(NULL,'','{"action":"summary","kind":"site","target":"f100000000000001"}')->>'yes')::int`
 	run(review, a)
 	run(review, a)
+	check(overview+` @> '{"contributions":{"total":0},"reviews":{"total":1,"recommended":1}}'`, a)
+	patch("show_membership", false)
+	check("community_identity(a,'')->>'tier' IS NULL FROM community_authors a WHERE a.id=$1", a)
 	reject(like, "support_missing", a)
 	run(like, b)
 	run(like, b)

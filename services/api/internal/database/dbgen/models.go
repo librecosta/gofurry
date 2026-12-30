@@ -146,7 +146,7 @@ type CommunityAuthor struct {
 	Uid            int32       `json:"uid"`
 	Name           pgtype.Text `json:"name"`
 	AvatarPrefix   pgtype.Text `json:"avatar_prefix"`
-	MembershipTier string      `json:"membership_tier"`
+	MembershipTier interface{} `json:"membership_tier"`
 	Profile        bool        `json:"profile"`
 	History        bool        `json:"history"`
 }
@@ -159,11 +159,13 @@ type CommunityLimit struct {
 }
 
 type CommunityPreference struct {
-	Owner   uuid.UUID `json:"owner"`
-	Profile bool      `json:"profile"`
-	History bool      `json:"history"`
-	Credit  bool      `json:"credit"`
-	Likes   bool      `json:"likes"`
+	Owner                   uuid.UUID `json:"owner"`
+	Profile                 bool      `json:"profile"`
+	History                 bool      `json:"history"`
+	Credit                  bool      `json:"credit"`
+	Likes                   bool      `json:"likes"`
+	ShowContributionHistory bool      `json:"show_contribution_history"`
+	ShowMembership          bool      `json:"show_membership"`
 }
 
 type CommunityReview struct {

@@ -6,7 +6,7 @@ import { localizedPath } from '../../locale-path'
 import { usePreferences } from '../../preferences'
 import { PersonalCentre } from './centre'
 
-export function AccountPage({part='gate'}:{part?:'profile'|'security'|'gate'}) {
+export function AccountPage({part='gate'}:{part?:'overview'|'profile'|'security'|'gate'}) {
   const { locale } = usePreferences()
   const navigate = useNavigate()
   const { state, self, refresh, commit } = useContext(CurrentAccount)!

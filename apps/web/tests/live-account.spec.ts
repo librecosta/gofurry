@@ -40,6 +40,9 @@ test('signed-in account navigation clears public metadata and restores it on Bac
 })
 
 test('one foreground read serves the menu and account route, including retries and revocation', async ({ page }) => {
+  // The synthetic session must never be revalidated against the real storage endpoint.
+  await page.route('**/api/v1/gallery/storage', route => route.fulfill({ json: { used_bytes: 0, limit_bytes: 2e9 } }))
+  await page.route('**/community-data', route => route.fulfill({ status: 503, json: {} }))
   let reads = 0
   await page.route(me, route => {
     reads++
@@ -215,4 +218,62 @@ test('avatar failures preserve the crop, and a lost receipt response only retrie
   await expect(page.getByRole('dialog', { name: 'Crop avatar' })).toHaveCount(0)
   expect(sends).toBe(4)
   expect(events).toEqual(['read', 'confirm', 'read', 'confirm'])
+})
+
+test('overview reads only counts and capacity and drops both on a session switch', async ({ page }) => {
+  let switched = false
+  await page.route(me, r => r.fulfill({ json: switched ? {
+    ...profile, uid: 86730462, display_name: 'Willow', session_tag: 'next',
+  } : profile }))
+  const commands = new Set<string>()
+  await page.route('**/community-data', r => {
+    const action = r.request().postDataJSON().action
+    commands.add(action)
+    if (action === 'settings') return r.fulfill({ json: { profile: !switched } })
+    if (switched) return r.fulfill({ status: 503, json: {} })
+    return r.fulfill({ json: {
+      reviews: { total: 9, recommended: 6 }, contributions: { total: 7, sites: 3 },
+      tickets: { total: 18, active: 3, waiting: 2 },
+    } })
+  })
+  await page.route('**/api/v1/gallery/storage', r => r.fulfill({
+    json: { used_bytes: switched ? 0 : 1400000000, limit_bytes: switched ? 0 : 100000000 },
+  }))
+  await page.goto('/account')
+  const main = page.getByRole('main')
+  await expect(main.getByText('2 awaiting your reply')).toBeVisible()
+  await expect(main.getByText('1.3 GB over quota')).toBeVisible()
+  await expect(main.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
+  await expect(main.getByRole('link', { name: 'View profile' })).toHaveAttribute('href', '/users/85730461')
+  expect(commands).toEqual(new Set(['settings', 'overview']))
+  switched = true
+  await page.evaluate(() => {
+    const channel = new BroadcastChannel('gf-account')
+    channel.postMessage('session')
+    channel.close()
+  })
+  await expect(main.getByText('Willow')).toBeVisible()
+  await expect(main.getByText('Storage usage unavailable')).toBeVisible()
+  await expect(main.getByText('Could not load community statistics')).toBeVisible()
+  await expect(main.getByText('1.3 GB over quota')).toHaveCount(0)
+  await expect(main.getByText('2 awaiting your reply')).toHaveCount(0)
+  await expect(main.getByRole('link', { name: 'View profile' })).toHaveCount(0)
+})
+
+test('visitor preview never sends the owner session header for profile or history', async ({ page }) => {
+  await page.route(me, r => r.fulfill({ json: profile }))
+  const commands = new Set<string>()
+  await page.route('**/community-data', r => {
+    const action = r.request().postDataJSON().action
+    commands.add(action)
+    expect(r.request().headers()['x-gofurry-session']).toBeUndefined()
+    return r.fulfill({ json: action === 'profile'
+      ? { author: { name: 'Cedar', uid: profile.uid, tier: null, profile: true }, contributions_hidden: true, history: true }
+      : { items: [], total: 0, more: false } })
+  })
+  await page.goto('/users/85730461?preview=visitor')
+  await expect(page.getByText('Viewing as a visitor')).toBeVisible()
+  await expect(page.getByText('No visible reviews')).toBeVisible()
+  await expect(page.getByText('Public contributions')).toHaveCount(0)
+  expect(commands).toEqual(new Set(['profile', 'history']))
 })

@@ -28,3 +28,65 @@
     border-top: 1px solid var(--divider);
   }
 }
+
+.public {
+  max-width: 800px;
+  margin-inline: auto;
+  > label {
+    padding-block: 18px;
+    border-bottom: 1px solid var(--divider);
+    gap: 16px;
+    font-size: 15px;
+  }
+  small,
+  p {
+    display: block;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.6;
+    margin-top: 4px;
+  }
+  p {
+    margin-top: 16px;
+  }
+}
+.publicLink {
+  padding: 18px 20px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  > div {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  h2 {
+    font-size: 17px;
+    margin: 0;
+    font-weight: 600;
+  }
+  > span {
+    font-size: 14px;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+  > button,
+  > a {
+    justify-self: end;
+  }
+  @media (max-width: 480px) {
+    padding: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    > div,
+    > span {
+      flex-basis: 100%;
+      order: -1;
+    }
+  }
+}
