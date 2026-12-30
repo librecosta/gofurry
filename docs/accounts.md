@@ -55,6 +55,15 @@ message. Older and newer pages use the exact publication timestamp and number.
 Announcements and system messages open newest first. `message_index` applies
 `inbox_visible` and classifies deliveries using topic, ticket kind and event
 metadata. The original list and detail API remains available.
+
+Source preferences are private to an account. POST `pin`, `unpin`, `mute`,
+`unmute` or `hide` to `/api/v1/me/notifications` with `source` set to
+`support`, `submission` or `community`. Hiding also requires the displayed
+`through` number. Only events through that boundary become read, in the
+same transaction. Newer deliveries reveal the conversation again. Event
+links remain readable. Muting suppresses the account reminder and the
+category dot while preserving unread receipts and explicit read-all actions.
+System messages and announcements are outside these preferences.
 Account checks on visibility and focus do not refresh an unchanged inbox.
 
 Send `read` or `delete` with up to 100 IDs to the same endpoint by POST.

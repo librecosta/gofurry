@@ -158,6 +158,45 @@ test('global read all stays in the center and updates the account shortcut', asy
   await expect(link.locator('[data-unread]')).toHaveCount(0)
 })
 
+test('assistant reminders exclude muted sources and the reader marks only its own source', async ({
+  page,
+}) => {
+  const { writes } = await fixture(page)
+  const support = {
+    topic: 'ticket',
+    source: 'support',
+    published_at: '2026-02-01T10:00:00Z',
+    unread: 3,
+    texts: { en: { title: 'New official reply' } },
+  }
+  const muted = {
+    ...support,
+    source: 'submission',
+    unread: 4,
+    muted: true,
+    texts: { en: { title: 'Submission accepted' } },
+  }
+  await page.route('**/community-data', route => {
+    const { source } = route.request().postDataJSON()
+    return route.fulfill({
+      json: source
+        ? { items: [{ ...support, number: 6, read: true, id }] }
+        : { sources: [support, muted], through: 7 },
+    })
+  })
+  await page.goto('/messages')
+  await expect(
+    page.getByRole('button', { name: /My messages/ }).getByRole('img', { name: '3 unread messages' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /Submissions/ }).getByRole('img', { name: '4 unread messages' }),
+  ).toBeVisible()
+  const menu = page.getByRole('button', { name: 'Support actions' })
+  await menu.click()
+  await page.getByRole('menuitem', { name: 'Mark all as read' }).click()
+  await expect.poll(() => writes).toEqual([{ action: 'read_all', source: 'support', through: 7 }])
+})
+
 test('account-only details and cloud preferences', async ({ page }) => {
   const { writes } = await fixture(page)
   const response = await page.goto('/notifications')

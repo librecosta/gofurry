@@ -55,6 +55,24 @@ func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uui
 	if !c.Is("json") || len(c.Body()) > 8192 || json.Unmarshal(c.Body(), &req, json.RejectUnknownMembers(true)) != nil {
 		return nil, invalid
 	}
+	if slices.Contains([]string{"pin", "unpin", "mute", "unmute", "hide"}, req.Action) {
+		if !slices.Contains([]string{"support", "submission", "community"}, req.Source) || len(req.IDs) != 0 ||
+			(req.Action == "hide" && req.Through <= 0) || (req.Action != "hide" && req.Through != 0) {
+			return nil, invalid
+		}
+		n, err := q.SetMessageSource(ctx, dbgen.SetMessageSourceParams{Owner: owner, Source: req.Source, Command: req.Action, Through: req.Through})
+		if err != nil {
+			return nil, err
+		}
+		if n == 0 {
+			return nil, invalid
+		}
+		if req.Action != "hide" {
+			return nil, nil
+		}
+		// WithUser commits the hide boundary and the corresponding reads together.
+		req.Action = "read_all"
+	}
 	if req.Source != "" && (req.Action != "read_all" || !messageSource(req.Source)) {
 		return nil, invalid
 	}

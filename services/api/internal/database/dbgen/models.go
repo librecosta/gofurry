@@ -962,6 +962,14 @@ type InboxPreference struct {
 	Updates       pgtype.Int8 `json:"updates"`
 }
 
+type InboxSourcePreference struct {
+	Owner         uuid.UUID `json:"owner"`
+	Source        string    `json:"source"`
+	Pinned        bool      `json:"pinned"`
+	Muted         bool      `json:"muted"`
+	HiddenThrough int64     `json:"hidden_through"`
+}
+
 type InboxState struct {
 	Owner     uuid.UUID          `json:"owner"`
 	Event     uuid.UUID          `json:"event"`

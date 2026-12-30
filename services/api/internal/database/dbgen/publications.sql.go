@@ -108,7 +108,9 @@ WITH visible AS NOT MATERIALIZED (
     FROM page e LEFT JOIN publications p ON p.id=e.entry ORDER BY e.number DESC LIMIT $2
 )
 SELECT jsonb_build_object('publisher',official_publisher(),'through',(SELECT last_number FROM inbox_clock),
-    'unread',EXISTS(SELECT FROM visible WHERE read_at IS NULL),
+    'unread',EXISTS(SELECT FROM message_index($1) m
+        LEFT JOIN inbox_source_preferences pref ON pref.owner=$1 AND pref.source=m.source
+        WHERE NOT m.seen AND NOT coalesce(pref.muted,false) AND m.number>coalesce(pref.hidden_through,0)),
     'announcements',NOT EXISTS(SELECT FROM inbox_preferences pref WHERE pref.owner=$1 AND announcements IS NULL),
     'updates',NOT EXISTS(SELECT FROM inbox_preferences pref WHERE pref.owner=$1 AND updates IS NULL),
     'items',coalesce(jsonb_agg(value ORDER BY number DESC),'[]'),
@@ -244,4 +246,37 @@ type SetInboxPreferencesParams struct {
 func (q *Queries) SetInboxPreferences(ctx context.Context, arg SetInboxPreferencesParams) error {
 	_, err := q.db.Exec(ctx, setInboxPreferences, arg.Owner, arg.Announcements, arg.Updates)
 	return err
+}
+
+const setMessageSource = `-- name: SetMessageSource :execrows
+INSERT INTO inbox_source_preferences(owner,source,pinned,muted,hidden_through)
+SELECT $1::uuid,$2::text,$3::text='pin',
+    $3='mute',$4::bigint
+WHERE EXISTS (SELECT FROM message_index($1) m WHERE m.source=$2)
+    AND $4<=(SELECT last_number FROM inbox_clock)
+ON CONFLICT(owner,source) DO UPDATE SET
+    pinned=CASE WHEN $3 IN ('pin','unpin') THEN excluded.pinned ELSE inbox_source_preferences.pinned END,
+    muted=CASE WHEN $3 IN ('mute','unmute') THEN excluded.muted ELSE inbox_source_preferences.muted END,
+    hidden_through=greatest(inbox_source_preferences.hidden_through,excluded.hidden_through)
+`
+
+type SetMessageSourceParams struct {
+	Owner   uuid.UUID `json:"owner"`
+	Source  string    `json:"source"`
+	Command string    `json:"command"`
+	Through int64     `json:"through"`
+}
+
+// Keep each setting independent, including concurrent updates from another device.
+func (q *Queries) SetMessageSource(ctx context.Context, arg SetMessageSourceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setMessageSource,
+		arg.Owner,
+		arg.Source,
+		arg.Command,
+		arg.Through,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

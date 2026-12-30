@@ -69,7 +69,9 @@ WITH visible AS NOT MATERIALIZED (
     FROM page e LEFT JOIN publications p ON p.id=e.entry ORDER BY e.number DESC LIMIT sqlc.arg(page_size)
 )
 SELECT jsonb_build_object('publisher',official_publisher(),'through',(SELECT last_number FROM inbox_clock),
-    'unread',EXISTS(SELECT FROM visible WHERE read_at IS NULL),
+    'unread',EXISTS(SELECT FROM message_index(sqlc.arg(owner)) m
+        LEFT JOIN inbox_source_preferences pref ON pref.owner=sqlc.arg(owner) AND pref.source=m.source
+        WHERE NOT m.seen AND NOT coalesce(pref.muted,false) AND m.number>coalesce(pref.hidden_through,0)),
     'announcements',NOT EXISTS(SELECT FROM inbox_preferences pref WHERE pref.owner=sqlc.arg(owner) AND announcements IS NULL),
     'updates',NOT EXISTS(SELECT FROM inbox_preferences pref WHERE pref.owner=sqlc.arg(owner) AND updates IS NULL),
     'items',coalesce(jsonb_agg(value ORDER BY number DESC),'[]'),
@@ -85,6 +87,18 @@ WHERE CASE WHEN sqlc.arg(through)::bigint>0 THEN e.number<=least(sqlc.arg(throug
     ELSE e.id=ANY(sqlc.arg(ids)::uuid[]) END
 ON CONFLICT(owner,event) DO UPDATE SET read_at=coalesce(inbox_state.read_at,excluded.read_at),
   deleted_at=coalesce(inbox_state.deleted_at,excluded.deleted_at);
+
+-- name: SetMessageSource :execrows
+-- Keep each setting independent, including concurrent updates from another device.
+INSERT INTO inbox_source_preferences(owner,source,pinned,muted,hidden_through)
+SELECT sqlc.arg(owner)::uuid,sqlc.arg(source)::text,sqlc.arg(command)::text='pin',
+    sqlc.arg(command)='mute',sqlc.arg(through)::bigint
+WHERE EXISTS (SELECT FROM message_index(sqlc.arg(owner)) m WHERE m.source=sqlc.arg(source))
+    AND sqlc.arg(through)<=(SELECT last_number FROM inbox_clock)
+ON CONFLICT(owner,source) DO UPDATE SET
+    pinned=CASE WHEN sqlc.arg(command) IN ('pin','unpin') THEN excluded.pinned ELSE inbox_source_preferences.pinned END,
+    muted=CASE WHEN sqlc.arg(command) IN ('mute','unmute') THEN excluded.muted ELSE inbox_source_preferences.muted END,
+    hidden_through=greatest(inbox_source_preferences.hidden_through,excluded.hidden_through);
 
 -- name: SetInboxPreferences :exec
 INSERT INTO inbox_preferences(owner,announcements,updates)

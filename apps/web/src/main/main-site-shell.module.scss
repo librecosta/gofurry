@@ -12,12 +12,19 @@
 }
 
 .shell[data-messages] {
+  min-block-size: 0;
   block-size: var(--viewport-height);
   block-size: 100dvh;
+  background: var(--surface-hover);
+  background: color-mix(in srgb, var(--page-background) 30%, var(--chart-grid));
+  > header {
+    flex: none;
+    z-index: 2;
+    box-shadow: 0 2px 6px rgb(18 36 55 / 12%);
+  }
   .content {
-    min-height: 0;
-    padding-block: 20px;
-    > div { height: 100%; }
-    @media(max-width: 680px) { padding-block: 8px; }
+    min-block-size: 0;
+    padding: 0;
+    > div { height: 100%; width: min(100%, 1200px); }
   }
 }
