@@ -38,6 +38,15 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	app.Post("/api/v1/me/avatar/uploads", private, s.Avatar)
 	app.Post("/api/v1/me/avatar/uploads/:upload_id/complete", private, s.Avatar)
 	app.Delete("/api/v1/me/avatar", private, s.Avatar)
+	app.Get("/api/v1/me/profile", private, s.WithRead(account.Presentation))
+	app.Patch("/api/v1/me/profile", private, s.WithUser(account.SaveBio))
+	const cover = "/api/v1/me/cover"
+	app.Post(cover+"/uploads", private, s.WithUser(s.CoverChange))
+	app.Post(cover+"/uploads/:upload_id/complete", private, s.WithUser(s.CoverChange))
+	app.Patch(cover, private, s.WithUser(s.CoverChange))
+	app.Delete(cover+"/:asset/:revision", private, s.WithUser(s.CoverChange))
+	app.Get(cover+"/:uid/:asset/:size", private, s.WithRead(account.OwnCover))
+	app.Get("/api/v1/profile-cover/:uid/:asset/:size", private, s.PublicCover)
 
 	var uploader *gallery.Uploader
 	if config != nil && config.Storage != nil {

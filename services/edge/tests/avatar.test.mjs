@@ -10,7 +10,7 @@ import samples from './samples.json' with { type: 'json' }
 const origin = 'https://web.example.org',
   url = 'https://edge.example.org/v1/uploads/avatar'
 const key = Buffer.from(vector.key, 'base64url')
-const wasm = readdirSync('dist').find(f => f.endsWith('.wasm'))
+const wasm = readdirSync('dist').filter(f => f.endsWith('.wasm'))
 const runtime = new Miniflare({
   cf: false,
   workers: [
@@ -49,7 +49,7 @@ const runtime = new Miniflare({
       }`,
             },
             'dist/index.js': { type: 'esm', contents: readFileSync('dist/index.js', 'utf8') },
-            ['dist/' + wasm]: { type: 'wasm', contents: readFileSync('dist/' + wasm) },
+            ...Object.fromEntries(wasm.map(file => ['dist/' + file, { type: 'wasm', contents: readFileSync('dist/' + file) }])),
           },
         },
         env: {

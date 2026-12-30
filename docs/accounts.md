@@ -233,6 +233,12 @@ and operation. A State failure denies the write.
   optional and deduplicated per user and review. Staff decisions use the
   inbox. Submission outcomes use the original ticket notification.
 
+### Profile presentation
+
+`GET /api/v1/me/profile` returns the current user's bio, join date, [cover and framing](avatars.md#profile-covers) and cover revision. `PATCH /api/v1/me/profile` accepts only `bio` as a string. Normalize CRLF and CR to LF, trim outer whitespace and store empty text as null. Count Unicode code points including line breaks, at most 200 across five logical lines. Render plain text without linkification. The private editor remains available while the profile is closed, subject to active-account and community restrictions.
+
+The public profile projection adds these display fields only for an open, active profile. It excludes the revision and all upload credentials. Keep bio and cover out of author summaries and `/me`. Public identity content must be suitable for general audiences in either browsing mode. Valid changes take effect directly. Technical validation does not review content.
+
 ## Membership
 
 Every signed-in profile, including `GET /api/v1/me` and display name updates, includes `"membership":{"product_tier":"free","ecosystem_tier":"none","effective_tier":"free"}`. Guests and accounts awaiting recovery have no membership in the response.

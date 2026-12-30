@@ -27,14 +27,14 @@ type avatarStore interface {
 }
 
 type avatars struct {
-	signer                avatarSigner
-	uploadURL, publicBase string
-	store                 avatarStore
+	signer                          avatarSigner
+	uploadURL, publicBase, edgeBase string
+	store                           avatarStore
 }
 
 func (s *Service) ConfigureAvatars(cfg platform.AvatarConfig, store avatarStore) {
 	key, _ := base64.RawURLEncoding.DecodeString(cfg.SigningKey) // Validated at configuration load.
-	s.avatars = &avatars{signer: avatarSigner{cfg.Environment(), key}, uploadURL: cfg.EdgeBaseURL + "/v1/uploads/avatar", publicBase: cfg.Storage.PublicBaseURL + "/", store: store}
+	s.avatars = &avatars{signer: avatarSigner{cfg.Environment(), key}, edgeBase: cfg.EdgeBaseURL, uploadURL: cfg.EdgeBaseURL + "/v1/uploads/avatar", publicBase: cfg.Storage.PublicBaseURL + "/", store: store}
 }
 
 func (a *avatars) urls(prefix pgtype.Text) any {
@@ -97,7 +97,7 @@ func (a *avatars) change(ctx context.Context, q *dbgen.Queries, u dbgen.User, op
 		if u.AvatarChanges >= 20 && u.AvatarDay.Valid && u.AvatarDay.Time.Equal(now.UTC().Truncate(24*time.Hour)) {
 			return nil, errAvatarLimit
 		}
-		if err := q.InvalidateAvatarUploads(ctx, u.ID); err != nil {
+		if err := q.CancelAvatar(ctx, u.ID); err != nil {
 			return nil, err
 		}
 		id := uuid.NewV7()
@@ -137,7 +137,7 @@ func (a *avatars) change(ctx context.Context, q *dbgen.Queries, u dbgen.User, op
 }
 
 func retireAvatar(ctx context.Context, q *dbgen.Queries, id uuid.UUID) error {
-	if err := q.InvalidateAvatarUploads(ctx, id); err != nil {
+	if err := q.CancelAvatar(ctx, id); err != nil {
 		return err
 	}
 	return q.QueueAvatar(ctx, id)

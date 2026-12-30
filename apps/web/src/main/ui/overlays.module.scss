@@ -109,6 +109,7 @@
 }
 .modal[data-size='medium'] { --modal-width: 520px; }
 .modal[data-size='wide'] { --modal-width: 560px; }
+.modal[data-size='canvas'] { --modal-width: 856px; min-inline-size: 0; padding: clamp(14px, 3vw, 24px); }
 .modalHeader { position: relative; padding-inline-end: var(--control-compact); }
 .modalTitle {
   margin: 0;

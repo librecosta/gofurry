@@ -31,6 +31,7 @@ WHERE id IN (
     SELECT w.id FROM avatar_uploads w
     WHERE w.next_attempt <= now() AND w.confirm_before <= now()
     AND NOT EXISTS (SELECT FROM users u WHERE u.avatar_prefix = w.object_prefix)
+    AND NOT EXISTS (SELECT FROM profile_details p WHERE p.cover_prefix = w.object_prefix)
     ORDER BY w.next_attempt LIMIT 50 FOR UPDATE OF w SKIP LOCKED
 ) RETURNING a.id, a.user_id, a.object_prefix, a.pending, a.confirm_before, a.next_attempt, a.attempts
 `

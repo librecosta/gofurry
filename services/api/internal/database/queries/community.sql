@@ -1,7 +1,10 @@
 -- name: CommunityMode :exec
 SELECT set_config('gofurry.content_mode','NSFW',true);
 -- name: CommunityRead :one
-SELECT community_read(sqlc.narg(viewer)::uuid,sqlc.arg(avatar_base)::text,sqlc.arg(payload)::jsonb)::jsonb AS result;
+SELECT (community_read(sqlc.narg(viewer)::uuid,sqlc.arg(avatar_base)::text,sqlc.arg(payload)::jsonb)::jsonb ||
+  CASE WHEN sqlc.arg(payload)::jsonb->>'action'='profile'
+       THEN coalesce((SELECT presentation FROM profile_presentation WHERE uid=(sqlc.arg(payload)::jsonb->>'uid')::integer AND profile),'{}'::jsonb)
+       ELSE '{}'::jsonb END)::jsonb AS result;
 -- name: CommunitySubmit :one
 -- Candidacy uses exactly the catalog's scheme and root equivalence. Replay a
 -- committed receipt before checking whether the catalog has changed since.

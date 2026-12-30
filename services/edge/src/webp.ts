@@ -106,13 +106,15 @@ export function staticWebP(buffer: ArrayBuffer, width: number, height: number) {
   return true
 }
 
-export async function validWebP(buffer: ArrayBuffer, size: number): Promise<boolean> {
-  if (!staticWebP(buffer, size, size)) return false
+export async function decodeStill(buffer: ArrayBuffer, width: number, height: number) {
+  if (!staticWebP(buffer, width, height)) return
   try {
     await ready
     const image = await decode(buffer)
-    return image.width === size && image.height === size
-  } catch {
-    return false
-  }
+    if (image.width === width && image.height === height) return image
+  } catch { return }
+}
+
+export async function validWebP(buffer: ArrayBuffer, size: number): Promise<boolean> {
+  return !!await decodeStill(buffer, size, size)
 }

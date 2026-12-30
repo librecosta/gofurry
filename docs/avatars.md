@@ -25,6 +25,17 @@ The account maintenance loop claims up to 50 unreferenced versions each minute w
 
 Logout and revocation preserve the avatar. Recoverable closure invalidates pending changes and keeps the current avatar. Final deletion retains cleanup work independently of the profile. Both Identity deletion ACK and product close wait for origin deletion. Existing cached copies can outlive deletion (browser max-age 3600, shared s-maxage 86400).
 
+## Profile covers
+
+Migration `202612310028` adds `profile_details` and separates pending avatar and cover grants in the leased upload queue. Keep the existing Edge signing key and private `GALLERY` binding configured. Cover keys use a separate `{uid}/cover/{upload_id}/` prefix. They never appear as gallery items or count against storage quotas. Avatar delivery remains public as described above.
+
+- Read the revision from `GET /api/v1/me/profile`. Send it to `POST /api/v1/me/cover/uploads`. Each owner has one pending cover slot, three grants per minute and twenty confirmed replacements per UTC day.
+- Main accepts still JPEG, PNG and WebP up to 25 MiB and 24 million pixels. It applies orientation, flattens transparency onto white and sends only an opaque static WebP to the returned Edge URL. The original file stays on the device. Edge independently bounds the upload to 6 MiB, 4,194,304 pixels and 2560 pixels per side, validates the container and decodes the pixels. It stores the metadata-free master and generates 1280 and 640 long-edge variants without upscaling. The three names are `2560.webp`, `1280.webp` and `640.webp`.
+- Use the same grant and confirmation windows as avatars with distinct purposes `cover-upload` and `cover-complete-{width}x{height}`. Confirm all three writes via `POST /api/v1/me/cover/uploads/{upload_id}/complete` with receipt, width, height, revision and framing. Only confirmation changes the live asset. Repeating a current confirmation is safe within its window.
+- Framing version 1 stores separate `desktop` (7:2) and `mobile` (4:3) objects. Each has `zoom` from 1 to 4 relative to aspect-preserving cover and `x` and `y` from 0 to 1 as fractions of horizontal and vertical overflow. Center defaults to 0.5 on both axes. Send asset, revision and framing to `PATCH /api/v1/me/cover` for a crop-only change. Remove with an empty `DELETE /api/v1/me/cover/{asset}/{revision}`. Reload on a version conflict.
+- Fetch `/api/v1/me/cover/{uid}/{asset}/{size}` as owner or `/api/v1/profile-cover/{uid}/{asset}/{size}` under public visibility. The API checks the current asset on each request and uses a short-lived server-only capability at Edge `/v1/cover`. Return private, no-store responses. Closing a profile stops subsequent public reads, including known URLs. It cannot recall prior downloads.
+- Recoverable closure keeps the confirmed cover. Replacement, removal and final user deletion queue the previous prefix in the same transaction. The existing lease loop retires expired or superseded uploads and old versions through the signed Edge delete operation. Never send cover keys to the avatar bucket.
+
 ## Configuration and manual deployment
 
 Apply migrations and runtime grants first. Omit `avatars` to run without uploads. Use [the API example](../config.example.yaml) with independent public-bucket credentials and a stable, environment-specific 32-byte random key encoded as unpadded base64url. Keep API credentials out of the Worker. Only its `AVATARS` R2 binding touches storage.

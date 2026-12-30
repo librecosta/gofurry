@@ -1,4 +1,6 @@
-import { MembershipBadge } from '../account/membership'
+import { ProfileBanner } from '../profile/banner'
+import type { Cover } from '../profile/framing'
+import profileStyles from '../profile/profile.module.scss'
 import { useProfileRefresh } from './visibility'
 import { MetricCards } from './metrics'
 import { ChatTextIcon } from '@phosphor-icons/react/dist/ssr/ChatText'
@@ -25,7 +27,6 @@ import {
   useCommunity,
   useRead,
   useWrite,
-  AuthorLabel,
   type Author,
   type Page,
   type Target,
@@ -43,6 +44,9 @@ type Contribution = {
 }
 type Credits = Page<Contribution> & {
   author: Author
+  joined?: string
+  bio?: string | null
+  cover?: Cover | null
   history: boolean
   contributions_hidden?: boolean
   total: number
@@ -146,10 +150,7 @@ export function Contributions({ uid, preview = false }: { uid?: number; preview?
     <>
       {uid ? (
         <>
-          <AuthorLabel user={data.author} />
-          <span>
-            UID {uid} <MembershipBadge publicView tier={data.author.tier} />
-          </span>
+          <ProfileBanner author={data.author} joined={data.joined} bio={data.bio} cover={data.cover} />
           {!data.contributions_hidden && (
             <>
               <h2>{t('公开贡献', 'Public contributions')}</h2>
@@ -286,7 +287,7 @@ export function PersonalPage({ uid }: { uid: number }) {
   return (
     <section
       key={[uid, session, mode, preview, version, owner?.display_name, owner?.avatar?.small].join('/')}
-      className={s.page}
+      className={s.page + ' ' + profileStyles.publicPage}
     >
       <div className={s.spread}>
         <h1>{t('个人主页', 'Profile')}</h1>

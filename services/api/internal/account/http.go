@@ -389,6 +389,9 @@ func (s *Service) withSession(c fiber.Ctx, avatar *avatarAction, mode sessionMod
 	} else {
 		s.cookie(c, sessionCookie, handle, row.ExpiresAt.Time)
 	}
+	if r, ok := result.(coverRead); ok {
+		return s.serveCover(c, r)
+	}
 	if result == nil {
 		return c.SendStatus(204)
 	}

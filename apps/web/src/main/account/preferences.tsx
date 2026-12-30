@@ -1,3 +1,4 @@
+import { CoverManager } from '../profile/manager'
 import { useCopy } from '../../use-copy'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { publicPath, useProfileRefresh, visibilityChanged } from '../community/visibility'
@@ -133,6 +134,7 @@ export function SettingsPanel({ profile = false }: { profile?: boolean }) {
       (values && (
         <div className={s.public}>
           <PublicLink uid={entry.profile!.uid} open={!!data?.profile} loading={!data} />
+          <CoverManager key={session} profile={entry.profile!} />
           <Toggle
             field="profile"
             label={t('公开个人主页', 'Public profile')}

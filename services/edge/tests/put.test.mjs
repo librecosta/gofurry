@@ -9,7 +9,7 @@ import avatar from './vector.json' with { type: 'json' }
 
 const origin = 'https://web.example.org',
   url = 'https://edge.example.org/v1/uploads/gallery'
-const wasm = readdirSync('dist').find(f => f.endsWith('.wasm'))
+const wasm = readdirSync('dist').filter(f => f.endsWith('.wasm'))
 const runtime = new Miniflare({
   cf: false,
   workers: [
@@ -49,7 +49,7 @@ export default {fetch(request,env){
 }}`,
             },
             'dist/index.js': { type: 'esm', contents: readFileSync('dist/index.js', 'utf8') },
-            ['dist/' + wasm]: { type: 'wasm', contents: readFileSync('dist/' + wasm) },
+            ...Object.fromEntries(wasm.map(file => ['dist/' + file, { type: 'wasm', contents: readFileSync('dist/' + file) }])),
           },
         },
         env: {

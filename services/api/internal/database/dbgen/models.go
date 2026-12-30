@@ -1010,6 +1010,27 @@ type PriorTaxonomyCollectionMember struct {
 	GameID       uuid.UUID `json:"game_id"`
 }
 
+type ProfileDetail struct {
+	Owner         uuid.UUID          `json:"owner"`
+	Bio           pgtype.Text        `json:"bio"`
+	CoverPrefix   pgtype.Text        `json:"cover_prefix"`
+	CoverWidth    pgtype.Int4        `json:"cover_width"`
+	CoverHeight   pgtype.Int4        `json:"cover_height"`
+	Framing       []byte             `json:"framing"`
+	CoverRevision int64              `json:"cover_revision"`
+	CoverDay      pgtype.Date        `json:"cover_day"`
+	Changes       int16              `json:"changes"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ProfilePresentation struct {
+	ID           uuid.UUID `json:"id"`
+	Uid          int32     `json:"uid"`
+	Profile      bool      `json:"profile"`
+	Presentation []byte    `json:"presentation"`
+	Revision     int64     `json:"revision"`
+}
+
 type PromotionImage struct {
 	ObjectKey       string      `json:"object_key"`
 	OwnerToken      uuid.UUID   `json:"owner_token"`

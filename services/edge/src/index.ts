@@ -2,6 +2,7 @@ import {shareMedia} from '../../../packages/browser/share-media'
 import { readGallery } from './read'
 import { gallery, type GalleryEnv } from './gallery'
 import { verify } from './authorization'
+import { coverObject, coverUpload } from './cover'
 import { validWebP } from './webp'
 
 interface Env extends GalleryEnv {
@@ -67,10 +68,13 @@ export default {
     }
     const url = new URL(request.url)
     if (url.pathname.startsWith('/v1/gallery/')) return readGallery(request, url, env)
+    if (url.pathname === '/v1/cover' && !url.search)
+      return coverObject(request, env, headers).catch(() => fail(503, 'cover_unavailable'))
+    const isCover = url.pathname === '/v1/uploads/cover'
     const sharing=url.pathname==='/v1/shared'
     const isGallery = url.pathname === '/v1/uploads/gallery'
     const method = isGallery ? 'PUT' : 'POST'
-    if ((!sharing && !isGallery && url.pathname !== '/v1/uploads/avatar') || url.search) return fail(404, 'not_found')
+    if ((!sharing && !isGallery && !isCover && url.pathname !== '/v1/uploads/avatar') || url.search) return fail(404, 'not_found')
     const origin = request.headers.get('Origin')
     if (!origin || !env.ALLOWED_ORIGINS?.split(',').some(item => item.trim() === origin))
       return fail(403, 'invalid_origin')
@@ -105,9 +109,10 @@ export default {
         request.headers.get('Authorization'),
         env.ENVIRONMENT,
         env.UPLOAD_SIGNING_KEY,
-        Date.now() / 1000,
+        Date.now() / 1000, isCover,
       )
       if (!upload) return fail(401, 'invalid_upload')
+      if (isCover) return await coverUpload(request, env, headers, upload)
       const images = await readImages(request).catch(() => 400)
       if (typeof images === 'number') return fail(images, 'invalid_avatar')
       // Winning the first conditional put is necessary to attempt the rest.

@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -28,7 +29,13 @@ func (s *Service) cleanAvatars(ctx context.Context, log zerolog.Logger) error {
 					return
 				}
 				row := rows[i]
-				if s.avatars.store.DeleteAvatar(ctx, row.ObjectPrefix) != nil ||
+				var deletion error
+				if strings.Contains(row.ObjectPrefix, "/cover/") {
+					_, deletion = s.avatars.coverObject(ctx, row.ObjectPrefix, "delete")
+				} else {
+					deletion = s.avatars.store.DeleteAvatar(ctx, row.ObjectPrefix)
+				}
+				if deletion != nil ||
 					q.FinishAvatar(ctx, dbgen.FinishAvatarParams{ID: row.ID, NextAttempt: row.NextAttempt}) != nil {
 					failures.Add(1)
 				}

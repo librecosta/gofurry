@@ -55,7 +55,10 @@ func (q *Queries) CommunityMode(ctx context.Context) error {
 }
 
 const communityRead = `-- name: CommunityRead :one
-SELECT community_read($1::uuid,$2::text,$3::jsonb)::jsonb AS result
+SELECT (community_read($1::uuid,$2::text,$3::jsonb)::jsonb ||
+  CASE WHEN $3::jsonb->>'action'='profile'
+       THEN coalesce((SELECT presentation FROM profile_presentation WHERE uid=($3::jsonb->>'uid')::integer AND profile),'{}'::jsonb)
+       ELSE '{}'::jsonb END)::jsonb AS result
 `
 
 type CommunityReadParams struct {

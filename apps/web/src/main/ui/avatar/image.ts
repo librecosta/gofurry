@@ -15,7 +15,7 @@ export function issueOf(error: unknown, fallback: ImageIssue): ImageIssue {
 }
 
 // Inspect actual chunks before asking the browser to allocate a pixel buffer.
-function dimensions(data: DataView, output = false) {
+export function dimensions(data: DataView, output = false) {
   const length = data.byteLength
   const tag = (i: number) => String.fromCharCode(data.getUint8(i), data.getUint8(i + 1), data.getUint8(i + 2), data.getUint8(i + 3))
   const le = (i: number) => data.getUint32(i, true)
