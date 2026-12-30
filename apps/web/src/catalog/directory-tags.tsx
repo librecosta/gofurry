@@ -56,11 +56,6 @@ export function TagFilters({ groups, locale, value, onChange, disclosure }: {
     <div className={styles.bar}>
       <SegmentedControl label={zh ? '标签选择方式' : 'Tag selection'} value={mode} onChange={setMode}
         choices={roles.map(value => ({ value, label: names[locale][value] }))} />
-      <span>{mode === 'tags' ? disclosure
-        ? zh ? '同一分类内匹配任一项，不同分类需同时满足。' : 'Match any per group and every selected group.'
-        : zh ? '匹配任一所选标签。' : 'Match any of these tags.'
-        : mode === 'tags_all' ? zh ? '必须包含所有必选标签。' : 'Require every marked tag.'
-        : zh ? '排除含任一排除标签的结果。' : 'Hide results with any excluded tag.'}</span>
       {atLimit && <span role="status">{zh ? '最多选择 92 个标签。' : 'Select up to 92 tags.'}</span>}
       {impossible && <span role="status">{zh ? '游戏最多有两个核心类型，请减少必选条件。' : 'Games have at most two genres. Require fewer.'}</span>}
     </div>
