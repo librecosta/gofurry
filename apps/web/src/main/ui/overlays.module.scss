@@ -107,6 +107,7 @@
   pointer-events: auto;
   &:focus { outline: none; }
 }
+.modal[data-size='medium'] { --modal-width: 520px; }
 .modal[data-size='wide'] { --modal-width: 560px; }
 .modalHeader { position: relative; padding-inline-end: var(--control-compact); }
 .modalTitle {

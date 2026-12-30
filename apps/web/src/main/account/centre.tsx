@@ -17,7 +17,7 @@ type Props = ProfileEdits & {
   locale: Locale
   state: AccountState
   onLogin?: () => void
-  onIdentity: () => void
+  onIdentity?: () => void
   onRetry: () => void
   onConfirm: (action: Action) => Promise<'reauthentication_required' | void>
   onVerify: () => void
@@ -59,7 +59,7 @@ export function PersonalCentre(props: Props) {
   return <section className={styles.centre} data-part={part}>
     {(!part || part === 'gate') && <div className={styles.heading}>
       <h1 tabIndex={-1} id="account-title">{account.account}</h1>
-      {state.kind === 'signed' && <Button variant="ghost" size="compact" className={styles.identity} onClick={onIdentity}>
+      {state.kind === 'signed' && onIdentity && <Button variant="ghost" size="compact" className={styles.identity} onClick={onIdentity}>
         {m.identity} <ArrowUpRightIcon size={15} aria-hidden="true" />
       </Button>}
     </div>}
@@ -76,13 +76,7 @@ export function PersonalCentre(props: Props) {
     {state.kind === 'signed' && <>
       {(!part || part === 'profile' || part === 'overview') && <ProfileCard overview={part==='overview'} key={state.profile.uid} profile={state.profile} locale={locale} onRename={props.onRename}
         avatar={avatar} onAvatar={props.onAvatar} onRestore={() => ask('restore', avatar.current)} />}
-      {part === 'security' && <div className={styles.security}>
-       <IdentityDetails profile={state.profile} locale={locale} />
-       <div>
-        <Button variant="secondary" onClick={onIdentity}>{m.identity}<ArrowUpRightIcon size={16}/></Button>
-        <p>{locale==='zh'?'前往 LibreCosta 管理密码、安全验证和登录设备。':'Manage your password, verification and devices at LibreCosta.'}</p>
-       </div>
-      </div>}
+      {part === 'security' && <IdentityDetails profile={state.profile} locale={locale} />}
       {(!part||part==='security') && <div className={styles.actions}>
         <Button variant="secondary" onClick={event => ask('logout', event.currentTarget)}>{part ? (locale==='zh'?'退出 GoFurry':'Sign out of GoFurry') : m.logout}</Button>
         {part && <p>{m.logoutBody}</p>}

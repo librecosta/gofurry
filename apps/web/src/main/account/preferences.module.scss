@@ -38,16 +38,12 @@
     gap: 16px;
     font-size: 15px;
   }
-  small,
-  p {
+  small {
     display: block;
     color: var(--text-secondary);
     font-size: 13px;
     line-height: 1.6;
     margin-top: 4px;
-  }
-  p {
-    margin-top: 16px;
   }
 }
 .publicLink {
@@ -58,35 +54,51 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px 14px;
+  gap: 12px;
   > div {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    flex-wrap: wrap;
+    min-inline-size: 0;
   }
   h2 {
     font-size: 17px;
     margin: 0;
     font-weight: 600;
   }
-  > span {
-    font-size: 14px;
-    color: var(--text-secondary);
-    overflow-wrap: anywhere;
-  }
-  > button,
-  > a {
-    justify-self: end;
-  }
-  @media (max-width: 480px) {
+  @media (max-width: 520px) {
     padding: 16px;
-    display: flex;
-    flex-wrap: wrap;
-    > div,
-    > span {
-      flex-basis: 100%;
-      order: -1;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    > div {
+      width: 100%;
     }
+  }
+}
+.heading,
+.address {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.heading {
+  flex-wrap: wrap;
+}
+.address {
+  margin-block-start: 4px;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  > span:first-child {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  button {
+    flex: none;
+  }
+  [role='status'] {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
   }
 }

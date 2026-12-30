@@ -92,7 +92,7 @@
     line-height: 1.3;
     font-weight: 600;
   }
-  > a {
+  > :is(a, button):not(:first-child) {
     margin-inline-start: auto;
     white-space: nowrap;
   }
@@ -172,12 +172,12 @@
       min-height: 36px;
       font-size: 13px;
     }
-    > a {
+    > :is(a, button):not(:first-child) {
       font-size: 13px;
       padding-inline: 8px;
       gap: 4px;
     }
-    > a svg {
+    > :is(a, button):not(:first-child) svg {
       width: 15px;
     }
   }

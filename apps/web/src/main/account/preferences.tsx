@@ -9,7 +9,11 @@ import { CurrentAccount } from '../../account/current'
 import { BrowserPreferences, HeaderPreferencesPanel } from '../global-header'
 import { send, useCommunity, useRead, type Settings } from '../community/client'
 import { Switch } from '../ui/choices'
-import { Button, ButtonLink } from '../ui/actions'
+import { Tooltip } from '../ui/overlays'
+import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
+import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/ssr/WarningCircle'
+import { Button, ButtonLink, IconButton } from '../ui/actions'
 import { ErrorState, LoadingRegion } from '../ui/feedback'
 import { useToast } from '../ui/toast'
 import s from './preferences.module.scss'
@@ -106,7 +110,7 @@ function Subscriptions({ session }: { session: string }) {
 }
 export function SettingsPanel({ profile = false }: { profile?: boolean }) {
   const { entry } = useContext(CurrentAccount)!
-  const { session, locale, root, t } = useCommunity()
+  const { session, locale, t } = useCommunity()
   const controls = useContext(BrowserPreferences)!
   const messages = new URLSearchParams(useLocation().searchStr).get('tab') === 'messages'
   const { data, previous, error, reload } = useRead<Settings>(session ? { action: 'settings' } : null)
@@ -164,12 +168,6 @@ export function SettingsPanel({ profile = false }: { profile?: boolean }) {
             settings={values}
             save={save}
           />
-          <p>
-            {t(
-              '关闭主页不会隐藏已发布的评价和已有贡献署名。',
-              'Making your profile private keeps published reviews and existing credits visible.',
-            )}
-          </p>
         </div>
       ))
     )
@@ -196,11 +194,6 @@ export function SettingsPanel({ profile = false }: { profile?: boolean }) {
                 'Turning this off stops new like messages. Existing messages stay in your inbox.',
               )}
             </p>
-          </div>
-          <div>
-            <ButtonLink variant="secondary" href={root + '/messages'}>
-              {t('消息中心', 'Message Center')}
-            </ButtonLink>
           </div>
         </>
       ) : (
@@ -249,15 +242,35 @@ function PublicLink({ uid, open, loading }: { uid: number; open: boolean; loadin
   const path = publicPath(locale, uid)
   const url = new URL(path, window.location.origin).href
   const { status, busy, copy } = useCopy(url)
+  const Icon = status === 'copied' ? CheckIcon : status === 'failed' ? WarningCircleIcon : CopyIcon
+  const label = t('复制链接', 'Copy link')
+  const feedback = status === 'copied' ? t('已复制', 'Copied') : status ? t('复制失败', 'Copy failed') : ''
   return (
     <div className={s.publicLink}>
       <div>
-        <h2>{t('我的公开主页', 'My public profile')}</h2>
-        {!loading && (
-          <Status tone={open ? 'success' : 'neutral'}>
-            {open ? t('已公开', 'Public') : t('未公开', 'Private')}
-          </Status>
-        )}
+        <div className={s.heading}>
+          <h2>{t('我的公开主页', 'My public profile')}</h2>
+          {!loading && (
+            <Status tone={open ? 'success' : 'neutral'}>
+              {open ? t('已公开', 'Public') : t('未公开', 'Private')}
+            </Status>
+          )}
+        </div>
+        <div className={s.address}>
+          <span title={url}>{url}</span>
+          {open && (
+            <Tooltip
+              trigger={
+                <IconButton aria-label={label} disabled={busy} onClick={copy}>
+                  <Icon size={16} />
+                </IconButton>
+              }
+            >
+              {feedback || label}
+            </Tooltip>
+          )}
+          <span role="status">{open && feedback}</span>
+        </div>
       </div>
       <ButtonLink
         variant="secondary"
@@ -269,16 +282,6 @@ function PublicLink({ uid, open, loading }: { uid: number; open: boolean; loadin
         {t('访客视角', 'Visitor preview')}
         <ArrowUpRightIcon size={15} />
       </ButtonLink>
-      <span>{url}</span>
-      <Button variant="ghost" size="compact" disabled={!open || busy} onClick={copy}>
-        <span aria-live="polite">
-          {open && status
-            ? status === 'copied'
-              ? t('已复制', 'Copied')
-              : t('复制失败', 'Copy failed')
-            : t('复制链接', 'Copy link')}
-        </span>
-      </Button>
     </div>
   )
 }

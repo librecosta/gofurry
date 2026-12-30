@@ -16,7 +16,7 @@ type DialogProps = {
   children?: ReactNode
   footer?: ReactNode
   closeLabel?: string
-  size?: 'wide'
+  size?: 'medium' | 'wide'
   placement?: 'bottom'
   initialFocus?: BaseDialog.Popup.Props['initialFocus']
   finalFocus?: BaseDialog.Popup.Props['finalFocus']

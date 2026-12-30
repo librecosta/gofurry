@@ -20,6 +20,8 @@ import { ShieldCheckIcon } from '@phosphor-icons/react/dist/ssr/ShieldCheck'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
+import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
+import { centreText } from './text'
 import s from './shell.module.scss'
 
 const AccountPage = lazy(() => import('./page').then(m => ({ default: m.AccountPage })))
@@ -202,11 +204,11 @@ function Reader({ children, area }: { children: ReactNode; area: Area }) {
   )
 }
 
-export function AccountContent({ area, children }: { area: Area; children: ReactNode }) {
+export function AccountContent({ area, children, action }: { area: Area; children: ReactNode; action?: ReactNode }) {
   const { locale } = usePreferences()
   const location = useLocation()
   const navigate = useNavigate()
-  const { entry } = useContext(CurrentAccount)!
+  const { entry, self } = useContext(CurrentAccount)!
   // Pending navigation can publish the next URL before the old route unmounts.
   if (sectionFor(location.pathname) !== area) return <LoadingRegion label={title(area, locale)} />
   const zh = locale === 'zh'
@@ -238,6 +240,22 @@ export function AccountContent({ area, children }: { area: Area; children: React
             </Tabs.Tab>
           ))}
         </Tabs.List>
+      )}
+      {action}
+      {area === 'preferences' && active === 'messages' && (
+        <ButtonLink href={(zh ? '/zh' : '') + '/messages'} size="compact" variant="secondary">
+          {zh ? '消息中心' : 'Message Center'}
+        </ButtonLink>
+      )}
+      {area === 'security' && self?.authenticated && (
+        <Button
+          size="compact"
+          variant="secondary"
+          onClick={() => window.open(self.identity_account_url, '_blank', 'noopener,noreferrer')}
+        >
+          {centreText[locale].identity}
+          <ArrowUpRightIcon size={16} aria-hidden />
+        </Button>
       )}
       {area === 'contributions' && (
         <ButtonLink href={(zh ? '/zh' : '') + '/submit'} size="compact" variant="secondary">

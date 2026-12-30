@@ -5,6 +5,7 @@ import { ComboboxField } from '../ui/picker-fields'
 import { MediaFrame } from '../ui/media-frame'
 import { useCommunity, useRead, s, type Kind, type Target } from './client'
 
+export type SelectedTarget = { item: Target; base: string }
 type Results = { base: string; results: { items: Target[] } }
 
 export function TargetImage({ item, base }: { item: Target; base?: string }) {
@@ -21,13 +22,13 @@ export function TargetImage({ item, base }: { item: Target; base?: string }) {
 export function TargetPicker({ kind, original, select }: {
   kind: Kind
   original: string
-  select: (id: string) => void
+  select: (id: string, target?: SelectedTarget) => void
 }) {
   const { t } = useCommunity()
   const game = kind === 'game'
   const [initial, prefill] = useState(original)
   const [input, type] = useState('')
-  const [selected, choose] = useState<{ item: Target; base: string }>()
+  const [selected, choose] = useState<SelectedTarget>()
   const [composing, compose] = useState(false)
   const [query, search] = useState('')
   const keyword = !selected && !composing ? input.trim() : ''
@@ -43,8 +44,9 @@ export function TargetPicker({ kind, original, select }: {
   const options = items.map(item => ({ value: item.id, label: item.name, item }))
   function change(item?: Target) {
     prefill('')
-    choose(item && { item, base: data?.base ?? '' })
-    select(item?.id ?? '')
+    const target = item && { item, base: data?.base ?? '' }
+    choose(target)
+    select(item?.id ?? '', target)
     type(item?.name ?? '')
     search('')
   }
@@ -53,7 +55,7 @@ export function TargetPicker({ kind, original, select }: {
     const item = data.results.items[0]
     if (item) {
       choose({ item, base: data.base })
-      select(item.id)
+      select(item.id, { item, base: data.base })
       type(item.name)
       prefill('')
     }

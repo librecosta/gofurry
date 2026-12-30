@@ -14,7 +14,7 @@ import { useCommunity, useRead, type Settings } from '../community/client'
 import { MetricCards } from '../community/metrics'
 import { date, MembershipBadge } from './membership'
 import { StoragePanel } from './storage'
-import { publicPath, useProfileRefresh } from '../community/visibility'
+import { publicPath, useProfileRefresh, useReviewStatsRefresh } from '../community/visibility'
 import s from './overview.module.scss'
 
 const Navigate = createLink(ButtonLink)
@@ -27,6 +27,7 @@ type Stats = {
 function Community() {
   const { locale, t } = useCommunity()
   const { data, error, reload } = useRead<Stats>({ action: 'overview' })
+  useReviewStatsRefresh(reload)
   if (error || (data && (!data.reviews || !data.contributions || !data.tickets)))
     return (
       <ErrorState

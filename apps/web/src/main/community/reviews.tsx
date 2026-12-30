@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { LoadingRegion, EmptyState, Spinner } from '../ui/feedback'
 import { Link, useLocation } from '@tanstack/react-router'
 import { Button } from '../ui/actions'
+import { useReviewRefresh } from './visibility'
 import { TargetImage } from './target'
 import { ThumbsUpIcon } from '@phosphor-icons/react/dist/ssr/ThumbsUp'
 import { ThumbsDownIcon } from '@phosphor-icons/react/dist/ssr/ThumbsDown'
@@ -26,7 +27,7 @@ import {
 } from './client'
 
 type Summary = { yes: number; no: number; texts: number }
-const statuses = {
+export const statuses = {
   pending: ['待审核', 'Pending'],
   hidden: ['已隐藏', 'Hidden'],
   rejected: ['未通过', 'Declined'],
@@ -254,11 +255,20 @@ function Attitude({ positive }: { positive: boolean }) {
   )
 }
 
-function Recommendation({ value, change }: { value?: boolean; change: (value: boolean) => void }) {
+function Recommendation({
+  value,
+  change,
+  disabled,
+}: {
+  disabled: boolean
+  value?: boolean
+  change: (value: boolean) => void
+}) {
   const { t } = useCommunity()
   return (
     <RadioGroup
       className={s.votes}
+      disabled={disabled}
       aria-label={t('推荐态度', 'Recommendation')}
       value={value === undefined ? '' : String(value)}
       onValueChange={choice => change(choice === 'true')}
@@ -266,6 +276,93 @@ function Recommendation({ value, change }: { value?: boolean; change: (value: bo
       <Radio value="true" label={<Attitude positive />} />
       <Radio value="false" label={<Attitude positive={false} />} />
     </RadioGroup>
+  )
+}
+
+type Draft = Pick<Review, 'body' | 'spoiler'> & { positive?: boolean }
+
+export function useReviewForm(own?: Review) {
+  const write = useWrite()
+  const [changes, set] = useState<Draft>()
+  const initial = { positive: own?.positive, body: own?.body ?? '', spoiler: own?.spoiler ?? false }
+  const draft = changes ?? initial
+  const dirty =
+    draft.positive !== initial.positive || draft.body !== initial.body || draft.spoiler !== initial.spoiler
+  function reset() {
+    set(undefined)
+    write.clearError()
+  }
+  return { ...write, draft, dirty, set, reset, own }
+}
+
+export function ReviewForm({
+  form,
+  detail,
+  cancel,
+  done,
+  quick = false,
+}: {
+  form: ReturnType<typeof useReviewForm>
+  detail: Detail
+  cancel?: () => void
+  done: (status: Review['status']) => void
+  quick?: boolean
+}) {
+  const { t } = useCommunity()
+  const { draft, own, set, busy, run } = form
+  const size = Array.from(draft.body).length
+  const submit = () =>
+    void run<Pick<Review, 'status'>>(
+      { action: 'save', ...detail, id: own?.id ?? '', revision: own?.revision ?? 0, ...draft },
+      result => done(result.status),
+    )
+  return (
+    <>
+      <Recommendation
+        disabled={busy}
+        value={draft.positive}
+        change={positive => set({ ...draft, positive })}
+      />
+      <Textarea
+        label={t('文字评测（选填）', 'Written review (optional)')}
+        rows={5}
+        disabled={busy}
+        value={draft.body}
+        description={size + ' / 2000'}
+        onChange={e => {
+          const body = e.target.value
+          set({ ...draft, body, spoiler: !!body.trim() && draft.spoiler })
+        }}
+      />
+      {detail.kind === 'game' && draft.body.trim() && (
+        <Checkbox
+          label={t('包含剧透', 'Contains spoilers')}
+          checked={draft.spoiler}
+          disabled={busy}
+          onCheckedChange={spoiler => set({ ...draft, spoiler })}
+        />
+      )}
+      <div className={quick ? s.reviewActions : s.line}>
+        {cancel && (
+          <Button variant="ghost" disabled={busy} onClick={cancel}>
+            {t('取消', 'Cancel')}
+          </Button>
+        )}
+        <Button
+          loading={busy}
+          disabled={draft.positive === undefined || size > 2000 || (quick && form.conflict)}
+          onClick={submit}
+        >
+          {quick
+            ? own
+              ? t('保存修改', 'Save changes')
+              : t('发布评价', 'Publish review')
+            : own
+              ? t('保存', 'Save')
+              : t('提交评价', 'Submit review')}
+        </Button>
+      </div>
+    </>
   )
 }
 
@@ -282,11 +379,13 @@ export function Editor({
 }) {
   const { t, session, zh } = useCommunity()
   const [editing, edit] = useState(!own)
-  const [positive, vote] = useState(own?.positive)
-  const [body, set] = useState(own?.body ?? '')
-  const [spoiler, mark] = useState(own?.spoiler ?? false)
   const [confirm, ask] = useState(false)
-  const { run, error, busy } = useWrite()
+  const form = useReviewForm(own)
+  const { run, error, busy } = form
+  // Refresh open detail pages without replacing work in progress.
+  useReviewRefresh(!personal && session ? detail.target : undefined, () => {
+    if (!busy && !form.dirty && !confirm) done()
+  })
   if (!session)
     return (
       <>
@@ -299,7 +398,6 @@ export function Editor({
         <Login>{t('登录评价', 'Sign in to review')}</Login>
       </>
     )
-  const size = Array.from(body).length
   const intent = { ...detail, id: own?.id ?? '', revision: own?.revision ?? 0 }
   return (
     <section className={personal ? s.personal : s.entry}>
@@ -314,55 +412,22 @@ export function Editor({
         </div>
       )}
       {editing ? (
-        <>
-          <Recommendation value={positive} change={vote} />
-          <Textarea
-            label={t('文字评测（选填）', 'Written review (optional)')}
-            rows={5}
-            value={body}
-            description={size + ' / 2000'}
-            onChange={e => {
-              set(e.target.value)
-              if (!e.target.value.trim()) mark(false)
-            }}
-          />
-          {detail.kind === 'game' && (
-            <Checkbox
-              label={t('包含剧透', 'Contains spoilers')}
-              checked={spoiler}
-              disabled={!body.trim()}
-              onCheckedChange={mark}
-            />
-          )}
-          <div className={s.line}>
-            {own && (
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
+        <ReviewForm
+          form={form}
+          detail={detail}
+          cancel={
+            own
+              ? () => {
                   edit(false)
-                  set(own.body)
-                  vote(own.positive)
-                  mark(own.spoiler)
-                }}
-              >
-                {t('取消', 'Cancel')}
-              </Button>
-            )}
-            <Button
-              loading={busy}
-              disabled={positive === undefined || size > 2000}
-              onClick={() =>
-                void run({ action: 'save', ...intent, positive, body, spoiler }, () => {
-                  edit(false)
-                  done()
-                })
-              }
-            >
-              {own ? t('保存', 'Save') : t('提交评价', 'Submit review')}
-            </Button>
-          </div>
-        </>
+                  form.reset()
+                }
+              : undefined
+          }
+          done={() => {
+            edit(false)
+            done()
+          }}
+        />
       ) : (
         own && (
           <>

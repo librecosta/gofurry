@@ -39,6 +39,11 @@ export function Login({ children }: { children?: ReactNode }) {
     </div>
   )
 }
+class CommunityError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
+}
 export async function send<T>(
   locale: string,
   session: string | undefined,
@@ -73,7 +78,8 @@ export async function send<T>(
       409: ['内容已变更，请刷新后再试。', 'Content changed. Refresh and try again.'],
       429: ['操作频繁，请稍后再试。', 'Please try again later.'],
     }
-    throw new Error(
+    throw new CommunityError(
+      res.status,
       (msg[key] ?? status[res.status] ?? ['请求失败，请稍后重试。', 'Request failed. Try again.'])[
         locale === 'zh' ? 0 : 1
       ],
@@ -81,13 +87,13 @@ export async function send<T>(
   }
   return res.json()
 }
-export function useRead<T>(request: object | null, publicOnly = false) {
+export function useRead<T>(request: object | null, publicOnly = false, refreshKey = 0) {
   const { locale, session, mode, checking } = useCommunity()
   const tag = publicOnly ? undefined : session
   const [version, refresh] = useState(0)
   const payload = JSON.stringify(request)
   const scope = JSON.stringify([mode, tag, locale])
-  const key = JSON.stringify([payload, scope, version])
+  const key = JSON.stringify([payload, scope, version, refreshKey])
   const [result, set] = useState<{ key: string; scope: string; data?: T; error?: string }>()
   const enabled = !!request && (publicOnly || !checking)
   useEffect(() => {
@@ -112,15 +118,15 @@ export function useRead<T>(request: object | null, publicOnly = false) {
 export function useWrite() {
   const { locale, session } = useCommunity()
   const [busy, set] = useState(false)
-  const [error, fail] = useState('')
+  const [error, fail] = useState<Error>()
   async function run<T = unknown>(payload: object, done: (value: T) => void) {
     if (!session || busy) return
     set(true)
-    fail('')
+    fail(undefined)
     try {
       done(await send<T>(locale, session, payload))
     } catch (e) {
-      fail((e as Error).message)
+      fail(e as Error)
     } finally {
       set(false)
     }
@@ -128,9 +134,11 @@ export function useWrite() {
   return {
     busy,
     run,
+    clearError: () => fail(undefined),
+    conflict: error instanceof CommunityError && error.status === 409,
     error: error ? (
       <p role="alert" className={styles.error}>
-        {error}
+        {error.message}
       </p>
     ) : null,
   }

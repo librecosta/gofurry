@@ -125,3 +125,69 @@ test('submission uses the selected kind and remembers only the signed account pr
     '/submit?kind=site_fix&target=0123456789abcdef',
   )
 })
+
+test('quick review loads a filtered-out target and protects an edited draft on conflict', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/me', route =>
+    route.fulfill({
+      json: {
+        authenticated: true,
+        uid: 86522222,
+        session_tag: 'active',
+        display_name: 'QA',
+        avatar: null,
+        membership: { effective_tier: 'free' },
+      },
+    }),
+  )
+  const target = { kind: 'game', id: '0123456789abcdef', slug: 'sample', name: 'Sample' }
+  const own = {
+    id: '2222222222222222',
+    status: 'published',
+    revision: 7,
+    positive: false,
+    body: 'Ending',
+    spoiler: true,
+  }
+  let changed = false
+  await page.route('**/community-data', route => {
+    const request = route.request()
+    const data = request.postDataJSON()
+    expect(request.headers()['x-gofurry-session']).toBe('active')
+    if (data.action === 'mine') {
+      expect(data).toMatchObject({ kind: 'game', positive: true })
+      return route.fulfill({ json: { all: 1, yes: 0, total: 0, items: [] } })
+    }
+    if (data.action === 'search') return route.fulfill({ json: { results: { items: [target] } } })
+    expect(data).toMatchObject({ kind: 'game', target: target.id })
+    if (data.action === 'reviews') {
+      return route.fulfill({ json: { own: changed ? { ...own, revision: 8, body: 'Latest' } : own } })
+    }
+    expect(data).toMatchObject({ action: 'save', id: own.id, revision: 7, body: 'Draft', spoiler: true })
+    changed = true
+    return route.fulfill({ status: 409, json: { error: { message: 'support_conflict' } } })
+  })
+  await page.goto('/account/reviews?kind=game&attitude=yes')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const dialog = page.getByRole('dialog')
+  const field = dialog.getByRole('combobox')
+  await button('Write a review').click()
+  await field.fill('Sample')
+  await page.getByRole('option', { name: /Sample/ }).click()
+  await expect(dialog.getByRole('checkbox')).toBeChecked()
+  const body = dialog.getByRole('textbox')
+  await expect(body).toHaveValue('Ending')
+  await body.fill('Draft')
+  await button('Save changes').click()
+  await expect(button('Save changes')).toBeDisabled()
+  await expect(body).toHaveValue('Draft')
+  await button('Reload latest review').click()
+  await button('Keep editing').click()
+  await expect(body).toHaveValue('Draft')
+  await button('Reload latest review').click()
+  await button('Discard').click()
+  await expect(body).toHaveValue('Latest')
+  await button('Cancel').click()
+  await expect(button('Write a review')).toBeFocused()
+})

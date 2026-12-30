@@ -209,7 +209,7 @@ type ReviewPage = Page<Review & { target: Target }> & {
   base: string
 }
 
-export function PersonalList({ uid, preview = false }: { uid?: number; preview?: boolean }) {
+export function PersonalList({ uid, preview = false, version }: { uid?: number; preview?: boolean; version?: number }) {
   const { t } = useCommunity()
   const list = useListLocation('reviews')
   const [historyPage, setPage] = useState(0)
@@ -236,6 +236,7 @@ export function PersonalList({ uid, preview = false }: { uid?: number; preview?:
       id: !uid && ref ? ref : '',
     },
     preview,
+    version,
   )
   const data = current ?? previous
   useEffect(() => {

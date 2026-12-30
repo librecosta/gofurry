@@ -27,9 +27,6 @@ export function AccountPage({part='gate'}:{part?:'overview'|'profile'|'security'
 
   return <PersonalCentre part={part} key={tag} locale={locale} state={state}
     onLogin={() => signIn()} onRetry={refresh} onVerify={() => signIn(true)}
-    onIdentity={() => {
-      if (self?.authenticated) window.open(self.identity_account_url, '_blank', 'noopener,noreferrer')
-    }}
     onRename={async name => {
       commit(await change(key => write<Signed>(key, 'me/display-name', 'PATCH', { display_name: name })))
     }}
