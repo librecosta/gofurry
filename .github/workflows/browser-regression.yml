@@ -3,6 +3,7 @@ name: Browser Regression
 on:
   workflow_dispatch:
   push:
+    paths-ignore: ['*.md', 'docs/**/*.md', '.agents/**/*.md']
     branches: [master]
 
 permissions:

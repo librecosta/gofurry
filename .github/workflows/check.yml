@@ -2,6 +2,7 @@ name: Foundation checks
 
 on:
   push:
+    paths-ignore: ['*.md', 'docs/**/*.md', '.agents/**/*.md']
     branches: [develop, master]
   pull_request:
     branches: [develop, master]
