@@ -419,6 +419,32 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 		t.Fatalf("latest players %+v", latest)
 	}
 
+	average, err := s.PlayerRankings(ctx, market, GameRankingFilter{Locale: "en", Sort: "average_30d"})
+	ok(t, err)
+	if !slices.ContainsFunc(average.Items, func(item PlayerRank) bool {
+		return item.PublicID == normal.PublicID && item.Average == 50 && item.Latest == nil && item.PeakDay == nil
+	}) || !slices.ContainsFunc(average.Items, func(item PlayerRank) bool {
+		return item.PublicID == mixed.PublicID && item.Average == 55 && item.Latest != nil && *item.Latest == 0 && item.PeakDay != nil && *item.PeakDay == 0
+	}) {
+		t.Fatalf("comparison metrics changed eligibility or omitted zero values: %+v", average)
+	}
+	for _, by := range []string{"latest", "peak_24h", "average_30d", "discount", "price", "budget"} {
+		f := GameRankingFilter{Locale: "en", Sort: by, Limit: 1}
+		if by == "latest" || by == "peak_24h" || by == "average_30d" {
+			page, e := s.PlayerRankings(ctx, market, f)
+			ok(t, e)
+			if len(page.Items) != 1 || page.Items[0].PublicID != mixed.PublicID {
+				t.Fatalf("unexpected first %s result: %+v", by, page)
+			}
+			continue
+		}
+		page, e := s.MarketRankings(ctx, market, f)
+		ok(t, e)
+		if len(page.Items) != 1 || page.Items[0].Quote.StoreCountry != "cn" || page.Items[0].Quote.Amounts == nil || page.Items[0].Quote.Amounts.Currency != "CNY" {
+			t.Fatalf("inconsistent %s price context: %+v", by, page)
+		}
+	}
+
 	short, err := s.PublicGameInsights(ctx, market, mixed.PublicID, base, "cn", "en", 7)
 	ok(t, err)
 	long, err := s.PublicGameInsights(ctx, market, mixed.PublicID, base, "us", "en", 30)
@@ -547,6 +573,12 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 			}
 			if !slices.Equal(got, lane.ids) {
 				t.Fatalf("lane %v, want %v", got, lane.ids)
+			}
+		}
+		for i, card := range page.Released {
+			want := now.AddDate(0, 0, -(8 + i)).Format(time.DateOnly)
+			if card.Release == nil || card.Release.Day == nil || *card.Release.Day != want {
+				t.Fatalf("homepage release date %d: got %+v, want %s", i, card.Release, want)
 			}
 		}
 		if len(page.Free) != 4 || !has(page.Trending, full.PublicID) || !has(page.Upcoming, normal.PublicID) || len(page.Recent) != 0 {

@@ -177,6 +177,7 @@ test('touch, dark, reduced motion, cover fallback and Start menu at 390px', asyn
     await expect(page.getByRole('link', { name: /Fox Signal/ }).locator('img')).toHaveCount(0)
     await page.getByRole('tab', { name: '策展视图', exact: true }).tap()
     await expect(page).toHaveURL(/view=editorial$/)
+    await expect(page.locator('[data-shape=editorial]').first()).toBeVisible()
   } finally {
     await context.close()
   }
@@ -199,27 +200,78 @@ test('market rankings share the four-page limit and reset cursors with each regi
   const panel = page.locator('section[aria-label="市场"]')
   await panel.scrollIntoViewIfNeeded()
   const next = panel.getByLabel('下一页')
-  const rows = panel.locator('ol')
-  await expect(rows.locator('li')).toHaveCount(15)
+  const rows = panel.locator('tbody tr')
+  const first = rows.first().locator('a > span[lang]')
+  const price = panel.getByRole('button', { name: '现价' })
+  await expect(rows).toHaveCount(15)
+  await expect(panel.locator('[aria-sort]')).toHaveText('折扣')
+  await expect(rows.first().locator('td')).toHaveText(['−50%', '¥20.00', '¥10.00'])
+  await expect(panel.locator('thead button')).toHaveCount(2)
   expect(requests[0].get('market')).toBe('cn')
   expect(requests[0].get('limit')).toBe('15')
   for (const start of [16, 31, 46]) {
     await next.click()
-    await expect(rows).toHaveAttribute('start', String(start))
+    await expect(first).toHaveText('Rank ' + start)
   }
   await expect(next).toBeDisabled()
-  await panel.getByText('低价', { exact: true }).click()
-  await expect(rows).toHaveAttribute('start', '1')
+  await price.press('Enter')
+  await expect(first).toHaveText('Rank 1')
+  expect(requests.at(-1)?.get('sort')).toBe('price')
+  await expect(panel.locator('[aria-sort]')).toHaveAttribute('aria-sort', 'descending')
+  await price.click()
+  await expect(panel.locator('[aria-sort]')).toHaveAttribute('aria-sort', 'ascending')
+  await expect(first).toHaveText('Rank 1')
   await next.click()
-  await expect(rows).toHaveAttribute('start', '16')
+  await expect(first).toHaveText('Rank 16')
   await panel.getByRole('combobox', { name: '价格区间' }).click()
   await page.getByRole('option', { name: /10.*15/ }).click()
-  await expect(rows).toHaveAttribute('start', '1')
+  await expect(first).toHaveText('Rank 1')
   expect(requests.at(-1)?.get('budget')).toBe('1500')
   await panel.getByRole('combobox', { name: '商店市场' }).click()
   await page.getByRole('option', { name: 'JP / JPY' }).click()
-  await expect(rows).toHaveAttribute('start', '1')
+  await expect(first).toHaveText('Rank 1')
   expect(Object.fromEntries(requests.at(-1)!)).toEqual({ locale: 'zh', limit: '15', sort: 'budget', budget: '50000', market: 'jp' })
+})
+
+test('player rankings compare samples, cancel obsolete sorts and keep the other panel independent', async ({ page }) => {
+  let resolvePeak!: () => void
+  const peak = new Promise<void>(resolve => { resolvePeak = resolve })
+  let marketRequests = 0
+  let averageRequests = 0
+  await page.route('**/api/v1/games/rankings/market?*', route => {
+    marketRequests++
+    return route.fulfill({ json: { items: [] } })
+  })
+  await page.route('**/api/v1/games/rankings/players?*', async route => {
+    const params = new URL(route.request().url()).searchParams
+    const sort = params.get('sort')
+    if (sort === 'peak_24h') await peak
+    if (sort === 'average_30d' && ++averageRequests === 1) return route.fulfill({ status: 503 })
+    return route.fulfill({ json: { items: [{
+      public_id: atlas, slug: 'atlas', localizations: [{ locale: 'en', name: sort + (params.get('after') ?? '') }],
+      latest: 0, observed_average_30d: 1256.25,
+    }], after: params.has('after') ? undefined : 'next' } })
+  })
+  await page.goto(sfw + '/games')
+  await expect(page.locator('[data-lane=trending] [data-ranked=true]')).toHaveCount(0)
+  const panel = page.locator('section[aria-label="Players"]')
+  await panel.scrollIntoViewIfNeeded()
+  const table = panel.getByRole('table')
+  await expect(table.locator('td')).toHaveText(['0', '—', '1,256.25'])
+  await page.locator('section[aria-label="Market"]').scrollIntoViewIfNeeded()
+  await expect(page.getByText('No qualifying Steam data.')).toBeVisible()
+  await panel.getByLabel('Next page').click()
+  await expect(table.locator('a > span[lang]')).toHaveText('latestnext')
+  const pending = page.waitForRequest(/rankings\/players\?.*sort=peak_24h/)
+  await table.getByRole('button', { name: '24-hour peak' }).click()
+  await pending
+  await expect(table.locator('tbody')).toHaveAttribute('aria-busy', 'true')
+  await table.getByRole('button', { name: '30-day average' }).press('Enter')
+  await panel.getByRole('button', { name: 'Retry' }).click()
+  resolvePeak()
+  await expect(table.locator('a > span[lang]')).toHaveText('average_30d')
+  await expect(table.locator('[aria-sort]')).toHaveText('30-day average')
+  expect(marketRequests).toBe(1)
 })
 
 test('directory tag roles move atomically and restore from history', async ({ page }) => {

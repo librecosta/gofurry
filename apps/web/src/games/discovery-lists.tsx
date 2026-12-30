@@ -16,7 +16,7 @@ export function UpcomingGames({ items, locale }: { items: Home['upcoming']; loca
     <SectionHeader title={locale === 'zh' ? '即将发行' : 'Coming Soon'} id="overview-upcoming" variant="compact"
       action={{ label: locale === 'zh' ? '查看全部' : 'View all', internal: true, href }} />
     <ol className={styles.gameRows} role="list">{items.map(game =>
-      <li key={game.public_id}><GameCard locale={locale} game={game} shape="row" rowMedia="inset" presentation="upcoming" /></li>)}</ol>
+      <li key={game.public_id}><GameCard locale={locale} game={game} shape="row" presentation="upcoming" /></li>)}</ol>
   </section>
 }
 

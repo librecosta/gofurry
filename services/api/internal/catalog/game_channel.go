@@ -663,9 +663,9 @@ func (s *Service) ReadDiscovery(ctx context.Context, q *dbgen.Queries, market Ch
 			maincache.LimitExpiry(ctx, card.Price.ConfirmedAt.Add(48*time.Hour))
 		}
 		if homepage {
-			// Grids need a name and a price. Only the upcoming rows render release dates.
+			// Only release lanes render dates on the homepage.
 			card.Localizations = homepageNames(card.Localizations, locale)
-			if r.Kind != "upcoming" {
+			if r.Kind != "upcoming" && r.Kind != "released" {
 				card.Release = nil
 			}
 			if card.Cover != nil && card.Cover.Thumbnail != "" {

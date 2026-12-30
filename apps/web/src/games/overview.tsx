@@ -59,13 +59,12 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
     const compact = presentation === 'trending'
     return <section className={styles.lane} data-lane={presentation} aria-labelledby={id}>
       <SectionHeader title={title} id={id} action={all(criteria)} variant={compact ? 'compact' : 'editorial'} />
-      {compact ? <ol className={styles.gameRows} role="list">{items.map((game, index) =>
-        <li key={game.public_id}><GameCard {...games} game={game} shape="row" rowMedia="inset"
-          rank={index + 1} presentation={presentation} /></li>)}</ol>
+      {compact ? <ol className={styles.gameRows} role="list">{items.map(game =>
+        <li key={game.public_id}><GameCard {...games} game={game} shape="row"
+          presentation={presentation} /></li>)}</ol>
         : <div className={styles.grid}>{items.map(game => <GameCard key={game.public_id} {...games} game={game} presentation={presentation} />)}</div>}
     </section>
   }
-
 
   return <div className={styles.layout}>
     <h1 className={styles.visuallyHidden}>{labels.games}</h1>
@@ -106,6 +105,6 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
       </section>}
     </aside>
     {/* Observe the rankings only after the showcase has established the page height. */}
-    {delivery && <div className={styles.rankings}><SteamRankings {...games} /></div>}
+    <div id="steam-rankings" className={styles.rankings}>{delivery && <SteamRankings {...games} />}</div>
   </div>
 }

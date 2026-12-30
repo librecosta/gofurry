@@ -10,7 +10,7 @@
 .games { container-type: inline-size; --genre-column-gap: var(--space-12); }
 .grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-20) var(--genre-column-gap);
+  gap: var(--space-24) var(--genre-column-gap);
 }
 .activity {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 328px), 1fr));
@@ -31,13 +31,13 @@
   .layout { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 }
 
-.lead { gap: var(--space-20); }
-.promotion { gap: var(--space-12); }
+.lead { gap: var(--space-16); align-items: stretch; }
+.promotion { gap: var(--space-12); grid-template-rows: auto 1fr; align-items: stretch; }
 .portraitAd { display: none; aspect-ratio: 4 / 5; }
 .compactAd { aspect-ratio: 3 / 1; }
 
 @media (min-width: 640px) {
-  .lead { grid-template-columns: min(38%, 224px) minmax(0, 1fr); }
+  .lead { grid-template-columns: min(45%, 240px) minmax(0, 1fr); }
   .portraitAd { display: block; }
   .compactAd { display: none; }
 }
@@ -67,7 +67,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-8);
-  min-block-size: 31px;
+  min-block-size: 30px;
   font-size: var(--type-ui-size);
 }
 .name, .discoveryName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -92,7 +92,8 @@
   align-items: center;
   gap: var(--space-8);
   inline-size: 100%;
-  block-size: 56px;
+  block-size: 100%;
+  min-block-size: 56px;
   padding-inline: var(--space-12);
   border: 0;
   border-radius: var(--radius-large);

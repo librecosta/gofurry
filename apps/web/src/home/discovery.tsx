@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
+import { CaretUpIcon } from '@phosphor-icons/react/dist/ssr/CaretUp'
+import { Button } from '../main/ui/actions'
 import { Link } from '@tanstack/react-router'
 import { entityPath } from '../catalog/public-path'
 import { displayCopy } from '../games/data'
@@ -13,6 +16,7 @@ import styles from './discovery.module.scss'
 export function FeaturedSites({ locale, sites }: { locale: Locale; sites: Card[] }) {
   const [expanded, setExpanded] = useState(false)
   if (!sites.length) return null
+  const Chevron = expanded ? CaretUpIcon : CaretDownIcon
   const labels = locale === 'zh' ? ['展开全部精选网站', '收起精选网站'] : ['Show all featured sites', 'Show fewer sites']
   return <section aria-labelledby="featured-sites">
     <SectionHeader title={locale === 'zh' ? '精选网站' : 'Featured Sites'} id="featured-sites"
@@ -34,12 +38,16 @@ export function FeaturedSites({ locale, sites }: { locale: Locale; sites: Card[]
         </li>
       })}
     </ul>
-    {sites.length > 6 && <button type="button" className={styles.toggle} aria-controls="featured-site-list"
+    {sites.length > 6 && <Button variant="secondary" type="button" className={styles.toggle} aria-controls="featured-site-list"
       aria-expanded={expanded} onClick={event => {
         const button = event.currentTarget
         const top = button.getBoundingClientRect().top
         setExpanded(!expanded)
-        if (expanded) requestAnimationFrame(() => window.scrollBy(0, button.getBoundingClientRect().top - top))
-      }}>{labels[expanded ? 1 : 0]}</button>}
+        if (expanded) requestAnimationFrame(() => {
+          // A keyboard user can collapse immediately, while the focused button is below the viewport.
+          if (top < 0 || top + button.offsetHeight > window.innerHeight) button.scrollIntoView({ block: 'center' })
+          else window.scrollBy(0, button.getBoundingClientRect().top - top)
+        })
+      }}>{labels[expanded ? 1 : 0]}<Chevron size={16} aria-hidden /></Button>}
   </section>
 }

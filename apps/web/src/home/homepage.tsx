@@ -58,7 +58,8 @@ export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
       <SectionHeader id={id + '-games'} title={text[id]}
         action={{ label: id === 'featured' ? text.explore : text.all, internal: true, href }} />
       <div className={styles.grid}>
-        {items.map((game, index) => <GameCard key={game.public_id} game={game} locale={locale} priority={id === 'featured' && index < 2} />)}
+        {items.map((game, index) => <GameCard key={game.public_id} game={game} locale={locale}
+          presentation={id === 'released' ? 'released' : undefined} priority={id === 'featured' && index < 2} />)}
       </div>
     </section>
   }
