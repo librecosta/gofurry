@@ -3,7 +3,10 @@ import { CurrentAccount, signIn } from '../account/current'
 import { Publisher } from '@gofurry/account/notifications'
 import { useCopy } from '../use-copy'
 import { usePreferences } from '../preferences'
-import { Button } from './ui/actions'
+import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
+import { Button, ButtonLink } from './ui/actions'
+import { Status } from './ui/data-display'
+import type { FeedbackTone } from './ui/feedback'
 import { ConfirmDialog, Dialog } from './ui/dialogs'
 import { TextField, Textarea, SearchField } from './ui/fields'
 import { SelectField } from './ui/picker-fields'
@@ -20,6 +23,7 @@ import {
   privateKey,
   remember,
   type Ticket,
+  type Outcome,
   type Auth,
   type Detail,
   type Page,
@@ -52,15 +56,23 @@ export function Support({ mode, id = '' }: { mode: Mode; id?: string }) {
   const { entry } = useContext(CurrentAccount)!
   const { home, list, i, feedback, mine } = useLabels()
   const session = entry.session
+  const hub = (i ? '' : '/zh') + '/contribute'
+  const back = mode === 'list' ? hub : session ? list : home
   return (
     <section className={styles.page}>
       <header className={styles.header}>
         <h1>{mode === 'new' ? feedback : mode === 'list' ? mine : i ? 'Ticket details' : '工单详情'}</h1>
-        <div className={styles.line}>
-          <a href={(i ? '' : '/zh') + '/submit'}>{i ? 'Submit content' : '内容投稿'}</a>
-          {session && mode !== 'list' && <a href={list}>{mine}</a>}
-          {mode !== 'new' && <a href={home}>{feedback}</a>}
-        </div>
+        {mode === 'new' ? (
+          <div className={styles.line}>
+            <a href={(i ? '' : '/zh') + '/submit'}>{i ? 'Submit content' : '内容投稿'}</a>
+            {session && <a href={list}>{mine}</a>}
+          </div>
+        ) : (mode === 'list' || !entry.checking) && (
+          <ButtonLink variant="ghost" size="compact" href={back}>
+            <ArrowLeftIcon size={16} aria-hidden />
+            {mode === 'list' ? (i ? 'Submissions and feedback' : '投稿与反馈') : session ? mine : feedback}
+          </ButtonLink>
+        )}
       </header>
       {entry.checking ? (
         <p role="status">…</p>
@@ -187,6 +199,33 @@ function Load({ error, reload }: { error: unknown; reload: () => void }) {
     <p role="status">…</p>
   )
 }
+const decisions = {
+  accepted: ['已采纳', 'Accepted'],
+  rejected: ['未采纳', 'Declined'],
+  duplicate: ['重复投稿', 'Duplicate'],
+  withdrawn: ['已撤回', 'Withdrawn'],
+  revoked: ['贡献已撤销', 'Credit revoked'],
+}
+const statusLabels = { ...states, ...decisions }
+const tones: Record<Ticket['status'] | Exclude<Outcome, 'pending'>, FeedbackTone> = {
+  open: 'info', in_progress: 'info', waiting: 'warning', resolved: 'success',
+  closed: 'neutral', cancelled: 'neutral', accepted: 'success', rejected: 'danger',
+  duplicate: 'neutral', withdrawn: 'neutral', revoked: 'neutral',
+}
+function TicketHeading({ ticket, outcome = ticket.outcome }: { ticket: Ticket; outcome?: Outcome }) {
+  const { i } = useLabels()
+  const state = outcome && outcome !== 'pending' ? outcome : ticket.status
+  return (
+    <div className={styles.heading}>
+      <strong>
+        {ticket.unread && <span role="img" aria-label={i ? 'Unread reply' : '未读回复'} className={styles.unread} />}
+        {ticket.title}
+      </strong>
+      <Status tone={tones[state]}>{statusLabels[state][i]}</Status>
+    </div>
+  )
+}
+
 function Tickets({ session }: { session: string }) {
   const { list, i, date, options } = useLabels()
   const [page, go] = useState(1)
@@ -245,23 +284,17 @@ function Tickets({ session }: { session: string }) {
           {!data.items.length && (
             <p className={styles.muted}>{i ? 'No matching tickets' : '暂无符合条件的工单'}</p>
           )}
-          {data.items.map((t) => (
-            <a key={t.id} href={list + '/' + t.id} className={styles.item}>
-              <div className={styles.actions}>
-                <strong>
-                  #{t.number}　{t.title}
-                </strong>
-                <span className={styles.status}>
-                  {t.unread && (i ? 'New · ' : '新回复 · ')}
-                  {states[t.status][i]}
-                </span>
-              </div>
-              <div className={styles.actions}>
-                <small>{ticketLabel(t, i)}</small>
-                <time>{date(t.updated)}</time>
-              </div>
-            </a>
-          ))}
+          <div className={styles.stack}>
+            {data.items.map((t) => (
+              <a key={t.id} href={list + '/' + t.id} className={styles.item}>
+                <TicketHeading ticket={t} />
+                <div className={styles.actions}>
+                  <small>#{t.number} · {ticketLabel(t, i)}</small>
+                  <time dateTime={t.updated}>{date(t.updated)}</time>
+                </div>
+              </a>
+            ))}
+          </div>
           <Pager page={page} more={data.more} go={go} />
         </>
       )}
@@ -590,6 +623,10 @@ function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void
   const { data, error, reload } = useView<Detail>(auth, { id, index: page })
   const [busy, lock] = useState(false)
   const [problem, fail] = useState('')
+  const [notice, announce] = useState('')
+  useEffect(() => {
+    if (data && auth.guest) remember(id, auth.guest)
+  }, [id, data, auth.guest])
   if (!data)
     return (
       <>
@@ -598,12 +635,14 @@ function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void
       </>
     )
   const active = !['resolved', 'closed', 'cancelled'].includes(data.status)
-  async function action(cmd: string) {
+  async function action(cmd: 'cancel' | 'close') {
     if (busy) return
     lock(true)
+    announce('')
     fail('')
     try {
       await ask(auth, { action: cmd, id, revision: data?.revision, token: crypto.randomUUID() })
+      announce(cmd === 'cancel' ? (i ? 'Submission withdrawn' : '投稿已撤回') : (i ? 'Ticket closed' : '工单已关闭'))
       go(1)
       reload()
     } catch (e) {
@@ -612,12 +651,12 @@ function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void
       lock(false)
     }
   }
-  function confirm(cmd: string, label: string) {
+  function confirm(cmd: 'cancel' | 'close', label: string) {
     return (
       <ConfirmDialog
         title={label + '?'}
         trigger={
-          <Button size="compact" variant="ghost" disabled={busy}>
+          <Button variant="secondary" disabled={busy}>
             {label}
           </Button>
         }
@@ -630,35 +669,16 @@ function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void
   }
   return (
     <>
-      <h2>
-        #{data.number}　{data.title}
-      </h2>
+      <TicketHeading ticket={data} outcome={data.submission?.outcome} />
       <div className={styles.line}>
-        <span className={styles.status}>{states[data.status][i]}</span>
-        {ticketLabel(data, i)}
-        {data.kind === 'report' &&
-          (data.target === 'image' ? (i ? ' · Image' : ' · 图片') : i ? ' · Link' : ' · 分享')}
-        <time>{date(data.created)}</time>
-        <Button size="compact" variant="ghost" onClick={reload}>
-          {i ? 'Refresh' : '刷新'}
-        </Button>
+        <small>#{data.number} · {ticketLabel(data, i)}
+          {data.kind === 'report' &&
+            (data.target === 'image' ? (i ? ' · Image' : ' · 图片') : i ? ' · Link' : ' · 分享')}
+        </small>
+        <time dateTime={data.created}>{date(data.created)}</time>
       </div>
       {data.submission && (
-        <div className={styles.item}>
-          <strong>
-            {
-              (
-                {
-                  pending: ['待决定', 'Pending'],
-                  accepted: ['已采纳', 'Accepted'],
-                  duplicate: ['重复投稿', 'Duplicate'],
-                  withdrawn: ['已撤回', 'Withdrawn'],
-                  rejected: ['未采纳', 'Declined'],
-                  revoked: ['贡献已撤销', 'Credit revoked'],
-                } as Record<string, string[]>
-              )[data.submission.outcome]?.[i]
-            }
-          </strong>
+        <div className={styles.details}>
           <p>
             {[
               data.submission.site_name,
@@ -677,54 +697,51 @@ function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void
           </small>
         </div>
       )}
-      {data.page && <small>{data.page}</small>}
-      {data.history
-        .slice()
-        .reverse()
-        .map((h) => (
-          <article key={h.id} className={styles.item}>
-            <div className={styles.line}>
-              {h.official ? (
-                <Publisher locale={locale} publisher={data.publisher} />
-              ) : (
-                <strong>{i ? 'You' : '我'}</strong>
-              )}
-              <time>{date(h.at)}</time>
-              {h.previous !== h.status && (
-                <span>
-                  {h.previous ? states[h.previous][i] + ' → ' : ''}
-                  {states[h.status][i]}
-                </span>
-              )}
-            </div>
-            {h.body && <p>{h.body}</p>}
-            {h.files.length > 0 && (
-              <div className={styles.files}>
-                {h.files.map((f) =>
-                  f.expired ? (
-                    <span key={f.id}>{i ? 'Attachment expired' : '附件已过期'}</span>
-                  ) : (
-                    <Attachment key={f.id} auth={auth} asset={f.id} id={id} />
-                  ),
+      {data.page && (
+        <small>
+          {i ? 'Related page' : '相关页面'} · {data.page === '/' ? (i ? 'Home' : '首页') : data.page}
+        </small>
+      )}
+      <div className={styles.stack}>
+        {data.history
+          .slice()
+          .reverse()
+          .map((h) => (
+            <article key={h.id} className={styles.item}>
+              <div className={styles.actions}>
+                {h.official ? (
+                  <Publisher locale={locale} publisher={data.publisher} />
+                ) : (
+                  <strong>{i ? 'You' : '我'}</strong>
                 )}
+                <time dateTime={h.at}>{date(h.at)}</time>
               </div>
-            )}
-          </article>
-        ))}
+              {h.body && <p>{h.body}</p>}
+              {h.files.length > 0 && (
+                <div className={styles.files}>
+                  {h.files.map((f) =>
+                    f.expired ? (
+                      <span key={f.id}>{i ? 'Attachment expired' : '附件已过期'}</span>
+                    ) : (
+                      <Attachment key={f.id} auth={auth} asset={f.id} id={id} />
+                    ),
+                  )}
+                </div>
+              )}
+            </article>
+          ))}
+      </div>
       <Pager page={page} more={data.more} go={go} />
       {active && page === 1 && <Composer auth={auth} ticket={data} done={reload} />}
       {problem && <p role="alert">{problem}</p>}
-      <div className={styles.line}>
-        {!data.submission &&
-          (active || data.status === 'resolved') &&
-          confirm('close', i ? 'Close ticket' : '关闭工单')}
-        {active &&
-          confirm(
-            'cancel',
-            data.submission ? (i ? 'Withdraw submission' : '撤回投稿') : i ? 'Cancel feedback' : '撤销反馈',
-          )}
-        {data.can_reopen && confirm('reopen', i ? 'Reopen ticket' : '重新打开')}
-      </div>
+      {notice && <p role="status">{notice}</p>}
+      {active && (
+        <div className={styles.finish}>
+          {data.kind === 'submission'
+            ? confirm('cancel', i ? 'Withdraw submission' : '撤回投稿')
+            : confirm('close', i ? 'Close ticket' : '关闭工单')}
+        </div>
+      )}
     </>
   )
 }

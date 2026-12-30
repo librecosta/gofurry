@@ -103,19 +103,3 @@
   object-fit: contain;
   border-radius: 6px;
 }
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  justify-content: space-between;
-  h1 {
-    font: inherit;
-    margin: 0;
-  }
-  a {
-    font-size: 14px;
-    color: var(--link);
-    font-weight: 500;
-  }
-}

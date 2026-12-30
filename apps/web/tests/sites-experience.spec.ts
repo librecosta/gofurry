@@ -366,8 +366,10 @@ test('homepage keeps full editorial order and folds only sites on small screens'
   const home = page.locator('[aria-labelledby="homepage-title"]')
   await expect(home.locator('[data-banner], #explore-more, [data-advertisement]')).toHaveCount(0)
   const recent = home.locator('[aria-labelledby="homepage-recent"] li:visible')
-  await expect(recent).toHaveCount(8)
-  await expect(recent.locator('a')).toHaveCount(8)
+  await expect(home.locator('a[href="/contribute"]')).toBeVisible()
+  await expect(home.locator('a[href="/workspace/"]')).toBeVisible()
+  await expect(recent).toHaveCount(6)
+  await expect(recent.locator('a')).toHaveCount(6)
   await expect(recent.locator('img, time, svg')).toHaveCount(0)
   for (const link of await recent.locator('a').all()) {
     await expect(link).toHaveAttribute('href', /^\/(sites|games)\/[a-z0-9]{16}\/[a-z0-9-]+$/)

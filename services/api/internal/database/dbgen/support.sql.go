@@ -285,9 +285,8 @@ const supportView = `-- name: SupportView :one
 WITH details AS MATERIALIZED (
  SELECT support_view($2::uuid,$3::text,$1::boolean,$4::jsonb) AS item
 )
-SELECT (item || CASE WHEN item->>'kind'='submission' THEN jsonb_build_object('can_reopen',
-  ($1::boolean OR (item->>'can_reopen')::boolean)
-  AND EXISTS(SELECT FROM support_tickets t JOIN submissions s ON s.ticket=t.id
+SELECT (item || CASE WHEN $1::boolean AND item->>'kind'='submission' THEN jsonb_build_object('can_reopen',
+  EXISTS(SELECT FROM support_tickets t JOIN submissions s ON s.ticket=t.id
     WHERE t.id=item->>'id' AND t.owner IS NOT NULL AND t.status IN ('resolved','closed','cancelled') AND s.outcome<>'accepted'
     AND (SELECT count(*) FROM support_tickets a WHERE a.owner=t.owner AND a.kind='submission'
       AND a.status IN ('open','in_progress','waiting'))<5

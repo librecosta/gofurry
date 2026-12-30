@@ -76,7 +76,7 @@ func (s *Service) withParticipant(c fiber.Ctx, action string, apply func(context
 		limit = 30
 	case "create":
 		limit = 15
-	case "reply", "reopen":
+	case "reply":
 		limit = 40
 	}
 	allow, err := s.admitUpload(c.Context(), "support-"+action, uuid.UUID(addr[:16]), limit)
@@ -230,7 +230,7 @@ func (s *Service) Ticket(c fiber.Ctx) error {
 		if in.Asset == nil || in.ID == "" {
 			return failure(c, 400, "support_invalid")
 		}
-	case "create", "reply", "cancel", "close", "reopen":
+	case "create", "reply", "cancel", "close":
 		if in.Token == nil || *in.Token == uuid.Nil() || (in.ID == "") != (in.Action == "create") {
 			return failure(c, 400, "support_invalid")
 		}

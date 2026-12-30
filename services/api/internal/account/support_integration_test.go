@@ -126,7 +126,15 @@ func TestSupportGateway(t *testing.T) {
 	if err != nil || strings.Count(string(b), id) != 2 || strings.Contains(string(b), "internal-secret") {
 		t.Fatal(string(b), err)
 	}
-	call("", "", fmt.Sprintf(`{"action":"reopen","id":"%s","revision":5,"token":"%s"}`, id, uuid.NewV7()), 200)
+	reopen := fmt.Sprintf(`{"action":"reopen","id":"%s","revision":5,"token":"%s"}`, id, uuid.NewV7())
+	call("", "", reopen, 400)
+	if _, err := q.SupportSubmit(t.Context(), dbgen.SupportSubmitParams{Owner: &a.id, Person: a.id.String(), Payload: []byte(reopen)}); err == nil || !strings.Contains(err.Error(), "support_invalid") {
+		t.Fatal("database accepted user reopen", err)
+	}
+	if detail := call("", "", view, 200); strings.Contains(detail, "can_reopen") || strings.Contains(detail, `"action":"status"`) {
+		t.Fatal("unexpected workflow metadata")
+	}
+	call("operator", base+"/reopen", `{"revision":6}`, 200)
 	call("owner", base+"/restrict", `{"revision":7,"duration":"hour","body":"policy"}`, 200)
 	call("", "", strings.Replace(create, token, uuid.NewV7().String(), 1), 403)
 	call("", "", view, 200)
@@ -143,6 +151,7 @@ func TestSupportGateway(t *testing.T) {
 	anon := strings.Replace(view, id, result.ID, 1)
 	call("", "", anon, 404)
 	call(guest, "", anon, 200)
+	call(guest, "", strings.Replace(reopen, id, result.ID, 1), 400)
 	call(guest, "", `{"action":"view"}`, 404)
 	call(base64.RawURLEncoding.EncodeToString(digest(guest)), "", anon, 404)
 	call("owner", base+"/reopen", `{"revision":10}`, 200)

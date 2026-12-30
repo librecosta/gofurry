@@ -47,9 +47,9 @@ function ActionAnchor({ share, ...props }: ComponentPropsWithRef<'a'> & { share?
   return <ExternalLink {...props} />
 }
 
-export function ButtonLink({ size = 'default', className, ...props }:
-  ComponentPropsWithRef<'a'> & { href: string; size?: ActionSize }) {
-  return <ActionAnchor {...props} className={cx(styles.action, styles.button, styles[size], styles.primary, className)} />
+export function ButtonLink({ size = 'default', variant = 'primary', className, ...props }:
+  ComponentPropsWithRef<'a'> & { href: string; size?: ActionSize; variant?: 'primary' | 'secondary' | 'ghost' }) {
+  return <ActionAnchor {...props} className={cx(styles.action, styles.button, styles[size], styles[variant], className)} />
 }
 
 type IconButtonProps = ComponentPropsWithRef<'button'> & {

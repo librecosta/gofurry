@@ -37,7 +37,9 @@ export const states = {
   closed: ['已关闭', 'Closed'],
   cancelled: ['已取消', 'Cancelled'],
 }
+export type Outcome = 'pending' | 'accepted' | 'rejected' | 'duplicate' | 'withdrawn' | 'revoked'
 export type Ticket = {
+  outcome?: Outcome
   id: string
   number: number
   title: string
@@ -59,13 +61,12 @@ export type Detail = Ticket & {
     correction?: string
     reference?: string
     credit: boolean
-    outcome: string
+    outcome: Outcome
   }
   revision: number
   page?: string
   publisher: Official
   more: boolean
-  can_reopen: boolean
   history: Array<{
     id: string
     official: boolean
@@ -73,7 +74,6 @@ export type Detail = Ticket & {
     body: string | null
     at: string
     status: keyof typeof states
-    previous: keyof typeof states | null
     files: { id: string; bytes: number; mime: string; expired?: boolean }[]
   }>
 }

@@ -5,7 +5,9 @@ import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { entityPath } from '../catalog/public-path'
 import { criteriaQuery, displayCopy, gamePath, mediaURL, type Game } from '../games/data'
 import type { Locale } from '../locale-path'
-import { InternalLink } from '../main/ui/actions'
+import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/ssr/PaperPlaneTilt'
+import { SquaresFourIcon } from '@phosphor-icons/react/dist/ssr/SquaresFour'
+import { ButtonLink, InternalLink } from '../main/ui/actions'
 import { HeatScore, Tag } from '../main/ui/data-display'
 import { Popover } from '../main/ui/overlays'
 import { SiteLogo } from '../navigation/cards'
@@ -65,6 +67,16 @@ export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
     <h1 id="homepage-title" className={styles.accessible}>{homeTitle[locale]}</h1>
     <div className={styles.sites}>
       <div className={styles.lead}>
+        <div className={styles.shortcuts}>
+          <ButtonLink variant="ghost" href={locale === 'zh' ? '/zh/contribute' : '/contribute'}>
+            <PaperPlaneTiltIcon size={19} aria-hidden />
+            <span>{locale === 'zh' ? '投稿/反馈' : 'Submit / Feedback'}</span>
+          </ButtonLink>
+          <ButtonLink variant="ghost" href="/workspace/">
+            <SquaresFourIcon size={20} aria-hidden />
+            <span>{locale === 'zh' ? '工作台' : 'Workspace'}</span>
+          </ButtonLink>
+        </div>
         <DailyDiscovery site={editorial ? editorial.random[0] ?? null : undefined} date={page.date} locale={locale} />
         {editorial && (editorial.trending.length > 0 || editorial.games.trending.length > 0) &&
           <div className={styles.rankings}>
@@ -73,7 +85,7 @@ export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
           </div>}
         {!!editorial?.recent.length && <section className={styles.recent} aria-labelledby="homepage-recent">
           <h2 id="homepage-recent">{locale === 'zh' ? '最新收录' : 'Recently Added'}</h2>
-          <ul role="list">{editorial.recent.map(item => <li key={item.kind + item.public_id}>
+          <ul role="list">{editorial.recent.slice(0, 6).map(item => <li key={item.kind + item.public_id}>
             <Link className={styles.row} to={entityPath(item.kind, item.public_id, item.slug, locale)} preload={false}>
               <Tag palette={item.kind === 'games' ? 'violet' : 'blue'}>
                 {item.kind === 'games' ? text.game : text.site}

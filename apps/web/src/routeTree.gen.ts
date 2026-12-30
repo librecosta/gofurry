@@ -23,6 +23,7 @@ import { Route as SearchSuggestionsRouteImport } from './routes/search.suggestio
 import { Route as Char123LanguageChar125IndexRouteImport } from './routes/{-$language}.index'
 import { Route as Char123LanguageChar125InformationPageRouteImport } from './routes/{-$language}.$informationPage'
 import { Route as Char123LanguageChar125AccountRouteImport } from './routes/{-$language}.account'
+import { Route as Char123LanguageChar125ContributeRouteImport } from './routes/{-$language}.contribute'
 import { Route as Char123LanguageChar125ContributionsRouteImport } from './routes/{-$language}.contributions'
 import { Route as Char123LanguageChar125MyReviewsRouteImport } from './routes/{-$language}.my-reviews'
 import { Route as Char123LanguageChar125SearchRouteImport } from './routes/{-$language}.search'
@@ -138,6 +139,12 @@ const Char123LanguageChar125AccountRoute =
   Char123LanguageChar125AccountRouteImport.update({
     id: '/{-$language}/account',
     path: '/{-$language}/account',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LanguageChar125ContributeRoute =
+  Char123LanguageChar125ContributeRouteImport.update({
+    id: '/{-$language}/contribute',
+    path: '/{-$language}/contribute',
     getParentRoute: () => rootRouteImport,
   } as any)
 const Char123LanguageChar125ContributionsRoute =
@@ -400,6 +407,7 @@ export interface FileRoutesByFullPath {
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
   '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
+  '/{-$language}/contribute': typeof Char123LanguageChar125ContributeRoute
   '/{-$language}/contributions': typeof Char123LanguageChar125ContributionsRoute
   '/{-$language}/my-reviews': typeof Char123LanguageChar125MyReviewsRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
@@ -458,6 +466,7 @@ export interface FileRoutesByTo {
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
   '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
+  '/{-$language}/contribute': typeof Char123LanguageChar125ContributeRoute
   '/{-$language}/contributions': typeof Char123LanguageChar125ContributionsRoute
   '/{-$language}/my-reviews': typeof Char123LanguageChar125MyReviewsRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
@@ -518,6 +527,7 @@ export interface FileRoutesById {
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
   '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
+  '/{-$language}/contribute': typeof Char123LanguageChar125ContributeRoute
   '/{-$language}/contributions': typeof Char123LanguageChar125ContributionsRoute
   '/{-$language}/my-reviews': typeof Char123LanguageChar125MyReviewsRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
@@ -579,6 +589,7 @@ export interface FileRouteTypes {
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
     | '/{-$language}/account'
+    | '/{-$language}/contribute'
     | '/{-$language}/contributions'
     | '/{-$language}/my-reviews'
     | '/{-$language}/search'
@@ -637,6 +648,7 @@ export interface FileRouteTypes {
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
     | '/{-$language}/account'
+    | '/{-$language}/contribute'
     | '/{-$language}/contributions'
     | '/{-$language}/my-reviews'
     | '/{-$language}/search'
@@ -696,6 +708,7 @@ export interface FileRouteTypes {
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
     | '/{-$language}/account'
+    | '/{-$language}/contribute'
     | '/{-$language}/contributions'
     | '/{-$language}/my-reviews'
     | '/{-$language}/search'
@@ -756,6 +769,7 @@ export interface RootRouteChildren {
   SearchSuggestionsRoute: typeof SearchSuggestionsRoute
   Char123LanguageChar125InformationPageRoute: typeof Char123LanguageChar125InformationPageRoute
   Char123LanguageChar125AccountRoute: typeof Char123LanguageChar125AccountRoute
+  Char123LanguageChar125ContributeRoute: typeof Char123LanguageChar125ContributeRoute
   Char123LanguageChar125ContributionsRoute: typeof Char123LanguageChar125ContributionsRoute
   Char123LanguageChar125MyReviewsRoute: typeof Char123LanguageChar125MyReviewsRoute
   Char123LanguageChar125SearchRoute: typeof Char123LanguageChar125SearchRoute
@@ -895,6 +909,13 @@ declare module '@tanstack/react-router' {
       path: '/{-$language}/account'
       fullPath: '/{-$language}/account'
       preLoaderRoute: typeof Char123LanguageChar125AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$language}/contribute': {
+      id: '/{-$language}/contribute'
+      path: '/{-$language}/contribute'
+      fullPath: '/{-$language}/contribute'
+      preLoaderRoute: typeof Char123LanguageChar125ContributeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/{-$language}/contributions': {
@@ -1263,6 +1284,7 @@ const rootRouteChildren: RootRouteChildren = {
   Char123LanguageChar125InformationPageRoute:
     Char123LanguageChar125InformationPageRoute,
   Char123LanguageChar125AccountRoute: Char123LanguageChar125AccountRoute,
+  Char123LanguageChar125ContributeRoute: Char123LanguageChar125ContributeRoute,
   Char123LanguageChar125ContributionsRoute:
     Char123LanguageChar125ContributionsRoute,
   Char123LanguageChar125MyReviewsRoute: Char123LanguageChar125MyReviewsRoute,
