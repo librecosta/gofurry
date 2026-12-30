@@ -21,7 +21,9 @@ Both lists show every eligible entry in order. The editor resolves unsaved selec
 
 ## Public reads
 
-`GET /api/v1/homepage/editorial?locale=en` returns `featured_sites`, `trending`, `random` and `games`. The public read resolves eligibility before ordering picks. Language, market preferences, UTC day and server-authorized mode partition the 15-minute Home cache. Publication and editorial changes invalidate it. Daily Discovery draws outside the cache.
+`GET /api/v1/homepage/editorial?locale=en` returns `recent`, `featured_sites`, `trending`, `random` and `games`. The public read resolves eligibility before ordering picks. Language, market preferences, UTC day and server-authorized mode partition the 15-minute Home cache. Publication and editorial changes invalidate it. Daily Discovery draws outside the cache.
+
+Recently Added combines discoverable sites and public games by first publication, newest first. Ties put sites first, then use the Public ID. Return up to eight localized names and route identities. Phones show the first five. Home has no ad delivery.
 
 Home shows all featured sites on desktop and initially six in a single column. Both seven-day rankings show up to five entries. Game grids select featured picks, four recent releases, eight offers and four free games in that order. Each later query excludes earlier selections before applying its limit. Upcoming games, news and genre shortcuts remain independent.
 

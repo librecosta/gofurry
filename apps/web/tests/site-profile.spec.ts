@@ -170,6 +170,17 @@ test('directory history and Start menu preserve the navigation path, with native
   await expect(info.getByRole('link', { name: 'Wiki' })).toHaveAttribute('href', '/sites/directory?tags=wiki')
 })
 
+test('site information takes priority if the screenshot is absent or fails', async ({ page }) => {
+  await page.route('**/sites/covers/**', route => route.fulfill({ status: 404 }))
+  for (const site of [lantern, path]) {
+    await page.goto(edge + site)
+    const rail = page.locator('main aside:has(#site-information)')
+    await rail.scrollIntoViewIfNeeded()
+    await expect(rail.locator('[aria-labelledby=site-information] + [data-advertisement]')).toHaveCount(1)
+    await expect(rail.locator('[data-ratio=landscape]')).toHaveCount(0)
+  }
+})
+
 test('profile renders readable columns, localized text and last-confirmed evidence in both themes', async ({ page, context }) => {
   const folder = process.env.SITE_PROFILE_SCREENSHOTS
   if (folder) await mkdir(folder, { recursive: true })

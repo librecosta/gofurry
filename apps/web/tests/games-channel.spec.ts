@@ -343,6 +343,12 @@ test('genre navigation is shared without a visible header or legacy query', asyn
       await expect(links.nth(index)).toHaveAttribute('href', '/games/directory?tags=' + genre.code)
     }
     await expect(page.getByRole('heading', { name: 'Browse by Genre' })).toHaveCount(0)
+    if (path === '/games') {
+      const order = await page.locator('[data-lane=free], nav:has(a[href*="?tags="]), [data-lane=offer]')
+        .evaluateAll(nodes => nodes.map(node => node.getAttribute('data-lane') ?? 'genres'))
+      expect(order).toEqual([...(channel.free.length ? ['free'] : []), 'genres', ...(channel.offers.length ? ['offer'] : [])])
+      if (channel.upcoming.length) await expect(page.locator('[data-lane=upcoming] + div [data-advertisement]')).toHaveCount(1)
+    }
     if (path === '/' && !channel.offers.length) await expect(page.locator('#offers-games')).toHaveCount(0)
   }
 })

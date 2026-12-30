@@ -1,6 +1,6 @@
 import { MediaFrame } from '../main/ui/media-frame'
 import { RestrictedActions } from '../main/content-context'
-import type { MouseEventHandler, ReactNode } from 'react'
+import { useState, type MouseEventHandler, type ReactNode } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
 import { Placement } from '../advertising/placement'
 import { useAdDelivery } from '../advertising/delivery'
@@ -31,6 +31,8 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
   const { locale } = data
   const m = copy[locale]
   const router = useRouter()
+  const [failedCover, setFailedCover] = useState<string>()
+  const ads = useAdDelivery(locale, data.state === 'unavailable' ? '' : 'sites.profile')
   if (data.state === 'unavailable') {
     return <ErrorState heading="h1" title={m.unavailable} action={<Button variant="secondary"
       onClick={() => void router.invalidate()}>{navigationCopy[locale].retry}</Button>} />
@@ -40,8 +42,12 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
   const display = detail.localizations.find(item => item.locale === locale) ?? detail.localizations[0]!
   const primary = detail.addresses.find(address => address.kind === 'primary')?.url
   const outbound = detail.interactions ? (event: Parameters<typeof siteOutbound>[1]) => siteOutbound(detail.public_id, event) : undefined
-  const ads = useAdDelivery(locale, 'sites.profile')
+  const cover = detail.visitAllowed && detail.cover !== failedCover ? detail.cover : undefined
   const body = display.body?.trim()
+
+  const information = <RestrictedActions value={!!detail.restricted}>
+    <SiteInformation site={detail} locale={locale} outbound={outbound} />
+  </RestrictedActions>
 
   return <article className={styles.profile}>
     {detail.interactions && <InteractionDwell publicID={detail.public_id} />}
@@ -50,9 +56,6 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
         status={detail.operatingStatus} effectiveOn={detail.operatingEffectiveOn} visitAllowed={detail.visitAllowed} outbound={outbound} />
     </RestrictedActions>
     <div className={styles.columns}>
-      <div className={styles.ad}>
-        <Placement items={ads} placement="sites.profile" format="compact" tablet locale={locale} />
-      </div>
       {(body || detail.technology.length > 0 || detail.related.length > 0) && <div className={styles.editorial}>
         {body && <section aria-labelledby="site-about">
           <SectionHeader id="site-about" title={m.about} variant="compact" />
@@ -64,10 +67,10 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
         {detail.related.length > 0 && <RelatedSites sites={detail.related} locale={locale} />}
       </div>}
       <aside className={styles.sidebar}>
-        {detail.cover && detail.visitAllowed && <MediaFrame ratio="landscape" src={detail.cover} loading="lazy" alt="" />}
-        <RestrictedActions value={!!detail.restricted}>
-          <SiteInformation site={detail} locale={locale} outbound={outbound} />
-        </RestrictedActions>
+        {cover && <MediaFrame ratio="landscape" src={cover} loading="lazy" alt="" onImageError={() => setFailedCover(cover)} />}
+        {!cover && information}
+        <Placement items={ads} placement="sites.profile" format="compact" tablet locale={locale} />
+        {cover && information}
         {detail.stats && <SiteStatistics stats={detail.stats} locale={locale} />}
         <SiteYearbooks years={detail.yearbooks} publicID={detail.public_id} slug={detail.slug} locale={locale} />
       </aside>

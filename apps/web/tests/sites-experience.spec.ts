@@ -359,10 +359,23 @@ test('homepage keeps full editorial order and folds only sites on small screens'
   await assets(context)
   await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
   await page.setViewportSize({ width: 1920, height: 1080 })
+  const adTraffic: string[] = []
+  page.on('request', req => { if (new URL(req.url()).pathname.startsWith('/api/v1/advertising')) adTraffic.push(req.method()) })
   const response = await page.goto(edge + '/')
   expect(await response?.text()).toContain('id="featured-games"')
   const home = page.locator('[aria-labelledby="homepage-title"]')
-  await expect(home.locator('[data-banner], #explore-more, #homepage-recent')).toHaveCount(0)
+  await expect(home.locator('[data-banner], #explore-more, [data-advertisement]')).toHaveCount(0)
+  const recent = home.locator('[aria-labelledby="homepage-recent"] li:visible')
+  await expect(recent).toHaveCount(8)
+  await expect(recent.locator('a')).toHaveCount(8)
+  await expect(recent.locator('img, time, svg')).toHaveCount(0)
+  for (const link of await recent.locator('a').all()) {
+    await expect(link).toHaveAttribute('href', /^\/(sites|games)\/[a-z0-9]{16}\/[a-z0-9-]+$/)
+    await expect(link.locator('span').first()).toHaveText(/^(Site|Game)$/)
+  }
+  const daily = home.getByRole('button', { name: /Daily Discovery/ })
+  expect((await daily.boundingBox())!.y).toBeLessThan((await recent.first().boundingBox())!.y)
+  expect((await daily.boundingBox())!.x).toBeLessThan((await home.locator('#trending-sites').boundingBox())!.x)
   const sites = home.locator('#featured-site-list > li:visible')
   const games = home.locator('[aria-labelledby="featured-games"] [data-shape="horizontal"]')
   const columns = () => games.evaluateAll(items => items.filter(item =>
@@ -385,6 +398,12 @@ test('homepage keeps full editorial order and folds only sites on small screens'
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(sites).toHaveCount(6)
   expect(await columns()).toBe(2)
+  await expect(recent).toHaveCount(5)
+  const order = await home.locator('button:has(time), #trending-sites, #trending-games, #homepage-recent, #featured-sites, #featured-games')
+    .evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+  expect(order).toHaveLength(6)
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+  expect(adTraffic).toEqual([])
   const toggle = home.locator('[aria-controls="featured-site-list"]')
   await expect(toggle).toHaveAttribute('type', 'button')
   await expect(toggle).toHaveAccessibleName('Show all featured sites')
@@ -416,4 +435,55 @@ test('site directory cards separate navigation from external visits and align in
   expect(firstRow.length).toBeGreaterThan(1)
   expect(new Set(firstRow.map(([height]) => height)).size).toBe(1)
   expect(firstRow[0][1]).not.toBe('rgba(0, 0, 0, 0)')
+})
+
+test('sponsored clicks follow the confirmed destination even when tracking fails', async ({ page }) => {
+  const target = 'https://gofurry.com.example.org/offer?campaign=1'
+  const clicks: unknown[] = []
+  await page.route('**/api/v1/advertising?*', route => route.fulfill({ json: [{
+    placement: 'sites.overview', campaign_id: 'campaign', creative_id: 'creative', format: 'compact',
+    title: 'Sponsored offer', target, image: '/brand/gofurry-favicon.png',
+  }] }))
+  await page.route('**/api/v1/advertising/interactions', route => {
+    const data = route.request().postDataJSON()
+    if (data.type === 'click') clicks.push(data)
+    return route.fulfill({ status: 503 })
+  })
+  await page.route(target, route => route.fulfill({ body: 'Sponsor' }))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(edge + '/sites')
+  const ad = page.getByRole('link', { name: 'Sponsored offer' })
+  await expect(page.locator('[aria-labelledby="sites-trending"] + [data-advertisement] + [aria-labelledby="sites-random"]')).toHaveCount(1)
+  await expect(ad).toHaveAttribute('rel', 'sponsored nofollow')
+  const dialog = page.getByRole('dialog', { name: 'Leaving GoFurry' })
+  await ad.click()
+  await expect(dialog).toContainText('gofurry.com.example.org')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  expect(clicks).toEqual([])
+  await ad.click()
+  const visit = dialog.getByRole('link', { name: 'Continue' })
+  await expect(visit).toHaveAttribute('rel', 'sponsored nofollow')
+  await visit.click()
+  await expect(page).toHaveURL(target)
+  expect(clicks).toEqual([{ placement: 'sites.overview', campaign_id: 'campaign', creative_id: 'creative', type: 'click' }])
+})
+
+test('unfilled Sites slot keeps one house image below Trending at every width', async ({ page }) => {
+  await page.route('**/api/v1/advertising?*', route => route.fulfill({ json: [] }))
+  await page.goto(edge + '/sites')
+  const slot = page.locator('[data-advertisement]')
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(slot).toHaveCount(1)
+    await expect(slot.locator('img')).toHaveAttribute('src', /^data:image\/svg/)
+    await expect(slot).toHaveAttribute('href', '/start/')
+    await expect(slot.locator('img')).toHaveAttribute('loading', 'lazy')
+    expect(await slot.evaluate(ad => {
+      const box = ad.getBoundingClientRect()
+      const image = ad.querySelector('img')!.getBoundingClientRect()
+      const label = ad.querySelector('[data-position]')!.getBoundingClientRect()
+      return image.width >= box.width - 1 && image.height >= box.height - 1 &&
+        label.left > box.left + box.width / 2 && label.bottom <= box.bottom
+    })).toBe(true)
+  }
 })

@@ -99,9 +99,6 @@
 }
 
 .sceneTitle { grid-area: title; color: var(--text); font-weight: var(--type-ui-weight-emphasis); }
-.homeRail { grid-area: rail; }
-.homeFeature { grid-area: feature; display: grid; }
-.homeContext { grid-area: context; }
 .directoryRail { grid-area: rail; display: grid; align-content: start; gap: var(--space-8); }
 .directorySearch {
   grid-area: search;
@@ -116,7 +113,6 @@
 .channelContent { grid-area: body; }
 .channelRail { grid-area: rail; display: grid; align-content: start; gap: var(--space-12); }
 
-.scene[data-layout='home-lead'] { grid-template-areas: 'rail' 'context' 'feature'; }
 .scene[data-layout='directory'] { grid-template-areas: 'title' 'rail' 'search' 'results'; }
 .scene[data-layout='profile'] { grid-template-areas: 'title' 'rail' 'body'; }
 .scene:is([data-layout='overview'], [data-layout='showcase']) { grid-template-areas: 'title' 'body' 'rail'; }
@@ -151,13 +147,6 @@
 .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tiles > span { aspect-ratio: 2; border-radius: var(--radius-small); background: var(--surface-hover); }
 .directoryRail .blocks { display: none; }
-
-@media (width >= 640px) {
-  .scene[data-layout='home-lead'] {
-    grid-template: 'rail context feature' auto / minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 4fr);
-  }
-  .homeFeature .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
 
 @media (width >= 1024px) {
   .scene[data-layout='directory'] {

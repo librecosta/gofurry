@@ -11,10 +11,11 @@ import (
 )
 
 type HomepageEditorial struct {
-	FeaturedSites []Card              `json:"featured_sites"`
-	Trending      []Card              `json:"trending"`
-	Random        []Card              `json:"random"`
-	Games         catalog.GameChannel `json:"games"`
+	Recent        []dbgen.HomepageRecentRow `json:"recent"`
+	FeaturedSites []Card                    `json:"featured_sites"`
+	Trending      []Card                    `json:"trending"`
+	Random        []Card                    `json:"random"`
+	Games         catalog.GameChannel       `json:"games"`
 }
 
 func (s *Service) HomepageEditorial(ctx context.Context, locale string, market catalog.ChannelMarket) (HomepageEditorial, error) {
@@ -22,7 +23,7 @@ func (s *Service) HomepageEditorial(ctx context.Context, locale string, market c
 		return HomepageEditorial{}, catalog.ErrInvalid
 	}
 	now := s.now().UTC()
-	out, err := maincache.Read(ctx, maincache.Policy{Scope: maincache.Home, Name: "discovery-v4", TTL: maincache.Prices}, []any{market, locale, now.Format(time.DateOnly)}, func(ctx context.Context) (HomepageEditorial, error) {
+	out, err := maincache.Read(ctx, maincache.Policy{Scope: maincache.Home, Name: "discovery-v5", TTL: maincache.Prices}, []any{market, locale, now.Format(time.DateOnly)}, func(ctx context.Context) (HomepageEditorial, error) {
 		maincache.LimitExpiry(ctx, now.Truncate(24*time.Hour).Add(24*time.Hour))
 		return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (HomepageEditorial, error) {
 			layout, err := q.ReadHomepageEditorial(ctx)
@@ -40,6 +41,10 @@ func (s *Service) HomepageEditorial(ctx context.Context, locale string, market c
 					return out, err
 				}
 				out.FeaturedSites = append(out.FeaturedSites, s.homepageSite(site, locale, true))
+			}
+			out.Recent, err = q.HomepageRecent(ctx, locale)
+			if err != nil {
+				return out, err
 			}
 			heat, err := heatState(ctx, q, now)
 			if err != nil {

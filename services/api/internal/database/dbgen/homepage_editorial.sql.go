@@ -9,6 +9,67 @@ import (
 	"context"
 )
 
+const homepageRecent = `-- name: HomepageRecent :many
+WITH candidates AS (
+ (SELECT 'sites'::text AS kind,s.id,s.public_id,s.slug,s.first_published_at
+  FROM site_public_navigation s
+  WHERE s.discoverable AND s.first_published_at <= now()
+  ORDER BY s.first_published_at DESC NULLS LAST,s.public_id LIMIT 8)
+ UNION ALL
+ (SELECT 'games'::text,g.id,g.public_id,g.slug,g.first_published_at
+  FROM game_channel_public g
+  WHERE g.first_published_at <= now()
+  ORDER BY g.first_published_at DESC NULLS LAST,g.public_id LIMIT 8)
+), picked AS (
+ SELECT kind, id, public_id, slug, first_published_at FROM candidates ORDER BY first_published_at DESC,kind DESC,public_id LIMIT 8
+)
+SELECT p.kind,p.public_id,p.slug,label.locale,label.name
+FROM picked p
+CROSS JOIN LATERAL (
+ SELECT l.locale,l.name FROM (
+  SELECT s.locale,s.name FROM site_localizations s WHERE p.kind='sites' AND s.site_id=p.id
+  UNION ALL
+  SELECT g.locale,g.name FROM game_published_localizations g WHERE p.kind='games' AND g.game_id=p.id
+ ) l ORDER BY (l.locale=$1::text) DESC,l.locale LIMIT 1
+) label
+ORDER BY p.first_published_at DESC,p.kind DESC,p.public_id
+`
+
+type HomepageRecentRow struct {
+	Kind     string `json:"kind"`
+	PublicID string `json:"public_id"`
+	Slug     string `json:"slug"`
+	Locale   string `json:"locale"`
+	Name     string `json:"name"`
+}
+
+// No source can contribute more than eight entries to the combined top eight.
+func (q *Queries) HomepageRecent(ctx context.Context, locale string) ([]HomepageRecentRow, error) {
+	rows, err := q.db.Query(ctx, homepageRecent, locale)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HomepageRecentRow{}
+	for rows.Next() {
+		var i HomepageRecentRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.PublicID,
+			&i.Slug,
+			&i.Locale,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockHomepageEditorial = `-- name: LockHomepageEditorial :one
 SELECT revision FROM homepage_editorial WHERE singleton FOR UPDATE
 `

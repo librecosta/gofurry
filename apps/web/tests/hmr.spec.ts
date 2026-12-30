@@ -231,8 +231,6 @@ test('SCSS Modules HMR and Fast Refresh preserve open state', async ({ page, req
     expect(html).toContain('/src/styles/global.scss')
     // The fixture origin differs from the developer's registered account origin.
     await page.route('**/api/v1/me', route => route.fulfill({ json: { authenticated: false } }))
-    await page.route(url => url.pathname === '/api/v1/advertising' && url.searchParams.get('placements') === 'home.lead',
-      route => route.fulfill({ json: [] }))
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/')
     await page.waitForLoadState('networkidle')

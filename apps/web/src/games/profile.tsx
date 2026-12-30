@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { useAdDelivery, type Delivery } from '../advertising/delivery'
-import { Placement } from '../advertising/placement'
 import { entityPath } from '../catalog/public-path'
 import { Button, InternalLink, Link as MainLink } from '../main/ui/actions'
 import { SectionHeader } from '../main/ui/editorial'
@@ -140,12 +139,11 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
     <GameIdentity {...context} origin={page.origin} />
     {!profile.localizations.some(item => item.locale === locale) && <p className={styles.muted}>{m.untranslated}</p>}
     <div className={styles.layout}>
-      <div className={styles.railTop}>
-        <Placement items={ads} placement="games.profile" format="compact" tablet locale={locale} />
+      {profile.sources.length > 0 && <div className={styles.railTop}>
         <RestrictedActions value={restricted}>
           <DistributionChannels {...context} market={market} onMarketChange={setMarket} />
         </RestrictedActions>
-      </div>
+      </div>}
       <div className={styles.content}>
         <Tabs.Root value={tab} onValueChange={onTabChange}>
           <div className={styles.tabBar}><Tabs.List aria-label={zh ? '游戏详情' : 'Game profile'}>
@@ -167,7 +165,7 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
           </Tabs.Panel>
         </Tabs.Root>
       </div>
-      <RestrictedActions value={restricted}><ProfileSidebar {...context} /></RestrictedActions>
+      <RestrictedActions value={restricted}><ProfileSidebar {...context} ads={ads} /></RestrictedActions>
     </div>
   </article>
 }

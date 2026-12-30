@@ -46,12 +46,12 @@ export function SitesOverview({ page, home }: { page: Page; home: Home }) {
         </section>}
       </div>
       <div className={styles.aside}>
-        <Placement items={ads} placement="sites.overview" format="compact" locale={locale} />
         <section aria-labelledby="sites-trending">
           <SectionHeader title={m.trending} id="sites-trending" variant="compact" action={{ href: ranking, label: m.ranking, internal: true }} />
           {trending.length ? <RankedSiteList sites={trending} ctx={ctx} />
             : <p className={styles.empty}>{home.heat.status === 'cold' ? m.heatWaiting : home.heat.status === 'stale' ? m.heatStale : m.noTrend}</p>}
         </section>
+        <Placement items={ads} placement="sites.overview" format="compact" locale={locale} />
         <RandomDiscovery key={locale + ':' + (random[0]?.public_id ?? '')} initial={random} avoid={avoid} ctx={ctx} />
       </div>
     </div>

@@ -1,3 +1,5 @@
+import type { Delivery } from '../advertising/delivery'
+import { Placement } from '../advertising/placement'
 import { RestrictedContent } from '../main/content-access'
 import type { MouseEvent } from 'react'
 import { Link } from '@tanstack/react-router'
@@ -105,7 +107,7 @@ export function DistributionChannels({ profile, locale, market, onMarketChange }
   </section>
 }
 
-export function ProfileSidebar({ profile, locale }: Context) {
+export function ProfileSidebar({ profile, locale, ads }: Context & { ads: Delivery[] }) {
   const zh = locale === 'zh'
   const tags = profile.taxonomy?.filter(term => term.role === 'tag') ?? []
   const stores = new Set(profile.sources.flatMap(source => [source.source_url?.replace(/\/$/, '')]))
@@ -113,6 +115,8 @@ export function ProfileSidebar({ profile, locale }: Context) {
   const stats = profile.statistics
   const number = new Intl.NumberFormat(locale)
   const statTitle = zh ? '访问统计' : 'Activity'
+  const ad = <Placement items={ads} placement="games.profile" format="compact" tablet locale={locale} />
+  const hasPrimary = profile.sources.length > 0 || tags.length > 0
   return <aside className={styles.sidebar}>
     {tags.length > 0 && <section>
       <SectionHeader title={zh ? '分类与标签' : 'Classification & tags'} variant="compact" />
@@ -120,6 +124,7 @@ export function ProfileSidebar({ profile, locale }: Context) {
         <Link to={gamePath('directory', locale)} search={{ tags: term.code }}><Tag>{term.name}</Tag></Link>
       </li>)}</ul>
     </section>}
+    {hasPrimary && ad}
     {!!links?.length && <section>
       <SectionHeader title={zh ? '相关链接' : 'Related links'} variant="compact" />
       <SiteOfficialLinks links={links} locale={locale} variant="footer" />
@@ -139,5 +144,6 @@ export function ProfileSidebar({ profile, locale }: Context) {
         <GameCard game={game} locale={locale} shape="row" />
       </li>)}</ul>
     </section>}
+    {!hasPrimary && ad}
   </aside>
 }

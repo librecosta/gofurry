@@ -6,9 +6,7 @@ import { entityPath } from '../catalog/public-path'
 import { criteriaQuery, displayCopy, gamePath, mediaURL, type Game } from '../games/data'
 import type { Locale } from '../locale-path'
 import { InternalLink } from '../main/ui/actions'
-import { HeatScore } from '../main/ui/data-display'
-import { Placement } from '../advertising/placement'
-import { useAdDelivery } from '../advertising/delivery'
+import { HeatScore, Tag } from '../main/ui/data-display'
 import { Popover } from '../main/ui/overlays'
 import { SiteLogo } from '../navigation/cards'
 import { SiteOperatingBadge } from '../navigation/site-operating'
@@ -31,14 +29,14 @@ const copy = {
   en: {
     daily: 'Daily Discovery', hint: 'A site to explore', random: 'Random Discovery',
     noDiscovery: 'No site to recommend today.', unavailable: 'Temporarily unavailable.',
-    sites: 'Trending Sites', games: 'Trending Games', days: '7 days',
+    site: 'Site', game: 'Game', sites: 'Trending Sites', games: 'Trending Games', days: '7 days',
     featured: 'Featured Games', explore: 'Explore games', all: 'View all',
     released: 'Recently Released', offers: 'Special Offers', free: 'Free to Play',
   },
   zh: {
     daily: '每日发现', hint: '发现一个站点', random: '随机发现',
     noDiscovery: '今天暂无推荐站点。', unavailable: '暂时无法加载。',
-    sites: '热门网站', games: '热门游戏', days: '近 7 日',
+    site: '网站', game: '游戏', sites: '热门网站', games: '热门游戏', days: '近 7 日',
     featured: '精选游戏', explore: '探索游戏', all: '查看全部',
     released: '最近发行', offers: '特惠', free: '免费游玩',
   },
@@ -49,7 +47,6 @@ type HomeContext = { locale: Locale }
 export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
   const { locale, editorial } = page
   const text = copy[locale]
-  const ads = useAdDelivery(locale, 'home.lead')
   const games = editorial?.games
   const directory = gamePath('directory', locale)
   function grid(id: 'featured' | 'released' | 'offers' | 'free', items: Game[], href: string) {
@@ -68,20 +65,23 @@ export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
     <h1 id="homepage-title" className={styles.accessible}>{homeTitle[locale]}</h1>
     <div className={styles.sites}>
       <div className={styles.lead}>
-        <div className={styles.promotion}>
-          <div className={styles.portraitAd}>
-            <Placement items={ads} placement="home.lead" format="portrait" locale={locale} />
-          </div>
-          <div className={styles.compactAd}>
-            <Placement items={ads} placement="home.lead" format="compact" locale={locale} />
-          </div>
-          <DailyDiscovery site={editorial ? editorial.random[0] ?? null : undefined} date={page.date} locale={locale} />
-        </div>
+        <DailyDiscovery site={editorial ? editorial.random[0] ?? null : undefined} date={page.date} locale={locale} />
         {editorial && (editorial.trending.length > 0 || editorial.games.trending.length > 0) &&
           <div className={styles.rankings}>
             <Ranking kind="sites" items={editorial.trending} locale={locale} />
             <Ranking kind="games" items={editorial.games.trending} locale={locale} />
           </div>}
+        {!!editorial?.recent.length && <section className={styles.recent} aria-labelledby="homepage-recent">
+          <h2 id="homepage-recent">{locale === 'zh' ? '最新收录' : 'Recently Added'}</h2>
+          <ul role="list">{editorial.recent.map(item => <li key={item.kind + item.public_id}>
+            <Link className={styles.row} to={entityPath(item.kind, item.public_id, item.slug, locale)} preload={false}>
+              <Tag palette={item.kind === 'games' ? 'violet' : 'blue'}>
+                {item.kind === 'games' ? text.game : text.site}
+              </Tag>
+              <span className={styles.name} lang={item.locale} title={item.name}>{item.name}</span>
+            </Link>
+          </li>)}</ul>
+        </section>}
       </div>
       {editorial && <FeaturedSites sites={editorial.featured_sites} locale={locale} />}
     </div>

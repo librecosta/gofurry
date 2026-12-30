@@ -19,12 +19,19 @@ export function useAdDelivery(locale: Locale, placements: string) {
   const key = new URLSearchParams({ locale, placements }).toString()
   const [result, setResult] = useState<{ key: string; items: Delivery[] }>()
   useEffect(() => {
+    if (!placements) return
     const abort = new AbortController()
-    void fetch('/api/v1/advertising?' + key, { signal: abort.signal }).then(async response => {
-      if (response.ok) setResult({ key, items: await response.json() as Delivery[] })
-    }).catch(() => undefined)
+    // Skip effects already disposed during the same mount (including Strict Mode).
+    queueMicrotask(() => {
+      if (abort.signal.aborted) return
+      void fetch('/api/v1/advertising?' + key, { signal: abort.signal }).then(async response => {
+        if (!response.ok) return
+        const items = await response.json() as Delivery[]
+        if (!abort.signal.aborted) setResult({ key, items })
+      }).catch(() => undefined)
+    })
     return () => abort.abort()
-  }, [key])
+  }, [key, placements])
   return result?.key === key ? result.items : []
 }
 

@@ -1,4 +1,6 @@
 import { readBudget } from '../catalog/read-budgets'
+import { isPublicID } from '../catalog/public-path'
+import { publicSlug } from '../games/data'
 import { editorialLabel, game, record } from '../games/contracts'
 import type { Home, Game } from '../games/data'
 import type { Locale } from '../locale-path'
@@ -7,7 +9,17 @@ import { decodeCards, type Card } from '../navigation/data'
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 
+type Addition = { kind: 'sites' | 'games'; public_id: string; slug: string; locale: Locale; name: string }
+
+function addition(value: unknown): value is Addition {
+  return record(value) && (value.kind === 'sites' || value.kind === 'games') &&
+    typeof value.public_id === 'string' && isPublicID(value.public_id) &&
+    typeof value.slug === 'string' && publicSlug.test(value.slug) &&
+    (value.locale === 'en' || value.locale === 'zh') && typeof value.name === 'string' && !!value.name
+}
+
 type HomepageEditorial = {
+  recent: Addition[]
   featured_sites: Card[]
   trending: Card[]
   random: Card[]
@@ -25,12 +37,16 @@ export async function readHomepageEditorial(locale: Locale, signal: AbortSignal)
   }
   const value: unknown = await response.json()
   if (!record(value) || !record(value.games)) throw new Error('Invalid homepage response')
+  if (!Array.isArray(value.recent) || value.recent.length > 8 || !value.recent.every(addition)) {
+    throw new Error('Invalid homepage additions')
+  }
   const games = value.games
   if (!['featured', 'released', 'offers', 'free', 'trending', 'upcoming'].every(key =>
     Array.isArray(games[key]) && games[key].every(game)) ||
     !Array.isArray(games.genres) || !games.genres.every(editorialLabel) ||
     !Array.isArray(games.news) || !games.news.every(news)) throw new Error('Invalid homepage games')
   return {
+    recent: value.recent,
     featured_sites: decodeCards(value.featured_sites),
     trending: decodeCards(value.trending, 5),
     random: decodeCards(value.random, 3),

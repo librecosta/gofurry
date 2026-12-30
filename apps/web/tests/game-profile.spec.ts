@@ -91,6 +91,12 @@ test('profile tabs, automatic insights and gap-aware chart', async ({ page }, in
   })
   await page.goto(sfw + path)
   await expect(page.getByRole('heading', { name: 'Fox Atlas', level: 1 })).toBeVisible()
+  const rail = page.locator('main article:has([data-game-profile]) aside')
+  await expect(rail.locator('[data-advertisement]')).toHaveCount(1)
+  const classification = rail.getByRole('heading', { name: 'Classification & tags' })
+  if (await classification.count()) {
+    await expect(rail.locator('section:has(ul a[href*="?tags="]) + [data-advertisement]')).toHaveCount(1)
+  }
   await expect(page.locator('[data-game-profile]').getByText('forgotten coastline', { exact: false })).toBeVisible()
   await expect(page.locator('video')).toHaveCount(0)
   expect(requests.some(url => url.includes('fixture/harbor.jpg') || url.includes('trailer.mp4'))).toBe(false)

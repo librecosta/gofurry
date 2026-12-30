@@ -250,10 +250,9 @@ test('advertising previews show the live placement formats without requesting or
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Advertising')
   const panel = main.getByRole('tabpanel')
   const dimensions = panel.locator('dd')
-  const portrait = '800 × 1000 px · 4:5'
   const compact = '1080 × 360 px · 3:1'
   const wide = '1200 × 300 px · 4:1'
-  await expect(dimensions).toHaveText([portrait, compact])
+  await expect(main.getByRole('tab', { name: 'Home display' })).toHaveCount(0)
 
   const picker = main.getByRole('combobox', { name: 'Preview placement' })
   const choose = async (name: string) => {
@@ -281,7 +280,7 @@ test('advertising previews show the live placement formats without requesting or
   await main.getByRole('tab', { name: 'Sponsored content' }).click()
   await expect(panel.getByText('Sponsored', { exact: true })).toBeVisible()
   await expect(dimensions).toHaveText([wide])
-  await choose('Games Showcase')
+  await expect(picker).toHaveCount(0)
   await expect(panel.getByText(/Games Overview showcase/)).toBeVisible()
   await expect(dimensions).toHaveText([wide])
   await expect(main.locator('[data-advertisement], iframe')).toHaveCount(0)

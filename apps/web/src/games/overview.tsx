@@ -73,15 +73,15 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
       {lane(labels.released, home.released, 'released', { phase: 'released', sort: 'release_desc' })}
       {lane(labels.recent, home.recent, 'added', {})}
       {lane(labels.free, home.free, 'free', { price: 'free' })}
-      {lane(labels.offers, home.offers, 'offer', { price: 'discount' })}
       <GenreLinks genres={home.genres} locale={locale} />
+      {lane(labels.offers, home.offers, 'offer', { price: 'discount' })}
       {!home.released.length && !home.recent.length && !home.free.length && !home.offers.length &&
         <p className={styles.status}>{labels.empty}</p>}
     </div>
     <aside className={styles.aside}>
       {lane(labels.trending, home.trending, 'trending', { sort: 'heat_7d' })}
-      <div className={styles.advertisement}><Placement items={ads} placement="games.overview.sidebar" format="compact" {...games} /></div>
       <UpcomingGames items={home.upcoming} locale={locale} />
+      <div className={styles.advertisement}><Placement items={ads} placement="games.overview.sidebar" format="compact" {...games} /></div>
       {home.collections.length > 0 && <section aria-labelledby="overview-collections">
         <SectionHeader id="overview-collections" title={labels.collections} variant="compact"
           action={{ label: labels.all, internal: true, href: gamePath('collections', locale) }} />
