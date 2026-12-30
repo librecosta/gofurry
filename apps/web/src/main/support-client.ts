@@ -19,6 +19,8 @@ export const reportReasons = {
   other: ['其他问题', 'Other issue'],
 }
 export function ticketLabel(t: Ticket, i: number) {
+  if (t.kind === 'submission') return i ? 'Submission' : '投稿'
+  if (t.kind === 'review') return i ? 'Review report' : '评测举报'
   if (t.kind === 'appeal') return i ? 'Appeal' : '申诉'
   if (t.kind === 'report')
     return (
@@ -48,6 +50,17 @@ export type Ticket = {
   unread: boolean
 }
 export type Detail = Ticket & {
+  submission?: {
+    identifier?: string
+    site_name?: string
+    site?: string
+    game?: string
+    rating?: string
+    correction?: string
+    reference?: string
+    credit: boolean
+    outcome: string
+  }
   revision: number
   page?: string
   publisher: Official
@@ -136,7 +149,8 @@ export function checkFiles(files: File[]) {
   if (
     files.length > 3 ||
     files.some(
-      f => !f.size || f.size > 25 * 1024 ** 2 || !['image/png', 'image/jpeg', 'image/webp'].includes(f.type),
+      (f) =>
+        !f.size || f.size > 25 * 1024 ** 2 || !['image/png', 'image/jpeg', 'image/webp'].includes(f.type),
     )
   )
     throw new AccountError(400, 'support_attachment')
@@ -182,7 +196,7 @@ export async function screenshot(file: File) {
       ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
       for (const quality of [0.92, 0.82, 0.72]) {
-        const out = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', quality))
+        const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality))
         if (out?.type === 'image/webp' && out.size <= 1048576)
           return new File([out], 'screenshot.webp', { type: out.type })
       }

@@ -3,6 +3,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { Placement } from '../advertising/placement'
 import { usePreferences } from '../preferences'
 import { useAdDelivery } from '../advertising/delivery'
+import community from '../main/community/community.module.scss'
 import { DirectoryFilterHeader } from '../catalog/directory-filter-header'
 import { Button } from '../main/ui/actions'
 import { FilterChip } from '../main/ui/choices'
@@ -142,7 +143,12 @@ export function DirectoryPage({ page, data: initial }: { page: Page; data: Direc
   const clearFilters = () => applyFilters(emptyDirectoryFilters)
 
   return <div className={styles.directory}>
-    <h1 className={styles.title}>{m.directory}</h1>
+    <div className={styles.title + ' ' + community.head}>
+      <h1>{m.directory}</h1>
+      <a href={(locale === 'zh' ? '/zh' : '') + '/submit?kind=site'}>
+        {locale === 'zh' ? '推荐网站' : 'Submit a site'}
+      </a>
+    </div>
     <aside className={styles.sidebar} aria-label={m.filters}>
       <Placement items={ads} placement="sites.directory" format="compact" tablet locale={locale} />
       <div className={styles.stickyFilters}>

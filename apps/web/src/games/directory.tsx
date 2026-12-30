@@ -4,6 +4,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { usePreferences } from '../preferences'
 import { useAdDelivery } from '../advertising/delivery'
 import { Placement } from '../advertising/placement'
+import community from '../main/community/community.module.scss'
 import { DirectoryFilterHeader } from '../catalog/directory-filter-header'
 import { useDirectoryHistory, useDirectoryPages, useDirectoryRefresh } from '../catalog/use-directory-pages'
 import { Button } from '../main/ui/actions'
@@ -121,7 +122,12 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
   const sortOptions = sorts.map(value => ({ value, label: value === 'updated_desc' || value === 'discount_desc' ? m[value] : content[value] }))
   const selectedSort = criteria.sort ?? 'added_desc'
   return <div className={styles.directory}>
-    <h1 className={styles.title}>{content.directory}</h1>
+    <div className={styles.title + ' ' + community.head}>
+      <h1>{content.directory}</h1>
+      <a href={(locale === 'zh' ? '/zh' : '') + '/submit?kind=game'}>
+        {locale === 'zh' ? '推荐游戏' : 'Submit a game'}
+      </a>
+    </div>
     <aside className={styles.sidebar} aria-label={m.filters}>
       <div className={styles.advertisement} data-directory-ad>
         <Placement items={ads} placement="games.directory" format="compact" tablet locale={locale} />

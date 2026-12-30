@@ -21,8 +21,10 @@ import (
 	"github.com/rs/zerolog"
 )
 
-func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.GalleryConfig) {
+func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.GalleryConfig, webToken, assets string, state *platform.Valkey, logger zerolog.Logger) {
 	private := s.Private
+	admit, visitor, capacity := middleware.PublicReadLimit(state, "community", webToken, logger)
+	app.Post("/api/v1/community", admit, visitor, capacity, s.Community(webToken, assets))
 	app.Get("/api/v1/auth/login", private, s.Login)
 	app.Get(account.CallbackPath, private, s.Callback)
 	app.Post("/api/v1/auth/logout", private, s.Logout)

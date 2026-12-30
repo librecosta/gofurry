@@ -1,0 +1,232 @@
+package account
+
+import (
+	"context"
+	"crypto/hmac"
+	"encoding/base64"
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+	"uuid"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5"
+	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+)
+
+type communityRequest struct {
+	Action     string     `json:"action"`
+	Locale     string     `json:"locale"`
+	Kind       string     `json:"kind"`
+	ID         string     `json:"id"`
+	Target     string     `json:"target"`
+	UID        int32      `json:"uid"`
+	Page       int        `json:"page"`
+	Q          string     `json:"q"`
+	Sort       string     `json:"sort"`
+	Positive   *bool      `json:"positive"`
+	Liked      *bool      `json:"liked"`
+	Body       string     `json:"body"`
+	Spoiler    bool       `json:"spoiler"`
+	Revision   int64      `json:"revision"`
+	Credit     *bool      `json:"credit"`
+	Profile    *bool      `json:"profile"`
+	History    *bool      `json:"history"`
+	Likes      *bool      `json:"likes"`
+	Token      *uuid.UUID `json:"token"`
+	Identifier string     `json:"identifier"`
+	Name       string     `json:"name"`
+	Category   string     `json:"category"`
+	Rating     string     `json:"rating"`
+	Reference  string     `json:"reference"`
+	Title      string     `json:"title"`
+}
+
+func (r *communityRequest) valid() bool {
+	r.Body = strings.TrimSpace(strings.ReplaceAll(r.Body, "\r\n", "\n"))
+	if strings.TrimFunc(r.Body, func(c rune) bool { return unicode.IsSpace(c) || unicode.Is(unicode.Cf, c) }) == "" {
+		r.Body = ""
+	}
+	r.Q = strings.TrimSpace(r.Q)
+	if r.Locale != "zh" && r.Locale != "en" || r.Page < 0 || r.Page > 100000 || len(r.Q) > 512 || utf8.RuneCountInString(r.Body) > 2000 ||
+		strings.ContainsRune(r.Body+r.Q+r.Name+r.Identifier+r.Reference, 0) || r.ID != "" && !catalog.ValidPublicID(r.ID) || r.Target != "" && !catalog.ValidPublicID(r.Target) {
+		return false
+	}
+	entity := r.Kind == "site" || r.Kind == "game"
+	switch r.Action {
+	case "settings", "contributions":
+		return true
+	case "mine":
+		return r.Kind == "" || entity
+	case "profile", "history":
+		return r.UID > 0
+	case "search":
+		return entity && (r.Q != "" || r.Target != "")
+	case "summary", "reviews", "contributors":
+		return entity && r.Target != "" && slices.Contains([]string{"", "latest", "oldest", "popular"}, r.Sort)
+	case "preferences":
+		return r.Credit != nil && r.History != nil && r.Likes != nil && r.Profile != nil
+	case "credit":
+		return r.ID != "" && r.Credit != nil
+	case "save":
+		return entity && r.Target != "" && r.Positive != nil && (!r.Spoiler || r.Kind == "game" && r.Body != "")
+	case "like", "delete":
+		return entity && r.Target != "" && r.ID != "" && (r.Action != "like" || r.Liked != nil)
+	case "submit", "report":
+		return r.Token != nil && *r.Token != uuid.Nil() && r.Body != "" && r.ticket()
+	}
+	return false
+}
+
+func (r *communityRequest) ticket() bool {
+	r.Body = sharedPath.ReplaceAllString(r.Body, "[link]")
+	if r.Action == "report" {
+		r.Title = "Review report"
+		if r.Locale == "zh" {
+			r.Title = "评测举报"
+		}
+		return r.ID != "" && slices.Contains([]string{"spam", "harassment", "inappropriate", "spoiler", "privacy", "other"}, r.Category)
+	}
+	if r.Credit == nil {
+		return false
+	}
+	label, ok := map[string][2]string{"site": {"推荐网站", "Submit a site"}, "game": {"推荐游戏", "Submit a game"}, "site_fix": {"网站纠错", "Site correction"}, "game_fix": {"游戏纠错", "Game correction"}}[r.Kind]
+	if !ok {
+		return false
+	}
+	r.Title = label[0]
+	if r.Locale == "en" {
+		r.Title = label[1]
+	}
+	if r.Kind == "site" || r.Kind == "game" {
+		id, err := catalog.SubmissionIdentifier(r.Kind, r.Identifier)
+		r.Identifier = id
+		r.Name = strings.TrimSpace(r.Name)
+		return err == nil && utf8.RuneCountInString(r.Name) <= 150 && (r.Kind == "site" || r.Name == "") && r.Target == "" && r.Category == "" && r.Reference == "" &&
+			slices.Contains([]string{"sfw", "nsfw", "unknown"}, r.Rating)
+	}
+	if r.Target == "" || r.Identifier != "" || r.Rating != "" || r.Name != "" {
+		return false
+	}
+	if r.Reference != "" {
+		ref, err := catalog.SubmissionIdentifier("site", r.Reference)
+		if err != nil {
+			return false
+		}
+		r.Reference = ref
+	}
+	return slices.Contains([]string{"description", "taxonomy", "rating", "other"}, r.Category) ||
+		r.Kind == "game_fix" && slices.Contains([]string{"characters", "release", "media"}, r.Category) ||
+		r.Kind == "site_fix" && slices.Contains([]string{"url", "status"}, r.Category)
+}
+
+// Community accepts only the same-origin Web relay. Never take content mode or
+// a viewer ID from the JSON payload. Private reads use the regular session check.
+func (s *Service) Community(token, assets string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		c.Set("Cache-Control", "private, no-store")
+		if s == nil || s.pool == nil || token == "" || !hmac.Equal([]byte(c.Get("Authorization")), []byte("Bearer "+token)) || c.Get("Origin") != s.origin || !sameOriginFetch(c) {
+			return fiber.ErrForbidden
+		}
+		var r communityRequest
+		if !c.Is("json") || len(c.BodyRaw()) > 32<<10 || json.Unmarshal(c.BodyRaw(), &r, json.RejectUnknownMembers(true)) != nil || !r.valid() {
+			return failure(c, 400, "support_invalid")
+		}
+		data, err := json.Marshal(r)
+		if err != nil {
+			return failure(c, 400, "support_invalid")
+		}
+		adult := c.Get("X-GoFurry-Content-Mode") == "NSFW"
+		base := ""
+		if s.avatars != nil {
+			base = s.avatars.publicBase
+		}
+		read := func(ctx context.Context, q *dbgen.Queries, id *uuid.UUID) (any, error) {
+			value, e := q.CommunityRead(ctx, dbgen.CommunityReadParams{Viewer: id, AvatarBase: base, Payload: data})
+			if r.Action == "search" && e == nil {
+				return fiber.Map{"base": assets, "results": jsontext.Value(value)}, nil
+			}
+			return jsontext.Value(value), ticketFailure(e)
+		}
+		visitor := s.ticketKey("ip", c.Get("X-GoFurry-Read-Client"))
+		if slices.Contains([]string{"summary", "contributors", "profile", "history", "reviews"}, r.Action) && c.Get("X-GoFurry-Session") == "" {
+			ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
+			defer cancel()
+			tx, e := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+			if e != nil {
+				return fiber.ErrServiceUnavailable
+			}
+			defer tx.Rollback(context.Background())
+			q := dbgen.New(tx)
+			if adult && q.CommunityMode(ctx) != nil {
+				return fiber.ErrServiceUnavailable
+			}
+			v, e := read(ctx, q, nil)
+			if e != nil {
+				return e
+			}
+			return c.JSON(v)
+		}
+		handler := s.WithRead
+		limit := 0
+		switch r.Action {
+		case "submit", "report":
+			limit = 15
+		case "save", "delete":
+			limit = 12
+		case "like":
+			limit = 60
+		case "preferences", "credit":
+			limit = 30
+		}
+		if limit > 0 {
+			handler = s.WithUser
+		}
+		return handler(func(_ fiber.Ctx, ctx context.Context, q *dbgen.Queries, id uuid.UUID) (any, error) {
+			if adult && q.CommunityMode(ctx) != nil {
+				return nil, fiber.ErrServiceUnavailable
+			}
+			if limit > 0 {
+				ok, e := s.admitUpload(ctx, "support-community-"+r.Action, id, limit)
+				if e != nil {
+					return nil, fiber.ErrServiceUnavailable
+				}
+				if !ok {
+					return nil, fiber.NewError(429, "support_rate")
+				}
+			}
+			var value []byte
+			var e error
+			switch r.Action {
+			case "preferences":
+				e = q.CommunitySettings(ctx, dbgen.CommunitySettingsParams{Owner: id, Profile: *r.Profile, History: *r.History, Credit: *r.Credit, Likes: *r.Likes})
+			case "credit":
+				var n int64
+				n, e = q.ContributionCredit(ctx, dbgen.ContributionCreditParams{Person: id, Ticket: r.ID, Credit: *r.Credit})
+				if n == 0 && e == nil {
+					return nil, fiber.ErrNotFound
+				}
+			case "submit", "report":
+				var addresses []string
+				if r.Action == "submit" && r.Kind == "site" {
+					addresses, _, _ = catalog.SiteSearchAddress(r.Identifier)
+				}
+				value, e = q.CommunitySubmit(ctx, dbgen.CommunitySubmitParams{Person: id, Addresses: addresses, RequestID: *r.Token, Locale: r.Locale, Network: base64.RawURLEncoding.EncodeToString(visitor), Entry: catalog.NewPublicID(), Payload: data})
+			case "save", "delete", "like":
+				value, e = q.ReviewChange(ctx, dbgen.ReviewChangeParams{Person: id, Entry: catalog.NewPublicID(), Payload: data})
+			default:
+				return read(ctx, q, &id)
+			}
+			if value == nil {
+				return fiber.Map{"ok": true}, ticketFailure(e)
+			}
+
+			return jsontext.Value(value), ticketFailure(e)
+		})(c)
+	}
+}

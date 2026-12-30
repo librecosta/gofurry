@@ -177,7 +177,11 @@ function InboxView({ session, id }: { session: string; id?: string }) {
           <p>{copy.summary}</p>
           {copy.html && <div className={styles.body} dangerouslySetInnerHTML={{ __html: copy.html }} />}
           <div className={styles.line}>
-            {(current.ticket || current.slug || current.topic === 'storage' || current.topic === 'governance') && (
+            {(current.ticket ||
+              current.slug ||
+              current.topic === 'storage' ||
+              current.topic === 'governance' ||
+              current.topic === 'community') && (
               <a href={destination(current, locale)}>{zh ? '查看详情' : 'View details'} →</a>
             )}
             <Button variant="ghost" disabled={writing} onClick={() => void act('delete', [current.id])}>
@@ -190,9 +194,16 @@ function InboxView({ session, id }: { session: string; id?: string }) {
           const text = noticeText(n, locale)
           const link = (
             <a
-              href={n.ticket ? destination(n, locale) : home + '/' + n.id}
+              href={n.ticket || n.topic === 'community' ? destination(n, locale) : home + '/' + n.id}
               onClick={(event) => {
-                if (!n.ticket || n.read || event.ctrlKey || event.metaKey || event.shiftKey) return
+                if (
+                  (!n.ticket && n.topic !== 'community') ||
+                  n.read ||
+                  event.ctrlKey ||
+                  event.metaKey ||
+                  event.shiftKey
+                )
+                  return
                 event.preventDefault()
                 void update({ action: 'read', ids: [n.id] }).finally(() =>
                   window.location.assign(destination(n, locale)),

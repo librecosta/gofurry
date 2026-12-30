@@ -71,7 +71,7 @@ export type Profile = Related & {
   free_distribution?: boolean; release_state?: Game['release_state']; release?: Game['release']; system_requirements?: GameRequirements[]
   steam_facts?: SteamFacts; steam_facts_app_id?: string; published_details?: PublicGameRichDetails; gallery_presentation?: PublicGameGallery; sources: GameSource[]; related: Related[]; news: List<Story>; news_status: 'available' | 'unavailable' }
 
-export const profileTabs = ['overview', 'media', 'information', 'insights', 'news'] as const
+export const profileTabs = ['overview', 'media', 'information', 'insights', 'news', 'reviews'] as const
 export type ProfileTab = typeof profileTabs[number]
 export const profileTab = (value: unknown) => profileTabs.find(tab => tab === value) ?? 'overview'
 export type PlayerDay = { day: string; samples: number; maximum: number; average: number; observed_at: string }

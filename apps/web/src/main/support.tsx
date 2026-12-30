@@ -57,6 +57,7 @@ export function Support({ mode, id = '' }: { mode: Mode; id?: string }) {
       <header className={styles.header}>
         <h1>{mode === 'new' ? feedback : mode === 'list' ? mine : i ? 'Ticket details' : '工单详情'}</h1>
         <div className={styles.line}>
+          <a href={(i ? '' : '/zh') + '/submit'}>{i ? 'Submit content' : '内容投稿'}</a>
           {session && mode !== 'list' && <a href={list}>{mine}</a>}
           {mode !== 'new' && <a href={home}>{feedback}</a>}
         </div>
@@ -99,7 +100,7 @@ function Content({ session, mode, id }: { session?: string; mode: Mode; id: stri
     return (
       <form
         className={styles.form}
-        onSubmit={e => {
+        onSubmit={(e) => {
           e.preventDefault()
           setGuest(code.trim())
           prompt(false)
@@ -111,7 +112,7 @@ function Content({ session, mode, id }: { session?: string; mode: Mode; id: stri
           label={i ? 'Private ticket code' : '游客私密查询码'}
           value={code}
           required
-          onChange={e => setCode(e.target.value)}
+          onChange={(e) => setCode(e.target.value)}
         />
         <div className={styles.line}>
           <Button type="submit">{i ? 'View ticket' : '查看工单'}</Button>
@@ -149,15 +150,15 @@ function useView<T>(auth: Auth, criteria: object) {
   useEffect(() => {
     const controller = new AbortController()
     ask<T>({ session, guest }, { action: 'view', ...JSON.parse(query) }, controller.signal)
-      .then(data => {
+      .then((data) => {
         if (!controller.signal.aborted) setResult({ query, data })
       })
-      .catch(error => {
+      .catch((error) => {
         if (!controller.signal.aborted) setResult({ query, error })
       })
     return () => controller.abort()
   }, [query, session, guest, version])
-  return { ...(query === result?.query ? result : {}), reload: () => refresh(v => v + 1) }
+  return { ...(query === result?.query ? result : {}), reload: () => refresh((v) => v + 1) }
 }
 function Pager({ page, more, go }: { page: number; more: boolean; go: (n: number) => void }) {
   const { i } = useLabels()
@@ -200,7 +201,7 @@ function Tickets({ session }: { session: string }) {
     <>
       <form
         className={styles.pair}
-        onSubmit={e => {
+        onSubmit={(e) => {
           e.preventDefault()
           go(1)
           search(term)
@@ -217,7 +218,7 @@ function Tickets({ session }: { session: string }) {
             waiting: states.waiting,
             done: ['已解决、关闭或取消', 'Completed'],
           })}
-          onValueChange={v => {
+          onValueChange={(v) => {
             setStatus(v || 'all')
             go(1)
           }}
@@ -228,7 +229,7 @@ function Tickets({ session }: { session: string }) {
           placeholder={i ? 'Title or number, press Enter' : '按标题或编号搜索，回车确认'}
           value={term}
           clearLabel={i ? 'Clear' : '清空'}
-          onValueChange={v => {
+          onValueChange={(v) => {
             setTerm(v)
             if (!v) {
               search('')
@@ -244,7 +245,7 @@ function Tickets({ session }: { session: string }) {
           {!data.items.length && (
             <p className={styles.muted}>{i ? 'No matching tickets' : '暂无符合条件的工单'}</p>
           )}
-          {data.items.map(t => (
+          {data.items.map((t) => (
             <a key={t.id} href={list + '/' + t.id} className={styles.item}>
               <div className={styles.actions}>
                 <strong>
@@ -401,14 +402,14 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
   return (
     <form
       className={styles.form}
-      onSubmit={e => {
+      onSubmit={(e) => {
         e.preventDefault()
         void submit()
       }}
-      onDragOver={e => {
+      onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) e.preventDefault()
       }}
-      onDrop={e => {
+      onDrop={(e) => {
         e.preventDefault()
         add(e.dataTransfer.files)
       }}
@@ -421,14 +422,14 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
               disabled={busy}
               options={options(categories)}
               value={type}
-              onValueChange={v => choose(v || 'bug')}
+              onValueChange={(v) => choose(v || 'bug')}
             />
             <TextField
               required
               label={i ? 'Title' : '标题'}
               value={title}
               disabled={busy}
-              onChange={e => setTitle(e.target.value)}
+              onChange={(e) => setTitle(e.target.value)}
               maxLength={150}
             />
           </div>
@@ -437,7 +438,7 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
             placeholder="/workspace/gallery/"
             value={page}
             disabled={busy}
-            onChange={e => setPage(e.target.value)}
+            onChange={(e) => setPage(e.target.value)}
           />
         </>
       )}
@@ -448,7 +449,7 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
         rows={ticket ? 4 : 7}
         disabled={busy}
         value={body}
-        onChange={e => setBody(e.target.value)}
+        onChange={(e) => setBody(e.target.value)}
       />
       {auth.session && (
         <div className={styles.attach}>
@@ -458,7 +459,7 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
             hidden
             ref={picker}
             accept="image/jpeg,image/png,image/webp"
-            onChange={e => {
+            onChange={(e) => {
               if (e.target.files) add(e.target.files)
               e.target.value = ''
             }}
@@ -642,11 +643,45 @@ function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void
           {i ? 'Refresh' : '刷新'}
         </Button>
       </div>
+      {data.submission && (
+        <div className={styles.item}>
+          <strong>
+            {
+              (
+                {
+                  pending: ['待决定', 'Pending'],
+                  accepted: ['已采纳', 'Accepted'],
+                  duplicate: ['重复投稿', 'Duplicate'],
+                  withdrawn: ['已撤回', 'Withdrawn'],
+                  rejected: ['未采纳', 'Declined'],
+                  revoked: ['贡献已撤销', 'Credit revoked'],
+                } as Record<string, string[]>
+              )[data.submission.outcome]?.[i]
+            }
+          </strong>
+          <p>
+            {[
+              data.submission.site_name,
+              data.submission.identifier,
+              data.submission.site,
+              data.submission.game,
+              data.submission.rating,
+              data.submission.correction,
+              data.submission.reference,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          <small>
+            {data.submission.credit ? (i ? 'Public credit' : '公开署名') : i ? 'Anonymous' : '匿名贡献'}
+          </small>
+        </div>
+      )}
       {data.page && <small>{data.page}</small>}
       {data.history
         .slice()
         .reverse()
-        .map(h => (
+        .map((h) => (
           <article key={h.id} className={styles.item}>
             <div className={styles.line}>
               {h.official ? (
@@ -665,7 +700,7 @@ function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void
             {h.body && <p>{h.body}</p>}
             {h.files.length > 0 && (
               <div className={styles.files}>
-                {h.files.map(f =>
+                {h.files.map((f) =>
                   f.expired ? (
                     <span key={f.id}>{i ? 'Attachment expired' : '附件已过期'}</span>
                   ) : (
@@ -680,8 +715,14 @@ function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void
       {active && page === 1 && <Composer auth={auth} ticket={data} done={reload} />}
       {problem && <p role="alert">{problem}</p>}
       <div className={styles.line}>
-        {(active || data.status === 'resolved') && confirm('close', i ? 'Close ticket' : '关闭工单')}
-        {active && confirm('cancel', i ? 'Cancel feedback' : '撤销反馈')}
+        {!data.submission &&
+          (active || data.status === 'resolved') &&
+          confirm('close', i ? 'Close ticket' : '关闭工单')}
+        {active &&
+          confirm(
+            'cancel',
+            data.submission ? (i ? 'Withdraw submission' : '撤回投稿') : i ? 'Cancel feedback' : '撤销反馈',
+          )}
         {data.can_reopen && confirm('reopen', i ? 'Reopen ticket' : '重新打开')}
       </div>
     </>

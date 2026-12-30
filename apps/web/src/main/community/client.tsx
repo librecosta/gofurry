@@ -1,0 +1,158 @@
+import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { CurrentAccount, signIn } from '../../account/current'
+import { usePreferences } from '../../preferences'
+import { entityPath } from '../../catalog/public-path'
+import { Button } from '../ui/actions'
+import styles from './community.module.scss'
+export { styles as s }
+export type Kind = 'game' | 'site'
+export type Target = { kind: Kind; id: string; slug: string; name: string; image?: string }
+export type Author = { uid: number; name: string; avatar?: string; profile: boolean; tier: string }
+export type Settings = { profile: boolean; history: boolean; credit: boolean; likes: boolean; limit?: string }
+export type Page<T> = { items: T[]; more: boolean }
+export type Detail = { kind: Kind; target: string }
+export const targetURL = (t: Target, lang: 'zh' | 'en') =>
+  entityPath(t.kind === 'site' ? 'sites' : 'games', t.id, t.slug, lang)
+export function useCommunity() {
+  const { locale, contentPreference } = usePreferences()
+  const account = useContext(CurrentAccount)
+  const session = account?.entry.session
+  const zh = locale === 'zh'
+  return {
+    locale,
+    zh,
+    root: zh ? '/zh' : '',
+    t: (cn: string, en: string) => (zh ? cn : en),
+    session,
+    mode: contentPreference,
+    checking: account?.entry.checking,
+  }
+}
+export function Login({ children }: { children?: ReactNode }) {
+  const { t, checking } = useCommunity()
+  return checking ? null : (
+    <div className={styles.line}>
+      <Button onClick={() => signIn()}>{children ?? t('登录后继续', 'Sign in to continue')}</Button>
+    </div>
+  )
+}
+export async function send<T>(
+  locale: string,
+  session: string | undefined,
+  data: object,
+  signal?: AbortSignal,
+): Promise<T> {
+  const res = await fetch('/community-data', {
+    method: 'POST',
+    cache: 'no-store',
+    redirect: 'error',
+    signal,
+    headers: { 'Content-Type': 'application/json', ...(session ? { 'X-GoFurry-Session': session } : {}) },
+    body: JSON.stringify({ ...data, locale }),
+  })
+  if (!res.ok) {
+    const key = (await res.json().catch(() => null))?.error?.message
+    const msg: Record<string, string[]> = {
+      support_active: [
+        '最多同时处理 5 份投稿，请先完成或撤回一份。',
+        'Finish or withdraw one of your five active submissions first.',
+      ],
+      support_limited: [
+        '社区互动受限，请查看通知或联系支持。',
+        'Community access limited. Check notifications or contact support.',
+      ],
+      support_daily: ['已达今日上限', 'Daily limit reached'],
+    }
+    const status: Record<number, string[]> = {
+      400: ['请检查内容、目标及格式。', 'Check the content, target and format.'],
+      401: ['请重新登录', 'Sign in again.'],
+      404: ['内容不可用或已设为私密。', 'Unavailable or private.'],
+      409: ['内容已变更，请刷新后再试。', 'Content changed. Refresh and try again.'],
+      429: ['操作频繁，请稍后再试。', 'Please try again later.'],
+    }
+    throw new Error(
+      (msg[key] ?? status[res.status] ?? ['请求失败，请稍后重试。', 'Request failed. Try again.'])[
+        locale === 'zh' ? 0 : 1
+      ],
+    )
+  }
+  return res.json()
+}
+export function useRead<T>(request: object | null, publicOnly = false) {
+  const { locale, session, mode, checking } = useCommunity()
+  const tag = publicOnly ? undefined : session
+  const [version, refresh] = useState(0)
+  const payload = JSON.stringify(request)
+  const key = JSON.stringify([payload, mode, tag, locale, version])
+  const [result, set] = useState<{ key: string; data?: T; error?: string }>()
+  const enabled = !!request && (publicOnly || !checking)
+  useEffect(() => {
+    if (!enabled) return
+    const controller = new AbortController()
+    void send<T>(locale, tag, JSON.parse(payload), controller.signal).then(
+      (data) => {
+        if (!controller.signal.aborted) set({ key, data })
+      },
+      (e) => {
+        if (!controller.signal.aborted) set({ key, error: e.message })
+      },
+    )
+    return () => controller.abort()
+  }, [enabled, key, locale, tag, payload])
+  return { ...(enabled && result?.key === key ? result : {}), reload: () => refresh((v) => v + 1) }
+}
+export function useWrite() {
+  const { locale, session } = useCommunity()
+  const [busy, set] = useState(false)
+  const [error, fail] = useState('')
+  async function run<T = unknown>(payload: object, done: (value: T) => void) {
+    if (!session || busy) return
+    set(true)
+    fail('')
+    try {
+      done(await send<T>(locale, session, payload))
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      set(false)
+    }
+  }
+  return {
+    busy,
+    run,
+    error: error ? (
+      <p role="alert" className={styles.error}>
+        {error}
+      </p>
+    ) : null,
+  }
+}
+export function AuthorLabel({ user }: { user: Author }) {
+  const { root } = useCommunity()
+  const label = (
+    <span className={styles.identity}>
+      {user.avatar ? <img alt="" src={user.avatar} /> : <span aria-hidden>{Array.from(user.name)[0]}</span>}
+      {user.name}
+    </span>
+  )
+  return user.profile ? <a href={root + '/users/' + user.uid}>{label}</a> : label
+}
+export function More({ next }: { next: () => void }) {
+  const { t } = useCommunity()
+  return (
+    <div>
+      <Button variant="secondary" onClick={next}>
+        {t('加载更多', 'Load more')}
+      </Button>
+    </div>
+  )
+}
+export const kinds = {
+  site: ['推荐网站', 'Submit a site'],
+  game: ['推荐游戏', 'Submit a game'],
+  site_fix: ['网站资料纠错', 'Site correction'],
+  game_fix: ['游戏资料纠错', 'Game correction'],
+}
+export function choices(items: Record<string, string[]>, zh: boolean) {
+  return Object.entries(items).map(([value, n]) => ({ value, label: n[zh ? 0 : 1]! }))
+}

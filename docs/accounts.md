@@ -176,6 +176,41 @@ attempts, with one, five, fifteen and sixty minute delays. A lost response
 may lead to a repeated card. The worker sends only operational metadata.
 Disabling in Admin cancels queued alerts. No email or browser polling.
 
+## Community
+
+Use Main at `/submit`, `/contributions`, `/my-reviews` and `/users/{uid}`,
+also under `/zh`. Open `?tab=reviews` on a site or game. Main relays same-origin
+JSON through `POST /community-data` to `POST /api/v1/community`. Web verifies
+the content confirmation and supplies the server credential. The API checks
+the viewer session for personal reads and mutations. Responses are private
+and must bypass shared caches. Keep the community endpoint out of prefetch.
+PostgreSQL owns facts and visibility. Valkey State limits writes by account
+and operation. A State failure denies the write.
+
+- Submit a site URL, Steam AppID or store URL, or a correction for a visible
+  site or game. No network probe or collection starts. Use one request UUID
+  per submission or review report. Each account has five open, in-progress
+  or waiting submissions, independent of feedback. Follow up in Support.
+- Staff must select existing targets of the same kind, including the
+  original correction target. One accepted submission counts once across
+  all its links. Revoke before reprocessing an erroneous acceptance.
+  The credit preference starts off. A successful submission remembers the
+  choice for future forms. Edit each accepted credit separately.
+- Profiles default to public with written history off. A private profile
+  disables profile links. Each public byline and written review keeps its
+  own visibility. Never include ticket details, hidden targets or the
+  identities behind textless ratings in public lists.
+- Use a single positive or negative recommendation per account and target.
+  Plain text is optional up to 2,000 code points. Only written game reviews
+  can have spoilers. Keep them collapsed until revealed. Clearing the text
+  removes likes. Edit with the original ID and current revision. The first
+  20 written reviews load on tab selection. Only published ratings count.
+  Show the rounded positive percentage from five ratings.
+- Review reports use dedicated `review` tickets. Moderation and interaction
+  limits are independent of account access and feedback. Like notices are
+  optional and deduplicated per user and review. Staff decisions use the
+  inbox. Submission outcomes use the original ticket notification.
+
 ## Membership
 
 Every signed-in profile, including `GET /api/v1/me` and display name updates, includes `"membership":{"product_tier":"free","ecosystem_tier":"none","effective_tier":"free"}`. Guests and accounts awaiting recovery have no membership in the response.

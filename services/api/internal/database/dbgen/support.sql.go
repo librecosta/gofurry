@@ -282,21 +282,32 @@ func (q *Queries) SupportSweep(ctx context.Context) error {
 }
 
 const supportView = `-- name: SupportView :one
-SELECT support_view($1::uuid,$2::text,$3::boolean,$4::jsonb)::jsonb AS result
+WITH details AS MATERIALIZED (
+ SELECT support_view($2::uuid,$3::text,$1::boolean,$4::jsonb) AS item
+)
+SELECT (item || CASE WHEN item->>'kind'='submission' THEN jsonb_build_object('can_reopen',
+  ($1::boolean OR (item->>'can_reopen')::boolean)
+  AND EXISTS(SELECT FROM support_tickets t JOIN submissions s ON s.ticket=t.id
+    WHERE t.id=item->>'id' AND t.owner IS NOT NULL AND t.status IN ('resolved','closed','cancelled') AND s.outcome<>'accepted'
+    AND (SELECT count(*) FROM support_tickets a WHERE a.owner=t.owner AND a.kind='submission'
+      AND a.status IN ('open','in_progress','waiting'))<5
+    AND NOT EXISTS(SELECT FROM submissions b JOIN support_tickets o ON o.id=b.ticket
+      WHERE o.owner=t.owner AND b.kind=s.kind AND b.outcome='pending' AND b.identifier=s.identifier)))
+ ELSE '{}'::jsonb END)::jsonb AS result FROM details
 `
 
 type SupportViewParams struct {
+	Staff   bool        `json:"staff"`
 	Owner   *uuid.UUID  `json:"owner"`
 	Guest   pgtype.Text `json:"guest"`
-	Staff   bool        `json:"staff"`
 	Payload []byte      `json:"payload"`
 }
 
 func (q *Queries) SupportView(ctx context.Context, arg SupportViewParams) ([]byte, error) {
 	row := q.db.QueryRow(ctx, supportView,
+		arg.Staff,
 		arg.Owner,
 		arg.Guest,
-		arg.Staff,
 		arg.Payload,
 	)
 	var result []byte

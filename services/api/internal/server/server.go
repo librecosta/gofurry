@@ -219,7 +219,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	if accounts != nil {
 		accounts.Support = tickets
 	}
-	routers.RegisterAccounts(s.App, accounts, cfg.Gallery)
+	routers.RegisterAccounts(s.App, accounts, cfg.Gallery, cfg.Server.WebReadToken, objects.PublicBase(), state, logger)
 	var guest *gallery.Uploader
 	if cfg.Gallery != nil && galleryStore != nil && cfg.Server.WebReadToken != "" {
 		if u := gallery.NewUploader(cfg.Gallery); u != nil {

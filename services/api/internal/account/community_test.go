@@ -1,0 +1,70 @@
+package account
+
+import (
+	"strings"
+	"testing"
+	"uuid"
+)
+
+func TestSubmissionInput(t *testing.T) {
+	token := uuid.NewV7()
+	base := communityRequest{Action: "submit", Kind: "site", Locale: "en", Token: &token, Rating: "unknown", Credit: new(bool), Body: " 🐾 "}
+	for _, tc := range []struct{ kind, raw, want string }{
+		{"site", "HTTPS://EXAMPLE.org:443/a", "https://example.org/a"},
+		{"site", "https://a.example/path?k=v", "https://a.example/path?k=v"},
+		{"site", "https://user@example.org", ""},
+		{"site", "javascript:alert(1)", ""},
+		{"game", "https://store.steampowered.com/app/290340/Armello/?l=schinese", "290340"},
+		{"game", "290340", "290340"},
+		{"game", "0", ""}, {"game", "4294967296", ""}, {"game", "https://store.steampowered.com.example/app/1", ""},
+		{"game", "https://example.org@app.steampowered.com/app/1", ""}, {"game", "https://store.steampowered.com/sub/2", ""},
+	} {
+		r := base
+		r.Kind = tc.kind
+		r.Identifier = tc.raw
+		if ok := r.valid(); ok != (tc.want != "") || ok && r.Identifier != tc.want {
+			t.Errorf("invalid normalization: %q", tc.raw)
+		}
+	}
+	for _, kind := range []string{"site_fix", "game_fix"} {
+		r := base
+		r.Kind = kind
+		r.Rating = ""
+		r.Category = "taxonomy"
+		r.Target = "1234567890abcdef"
+		if !r.valid() {
+			t.Fatal(kind)
+		}
+		r.Category = "media"
+		if r.valid() != (kind == "game_fix") {
+			t.Fatal("category isolation")
+		}
+	}
+}
+func TestCommunityInput(t *testing.T) {
+	r := communityRequest{Action: "save", Kind: "game", Locale: "zh", Target: "1234567890abcdef", Body: "   "}
+	if r.valid() {
+		t.Fatal("missing recommendation")
+	}
+	r.Positive = new(bool)
+	if !r.valid() || r.Body != "" {
+		t.Fatal("rating without text")
+	}
+	r.Spoiler = true
+	if r.valid() {
+		t.Fatal("spoiler without text")
+	}
+	r.Body = strings.Repeat("🐾", 2000)
+	if !r.valid() {
+		t.Fatal("Unicode limit")
+	}
+	r.Kind = "site"
+	if r.valid() {
+		t.Fatal("site spoiler")
+	}
+	r.Spoiler = false
+	r.Body += "!"
+	if r.valid() {
+		t.Fatal("length")
+	}
+}

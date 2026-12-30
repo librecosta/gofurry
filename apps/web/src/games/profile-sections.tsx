@@ -5,6 +5,7 @@ import type { MouseEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { SteamLogoIcon } from '@phosphor-icons/react/dist/ssr/SteamLogo'
+import { Contributors } from '../main/community/reviews'
 import { entityPath } from '../catalog/public-path'
 import { SiteOfficialLinks } from '../catalog/site-information'
 import type { Locale } from '../locale-path'
@@ -145,5 +146,6 @@ export function ProfileSidebar({ profile, locale, ads }: Context & { ads: Delive
       </li>)}</ul>
     </section>}
     {!hasPrimary && ad}
+    {!profile.restricted && <Contributors kind="game" target={profile.public_id} />}
   </aside>
 }

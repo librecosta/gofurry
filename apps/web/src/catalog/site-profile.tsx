@@ -1,7 +1,10 @@
 import { MediaFrame } from '../main/ui/media-frame'
+import { RestrictedContent } from '../main/content-access'
 import { RestrictedActions } from '../main/content-context'
 import { useState, type MouseEventHandler, type ReactNode } from 'react'
-import { Link, useRouter } from '@tanstack/react-router'
+import { CommunityHeader, Contributors, Reviews } from '../main/community/reviews'
+import { Tabs } from '../main/ui/navigation'
+import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { Placement } from '../advertising/placement'
 import { useAdDelivery } from '../advertising/delivery'
 import type { Locale } from '../locale-path'
@@ -31,6 +34,8 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
   const { locale } = data
   const m = copy[locale]
   const router = useRouter()
+  const navigate = useNavigate()
+  const reviews = new URLSearchParams(useLocation().searchStr).get('tab') === 'reviews'
   const [failedCover, setFailedCover] = useState<string>()
   const ads = useAdDelivery(locale, data.state === 'unavailable' ? '' : 'sites.profile')
   if (data.state === 'unavailable') {
@@ -55,17 +60,28 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
       <SiteIdentity display={display} locale={locale} logo={detail.logo} category={detail.primaryCategory} primary={primary}
         status={detail.operatingStatus} effectiveOn={detail.operatingEffectiveOn} visitAllowed={detail.visitAllowed} outbound={outbound} />
     </RestrictedActions>
+    {!detail.restricted && <CommunityHeader kind="site" target={detail.public_id} open={reviews} />}
     <div className={styles.columns}>
-      {(body || detail.technology.length > 0 || detail.related.length > 0) && <div className={styles.editorial}>
-        {body && <section aria-labelledby="site-about">
-          <SectionHeader id="site-about" title={m.about} variant="compact" />
-          <Prose width="available" className={styles.about} lang={display.locale}>
-            {body.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
-          </Prose>
-        </section>}
-        <SiteTechnologyOverview facts={detail.technology} locale={locale} historical={detail.operatingStatus === 'closed'} />
-        {detail.related.length > 0 && <RelatedSites sites={detail.related} locale={locale} />}
-      </div>}
+      <Tabs.Root className={styles.tabs} value={reviews ? 'reviews' : 'overview'}
+        onValueChange={tab => void navigate({ to: '.', search: tab === 'reviews' ? { tab: 'reviews' } : {}, resetScroll: false })}>
+        <Tabs.List aria-label={display.name}>
+          <Tabs.Tab value="overview">{locale === 'zh' ? '概览' : 'Overview'}</Tabs.Tab>
+          <Tabs.Tab value="reviews">{locale === 'zh' ? '评价' : 'Reviews'}</Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="overview" className={styles.editorial}>
+          {body && <section aria-labelledby="site-about">
+            <SectionHeader id="site-about" title={m.about} variant="compact" />
+            <Prose width="available" className={styles.about} lang={display.locale}>
+              {body.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+            </Prose>
+          </section>}
+          <SiteTechnologyOverview facts={detail.technology} locale={locale} historical={detail.operatingStatus === 'closed'} />
+          {detail.related.length > 0 && <RelatedSites sites={detail.related} locale={locale} />}
+        </Tabs.Panel>
+        <Tabs.Panel value="reviews">
+          {detail.restricted ? <RestrictedContent locale={locale} /> : reviews && <Reviews kind="site" target={detail.public_id} />}
+        </Tabs.Panel>
+      </Tabs.Root>
       <aside className={styles.sidebar}>
         {cover && <MediaFrame ratio="landscape" src={cover} loading="lazy" alt="" onImageError={() => setFailedCover(cover)} />}
         {!cover && information}
@@ -73,6 +89,7 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
         {cover && information}
         {detail.stats && <SiteStatistics stats={detail.stats} locale={locale} />}
         <SiteYearbooks years={detail.yearbooks} publicID={detail.public_id} slug={detail.slug} locale={locale} />
+        {!detail.restricted && <Contributors kind="site" target={detail.public_id} />}
       </aside>
     </div>
   </article>

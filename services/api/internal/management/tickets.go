@@ -24,6 +24,8 @@ import (
 )
 
 func (o *Operations) tickets(g fiber.Router) {
+	g.Get("/community", editOnly, o.communityList)
+	g.Post("/community/:id/:command", editOnly, o.changeCommunity)
 	g.Get("/tickets", editOnly, o.ticketList)
 	g.Get("/tickets/:id", editOnly, o.ticketList)
 	g.Get("/tickets/:id/preview", editOnly, o.reportPreview)
@@ -123,6 +125,7 @@ func (o *Operations) reportPreview(c fiber.Ctx) error {
 }
 
 type ticketChange struct {
+	Targets     []string   `json:"targets,omitempty"`
 	Scope       string     `json:"scope,omitempty"`
 	Reason      string     `json:"reason,omitempty"`
 	Explanation string     `json:"explanation,omitempty"`
@@ -176,7 +179,16 @@ func (o *Operations) changeTicket(c fiber.Ctx) error {
 			if !slices.Contains([]string{"freeze", "suspend", "share", "content", "rating", "restore"}, in.Scope) || strings.TrimSpace(in.Reason) == "" || strings.TrimSpace(in.Explanation) == "" || utf8.RuneCountInString(in.Reason) > 500 || utf8.RuneCountInString(in.Explanation) > 500 || in.Scope == "restore" && in.Decision == nil {
 				return fiber.ErrBadRequest
 			}
-		case "claim", "reopen", "close", "release":
+		case "accept", "amend", "revoke", "reject", "duplicate":
+			if len(in.Targets) > 50 || utf8.RuneCountInString(in.Reason) > 500 || strings.ContainsRune(in.Reason, 0) {
+				return fiber.ErrBadRequest
+			}
+			for _, target := range in.Targets {
+				if !catalog.ValidPublicID(target) {
+					return fiber.ErrBadRequest
+				}
+			}
+		case "reprocess", "claim", "reopen", "close", "release":
 		case "link":
 			if in.Number <= 0 {
 				return fiber.ErrBadRequest
@@ -212,7 +224,22 @@ func (o *Operations) changeTicket(c fiber.Ctx) error {
 		if config {
 			rev, e = q.SupportAlertCommand(ctx, dbgen.SupportAlertCommandParams{Command: cmd, Revision: in.Revision})
 		} else {
-			rev, e = q.SupportOperate(ctx, dbgen.SupportOperateParams{Actor: actor.ActorID, ActorName: actor.ActorName, Entry: id, Command: cmd, Payload: payload})
+			operation := cmd
+			if cmd == "reprocess" {
+				count, err := q.ReprocessContribution(ctx, dbgen.ReprocessContributionParams{Entry: id, Revision: in.Revision})
+				if err != nil {
+					return catalog.ManagementResult{}, err
+				}
+				if count != 1 {
+					return catalog.ManagementResult{}, catalog.ErrConflict
+				}
+				operation = "reopen"
+			}
+			rev, e = q.SupportOperate(ctx, dbgen.SupportOperateParams{Actor: actor.ActorID, ActorName: actor.ActorName, Entry: id, Command: operation, Payload: payload})
+		}
+		var pe *pgconn.PgError
+		if errors.As(e, &pe) && slices.Contains([]string{"support_active", "support_invalid", "support_conflict", "support_missing"}, pe.Message) {
+			e = catalog.ErrConflict
 		}
 		if rev == 0 && e == nil {
 			e = catalog.ErrConflict

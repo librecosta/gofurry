@@ -8,6 +8,7 @@ import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowC
 import { accountText, displayName, type AccountState, type Profile } from '../../account/profile'
 import { AccountUID } from '../../account/menu'
 import type { Locale } from '../../locale-path'
+import { CommunitySettings } from '../community/personal'
 import { Button, IconButton } from '../ui/actions'
 import { Avatar } from '../../account/avatar'
 import { AvatarEditor } from '../ui/avatar/editor'
@@ -92,6 +93,7 @@ export function PersonalCentre(props: Props) {
     {state.kind === 'signed' && <>
       <ProfileCard key={state.profile.uid} profile={state.profile} locale={locale} onRename={props.onRename}
         avatar={avatar} onAvatar={props.onAvatar} onRestore={() => ask('restore', avatar.current)} />
+      <CommunitySettings uid={state.profile.uid} />
       <NotificationSettings />
       <div className={styles.actions}>
         <Button variant="secondary" onClick={event => ask('logout', event.currentTarget)}>{m.logout}</Button>
