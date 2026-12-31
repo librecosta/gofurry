@@ -1,3 +1,4 @@
+import { usePublicRefresh } from './visibility'
 import { MetricCards } from './metrics'
 import { ChatTextIcon } from '@phosphor-icons/react/dist/ssr/ChatText'
 import { ThumbsUpIcon } from '@phosphor-icons/react/dist/ssr/ThumbsUp'
@@ -166,6 +167,9 @@ export function PersonalList({ version }: { version?: number }) {
     version,
   )
   const data = current ?? previous
+  usePublicRefresh(() => {
+    if (!document.querySelector('.' + s.personal + ' textarea')) reload()
+  })
   useEffect(() => {
     if (current && page && !current.items.length)
       next(Math.max(0, Math.ceil(current.total / 20) - 1), true)
@@ -181,7 +185,7 @@ export function PersonalList({ version }: { version?: number }) {
       {data && (
         <>
           {ref && page === 0 && kind === 'all' && filter === 'all' && data.items[0]?.id !== ref && (
-            <p role="status">{t('这条评价已不可用。', 'This rating is no longer available.')}</p>
+            <p role="status">{t('这条评价已不可用。', 'This review is no longer available.')}</p>
           )}
           {!data.items.length && <EmptyState title={t('暂无可见评价', 'No visible reviews')} />}
           <div className={s.records} aria-busy={!current}>

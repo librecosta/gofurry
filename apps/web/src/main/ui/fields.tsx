@@ -46,10 +46,10 @@ export function TextField({ id, label, description, error, size, className, type
   </FieldFrame>
 }
 
-export function Textarea({ id, label, description, error, size, className, rows = 4, ...props }:
-  FieldProps & ComponentPropsWithRef<'textarea'>) {
+export function Textarea({ id, label, description, error, size, className, hideLabel, rows = 4, ...props }:
+  FieldProps & { hideLabel?: boolean } & ComponentPropsWithRef<'textarea'>) {
   const control = useFieldControl({ id, description, error, 'aria-describedby': props['aria-describedby'] })
-  return <FieldFrame id={control.id} label={label} description={description} error={error}>
+  return <FieldFrame id={control.id} label={label} description={description} error={error} hideLabel={hideLabel}>
     <textarea {...props} {...control} aria-invalid={control['aria-invalid'] ?? props['aria-invalid']}
       className={cx(styles.control, styles.textarea, className)} data-size={size} rows={rows} />
   </FieldFrame>

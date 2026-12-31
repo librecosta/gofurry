@@ -22,12 +22,12 @@ export function useAppend<T>(receive: (page: T) => void, preview = false, unavai
     pending.current = request
     set('busy')
     void send<T>(locale, preview ? undefined : session, payload, request.signal)
-      .then((page) => {
+      .then(page => {
         if (request.signal.aborted) return
         receive(page)
         set('idle')
       })
-      .catch((error) => {
+      .catch(error => {
         if (request.signal.aborted) return
         if (error.status === 404 && unavailable) {
           set('idle')
@@ -48,7 +48,7 @@ export function LoadMore({
   more,
   limited,
 }: {
-  root: RefObject<HTMLDivElement | null>
+  root?: RefObject<HTMLDivElement | null>
   next: () => void
   state: 'idle' | 'busy' | 'failed'
   more: boolean
@@ -58,13 +58,19 @@ export function LoadMore({
   const sentinel = useRef<HTMLDivElement>(null)
   const load = useEffectEvent(next)
   useEffect(() => {
-    if (!root.current || !sentinel.current || state !== 'idle' || !more || !window.IntersectionObserver)
+    if (
+      (root && !root.current) ||
+      !sentinel.current ||
+      state !== 'idle' ||
+      !more ||
+      !window.IntersectionObserver
+    )
       return
     const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting) && sentinel.current) load()
+      entries => {
+        if (entries.some(e => e.isIntersecting) && sentinel.current) load()
       },
-      { root: root.current, rootMargin: '400px 0px' },
+      { root: root?.current ?? null, rootMargin: '400px 0px' },
     )
     observer.observe(sentinel.current)
     return () => observer.disconnect()
@@ -80,9 +86,12 @@ export function LoadMore({
       ) : state === 'busy' ? (
         <LoadingRegion label={t('加载中', 'Loading')} />
       ) : (
-        <Button variant="ghost" size="compact" onClick={next}>
-          {state === 'failed' ? t('重试', 'Retry') : t('加载更多', 'Load more')}
-        </Button>
+        <>
+          {state === 'failed' && <span>{t('加载失败', 'Could not load more')}</span>}
+          <Button variant="ghost" size="compact" onClick={next}>
+            {state === 'failed' ? t('重试', 'Retry') : t('加载更多', 'Load more')}
+          </Button>
+        </>
       )}
     </div>
   )

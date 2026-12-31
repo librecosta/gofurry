@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { checkSessionFailure } from '../../account/client'
 import type { ProductTier } from '../../account/profile'
@@ -151,7 +152,7 @@ export function useWrite() {
     ) : null,
   }
 }
-export function AuthorLabel({ user }: { user: Author }) {
+export function AuthorLabel({ user, onVisit }: { user: Author; onVisit?: () => void }) {
   const { locale } = useCommunity()
   const label = (
     <span className={styles.identity}>
@@ -159,17 +160,7 @@ export function AuthorLabel({ user }: { user: Author }) {
       {user.name}
     </span>
   )
-  return user.profile ? <a href={publicPath(locale,user.uid)}>{label}</a> : label
-}
-export function More({ next }: { next: () => void }) {
-  const { t } = useCommunity()
-  return (
-    <div>
-      <Button variant="secondary" onClick={next}>
-        {t('加载更多', 'Load more')}
-      </Button>
-    </div>
-  )
+  return user.profile ? <Link to={publicPath(locale, user.uid)} onClick={onVisit}>{label}</Link> : label
 }
 export const kinds = {
   site: ['推荐网站', 'Submit a site'],

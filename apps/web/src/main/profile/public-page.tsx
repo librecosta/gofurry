@@ -76,7 +76,7 @@ function Records({ data, preview }: { data: Feed; preview: boolean }) {
                 <ReviewText review={item} collapsible />
                 <ReviewActions
                   preview={preview}
-                  detail={{ kind: item.target.kind, target: item.target.id }}
+                  item={item.target}
                   review={item}
                 />
               </>

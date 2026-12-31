@@ -87,7 +87,7 @@ export function SegmentedControl<Value extends string>({ label, choices, value, 
   </LayoutGroup>
 }
 
-type FilterChipProps = { match?: 'any' | 'all' | 'exclude' | 'none'; description?: string; label: string; size?: 'compact' | 'default'; disabled?: boolean; palette?: import('./categorical-colors').CategoricalPalette } & (
+type FilterChipProps = { icon?: ReactNode; match?: 'any' | 'all' | 'exclude' | 'none'; description?: string; label: string; size?: 'compact' | 'default'; disabled?: boolean; palette?: import('./categorical-colors').CategoricalPalette } & (
   { selected: boolean; onSelect: () => void; onRemove?: never } |
   { onRemove: () => void; removeLabel: string; selected?: never; onSelect?: never }
 )
@@ -103,8 +103,8 @@ export function FilterChip(props: FilterChipProps) {
   </span>
   return <BaseButton type="button" className={styles.filterChip} data-match={props.match} aria-description={props.description} style={colors} data-size={size} aria-pressed={props.selected}
     disabled={disabled} onClick={props.onSelect}>
-    {props.match ? <span className={styles.matchIcon} aria-hidden="true">
+    {props.icon ?? (props.match ? <span className={styles.matchIcon} aria-hidden="true">
       {props.match === 'exclude' ? <MinusIcon /> : props.match === 'all' ? <PlusIcon /> : props.match === 'any' ? <CheckIcon /> : null}
-    </span> : props.selected && !palette && <CheckIcon size={13} weight="bold" aria-hidden="true" />}{label}
+    </span> : props.selected && !palette && <CheckIcon size={13} weight="bold" aria-hidden="true" />)}{label}
   </BaseButton>
 }

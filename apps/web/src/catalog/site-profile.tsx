@@ -1,8 +1,9 @@
 import { MediaFrame } from '../main/ui/media-frame'
 import { RestrictedContent } from '../main/content-access'
 import { RestrictedActions } from '../main/content-context'
-import { useState, type MouseEventHandler, type ReactNode } from 'react'
-import { CommunityHeader, Contributors, Reviews } from '../main/community/reviews'
+import { useRef, useState, type MouseEventHandler, type ReactNode } from 'react'
+import { useDetailReviews } from '../main/community/detail-reviews'
+import { Contributors } from '../main/community/reviews'
 import { Tabs } from '../main/ui/navigation'
 import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { Placement } from '../advertising/placement'
@@ -38,13 +39,25 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
   const reviews = new URLSearchParams(useLocation().searchStr).get('tab') === 'reviews'
   const [failedCover, setFailedCover] = useState<string>()
   const ads = useAdDelivery(locale, data.state === 'unavailable' ? '' : 'sites.profile')
+  const tabs = useRef<HTMLDivElement>(null)
+  const site = data.state === 'unavailable' ? undefined : data.detail
+  const current = site?.localizations.find(item => item.locale === locale) ?? site?.localizations[0]
+  const changeTab = (tab: string) => void navigate({ to: '.', search: previous => ({
+    ...previous, tab: tab === 'reviews' ? 'reviews' : undefined, review: undefined, attitude: undefined, sort: undefined,
+  }), hash: '', resetScroll: false })
+  const community = useDetailReviews(site && !site.restricted ? {
+    kind: 'site', id: site.public_id, name: current?.name ?? site.public_id, slug: site.slug, image: site.logo,
+  } : undefined, reviews, () => {
+    if (!reviews) changeTab('reviews')
+    tabs.current?.scrollIntoView({ block: 'start' })
+  })
   if (data.state === 'unavailable') {
     return <ErrorState heading="h1" title={m.unavailable} action={<Button variant="secondary"
       onClick={() => void router.invalidate()}>{navigationCopy[locale].retry}</Button>} />
   }
 
   const { detail } = data
-  const display = detail.localizations.find(item => item.locale === locale) ?? detail.localizations[0]!
+  const display = current!
   const primary = detail.addresses.find(address => address.kind === 'primary')?.url
   const outbound = detail.interactions ? (event: Parameters<typeof siteOutbound>[1]) => siteOutbound(detail.public_id, event) : undefined
   const cover = detail.visitAllowed && detail.cover !== failedCover ? detail.cover : undefined
@@ -57,13 +70,12 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
   return <article className={styles.profile}>
     {detail.interactions && <InteractionDwell publicID={detail.public_id} />}
     <RestrictedActions value={!!detail.restricted}>
-      <SiteIdentity display={display} locale={locale} logo={detail.logo} category={detail.primaryCategory} primary={primary}
+      <SiteIdentity summary={community.summary} correction={community.correction} display={display} locale={locale} logo={detail.logo} category={detail.primaryCategory} primary={primary}
         status={detail.operatingStatus} effectiveOn={detail.operatingEffectiveOn} visitAllowed={detail.visitAllowed} outbound={outbound} />
     </RestrictedActions>
-    {!detail.restricted && <CommunityHeader kind="site" target={detail.public_id} open={reviews} />}
-    <div className={styles.columns}>
+    <div className={styles.columns} ref={tabs}>
       <Tabs.Root className={styles.tabs} value={reviews ? 'reviews' : 'overview'}
-        onValueChange={tab => void navigate({ to: '.', search: tab === 'reviews' ? { tab: 'reviews' } : {}, resetScroll: false })}>
+        onValueChange={changeTab}>
         <Tabs.List aria-label={display.name}>
           <Tabs.Tab value="overview">{locale === 'zh' ? '概览' : 'Overview'}</Tabs.Tab>
           <Tabs.Tab value="reviews">{locale === 'zh' ? '评价' : 'Reviews'}</Tabs.Tab>
@@ -79,7 +91,7 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
           {detail.related.length > 0 && <RelatedSites sites={detail.related} locale={locale} />}
         </Tabs.Panel>
         <Tabs.Panel value="reviews">
-          {detail.restricted ? <RestrictedContent locale={locale} /> : reviews && <Reviews kind="site" target={detail.public_id} />}
+          {detail.restricted ? <RestrictedContent locale={locale} /> : community.panel}
         </Tabs.Panel>
       </Tabs.Root>
       <aside className={styles.sidebar}>

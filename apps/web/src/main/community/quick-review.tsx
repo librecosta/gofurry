@@ -1,5 +1,5 @@
 import { ServiceLink } from './services'
-import { useRef, useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { useListLocation } from '../account/location'
@@ -8,29 +8,79 @@ import { SegmentedControl } from '../ui/choices'
 import { ConfirmDialog, Dialog } from '../ui/dialogs'
 import { ErrorState, LoadingRegion } from '../ui/feedback'
 import { useToast } from '../ui/toast'
-import { s, useCommunity, useRead, type Kind } from './client'
+import { s, useCommunity, useRead, type Kind, type Target } from './client'
 import { reviewChanged } from './visibility'
-import { ReviewForm, statuses, useReviewForm, type Review } from './reviews'
+import { DeleteReview, ReviewForm, statuses, useReviewForm, type Review } from './reviews'
 import { TargetImage, TargetPicker, type SelectedTarget } from './target'
 
 export function QuickReview({ saved }: { saved: () => void }) {
-  const { t, session, zh, main } = useCommunity()
+  const { t, main } = useCommunity()
   const { query } = useListLocation('reviews')
-  const toast = useToast()
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, show] = useState(false)
-  const [kind, setKind] = useState<Kind>('game')
-  const [selected, select] = useState<SelectedTarget>()
+  if (main !== 'active') return <ServiceLink />
+  return (
+    <>
+      <Button
+        ref={trigger}
+        variant="secondary"
+        size="compact"
+        aria-haspopup="dialog"
+        onClick={() => show(true)}
+      >
+        <PlusIcon aria-hidden />
+        {t('写评价', 'Write a review')}
+      </Button>
+      {open && (
+        <ReviewDialog
+          trigger={trigger}
+          initialKind={query.kind === 'site' ? 'site' : 'game'}
+          saved={saved}
+          close={() => show(false)}
+        />
+      )}
+    </>
+  )
+}
+
+// A detail page already knows both the target and the viewer's revision.
+// Keep the opening snapshot stable until an explicit reload after a conflict.
+export function ReviewDialog({
+  trigger,
+  initialKind,
+  fixed,
+  saved,
+  close,
+}: {
+  trigger?: RefObject<HTMLButtonElement | null>
+  initialKind: Kind
+  fixed?: { item: Target; own: Review | null }
+  saved: () => void
+  close: () => void
+}) {
+  const { t, session, zh, main } = useCommunity()
+  const toast = useToast()
+  const [kind, setKind] = useState(initialKind)
+  const [selected, select] = useState<SelectedTarget | undefined>(fixed && { item: fixed.item, base: '' })
+  const [refresh, requestLatest] = useState(false)
+  const [deleting, ask] = useState(false)
   const [discard, confirm] = useState<() => void>()
   const detail = selected && { kind, target: selected.item.id }
-  const { data, error, reload } = useRead<{ own: Review | null }>(
-    open && detail && session ? { action: 'reviews', ...detail, sort: 'latest', page: 0 } : null,
+  const {
+    data: fetched,
+    error,
+    reload,
+  } = useRead<{ own: Review | null }>(
+    (!fixed || refresh) && detail && session
+      ? { action: 'reviews', ...detail, sort: 'latest', page: 0 }
+      : null,
   )
+  const data = fixed && !refresh ? fixed : fetched
   const ready = data?.own !== undefined
   const failure = error ?? (data && !ready ? t('无法确认已有评价', 'Could not check your review') : undefined)
   const own = data?.own ?? undefined
   const form = useReviewForm(own)
-  const write = t('写评价', 'Write a review')
+  const write = fixed ? t('发表评价', 'Write a review') : t('写评价', 'Write a review')
   const cancel = t('取消', 'Cancel')
 
   function change(next: () => void) {
@@ -42,43 +92,28 @@ export function QuickReview({ saved }: { saved: () => void }) {
     if (form.dirty) confirm(() => proceed)
     else proceed()
   }
-  function close() {
-    select(undefined)
-    show(false)
-  }
-  function finish(status: Review['status']) {
-    if (!trigger.current) return
+  function finish(status: Review['status'] | 'deleted') {
+    if (trigger && !trigger.current) return
     form.reset()
     close()
     saved()
     if (detail) reviewChanged(detail.target)
     toast(
-      status === 'published'
-        ? {
-            title: own ? t('修改已保存', 'Changes saved') : t('评价已发布', 'Review published'),
-            tone: 'success',
-          }
-        : { title: statuses[status]?.[zh ? 0 : 1] ?? t('评价已提交', 'Review submitted'), tone: 'info' },
+      status === 'deleted'
+        ? { title: t('评价已删除', 'Review deleted'), tone: 'success' }
+        : status === 'published'
+          ? {
+              title: own ? t('修改已保存', 'Changes saved') : t('评价已发布', 'Review published'),
+              tone: 'success',
+            }
+          : { title: statuses[status]?.[zh ? 0 : 1] ?? t('评价已提交', 'Review submitted'), tone: 'info' },
     )
   }
 
-  if (main !== 'active') return <ServiceLink />
+  if (deleting && own && detail)
+    return <DeleteReview detail={detail} own={own} cancel={() => ask(false)} done={() => finish('deleted')} />
   return (
     <>
-      <Button
-        ref={trigger}
-        variant="secondary"
-        size="compact"
-        aria-haspopup="dialog"
-        onClick={() => {
-          setKind(query.kind === 'site' ? 'site' : 'game')
-          form.reset()
-          show(true)
-        }}
-      >
-        <PlusIcon aria-hidden />
-        {write}
-      </Button>
       {discard ? (
         <ConfirmDialog
           danger
@@ -102,31 +137,33 @@ export function QuickReview({ saved }: { saved: () => void }) {
           finalFocus={trigger}
           closeLabel={t('关闭', 'Close')}
           control={{
-            open,
+            open: true,
             onOpenChange: next => {
               if (!next) change(close)
             },
           }}
         >
           <div className={s.stack}>
-            <div>
-              <SegmentedControl<Kind>
-                label={t('内容类型', 'Content type')}
-                choices={[
-                  { value: 'site', label: t('网站', 'Site') },
-                  { value: 'game', label: t('游戏', 'Game') },
-                ]}
-                disabled={form.busy}
-                value={kind}
-                onChange={next => {
-                  if (next !== kind)
-                    change(() => {
-                      select(undefined)
-                      setKind(next)
-                    })
-                }}
-              />
-            </div>
+            {!fixed && (
+              <div>
+                <SegmentedControl<Kind>
+                  label={t('内容类型', 'Content type')}
+                  choices={[
+                    { value: 'site', label: t('网站', 'Site') },
+                    { value: 'game', label: t('游戏', 'Game') },
+                  ]}
+                  disabled={form.busy}
+                  value={kind}
+                  onChange={next => {
+                    if (next !== kind)
+                      change(() => {
+                        select(undefined)
+                        setKind(next)
+                      })
+                  }}
+                />
+              </div>
+            )}
             {!selected ? (
               <TargetPicker
                 key={kind}
@@ -143,19 +180,21 @@ export function QuickReview({ saved }: { saved: () => void }) {
             ) : (
               <div className={s.selectedTarget}>
                 <div className={s.entity}>
-                  <TargetImage {...selected} />
+                  <TargetImage {...selected} resolved={fixed?.item.image} />
                   <div>
                     {selected.item.name}
-                    <small>{selected.item.domain ?? selected.item.slug}</small>
+                    {!fixed && <small>{selected.item.domain ?? selected.item.slug}</small>}
                   </div>
                 </div>
-                <IconButton
-                  disabled={form.busy}
-                  aria-label={t('清除选择', 'Clear selection')}
-                  onClick={() => change(() => select(undefined))}
-                >
-                  <XIcon />
-                </IconButton>
+                {!fixed && (
+                  <IconButton
+                    disabled={form.busy}
+                    aria-label={t('清除选择', 'Clear selection')}
+                    onClick={() => change(() => select(undefined))}
+                  >
+                    <XIcon />
+                  </IconButton>
+                )}
               </div>
             )}
             {detail &&
@@ -179,14 +218,28 @@ export function QuickReview({ saved }: { saved: () => void }) {
                     {statuses[own.status][zh ? 0 : 1]} {own.reason}
                   </small>
                 )}
-                {own?.status === 'banned' ? (
+                {main !== 'active' || own?.paused || own?.status === 'banned' ? (
                   <ServiceLink />
                 ) : (
-                  <ReviewForm quick form={form} detail={detail} cancel={() => change(close)} done={finish} />
+                  <ReviewForm
+                    remove={own ? () => ask(true) : undefined}
+                    form={form}
+                    detail={detail}
+                    cancel={() => change(close)}
+                    done={finish}
+                  />
                 )}
                 {form.error}
                 {form.conflict && (
-                  <Button variant="secondary" onClick={() => change(reload)}>
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      change(() => {
+                        requestLatest(true)
+                        reload()
+                      })
+                    }
+                  >
                     {t('重新加载最新评价', 'Reload latest review')}
                   </Button>
                 )}

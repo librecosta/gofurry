@@ -79,7 +79,12 @@
     background: var(--surface-hover);
   }
 }
-.body[data-clamp] { display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; }
+.body[data-clamp] {
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -88,11 +93,6 @@
 .note {
   font-size: 14px;
   color: var(--text-secondary);
-}
-.tools {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
 }
 .error {
   color: var(--danger, var(--text));
@@ -275,7 +275,8 @@
   inline-size: 56px;
   flex: none;
 }
-.record, .publicEntity {
+.record,
+.publicEntity {
   .siteLogo {
     inline-size: 40px;
     block-size: 40px;
@@ -312,32 +313,91 @@
   font-weight: 500;
   font-size: 13px;
 }
+
 .votes {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  flex-wrap: wrap;
-  > label {
-    padding: 8px 12px;
+  [role='radio'] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 46px;
+    padding: 8px;
     background: var(--field);
-    border-radius: var(--radius-large);
+    border-radius: var(--radius-medium);
+    cursor: pointer;
     &:hover {
-      background: var(--surface-hover);
+      background: var(--selected);
     }
-    &:has([data-checked]):has([data-positive='true']) {
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 3px;
+    }
+    &[data-checked][data-positive='true'] {
       background: var(--success-surface);
       color: var(--success-text);
     }
-    &:has([data-checked]):has([data-positive='false']) {
+    &[data-checked][data-positive='false'] {
       background: var(--danger-surface);
       color: var(--danger-text);
     }
     .attitude {
-      display: flex;
       background: none;
       color: inherit;
-      font-size: inherit;
+      font-size: 14px;
       padding: 0;
     }
+  }
+}
+.reviewMeta {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.reviewActions .remove {
+  color: var(--danger-text);
+  margin-inline-end: auto;
+}
+.interactions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+  > span,
+  > button:first-child {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  > button {
+    color: inherit;
+  }
+  > button[aria-pressed='true'] {
+    color: var(--danger-text);
+  }
+}
+.spoiler {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--text-secondary);
+  &[data-open='false'] {
+    border-radius: var(--radius-medium);
+    background: var(--surface-hover);
+    padding: 16px 8px;
+    flex-direction: column;
+  }
+  small {
+    font-size: 14px;
   }
 }
 .record {
@@ -363,6 +423,9 @@
 }
 .personal {
   display: contents;
+}
+.stack .reviewMeta {
+  margin-block-start: -8px;
 }
 .personal > :not(.actions) {
   grid-column: 1;
@@ -412,10 +475,6 @@
   .record:has(> .recordBody:first-child) .actions {
     grid-row: auto;
   }
-  .votes > label {
-    font-size: 13px;
-    padding-inline: 8px;
-  }
 }
 
 .attitudeFilter {
@@ -437,7 +496,9 @@
   padding: 10px 12px;
   background: var(--surface);
   border-radius: var(--radius-large);
-  button { flex: none; }
+  button {
+    flex: none;
+  }
 }
 
 .restricted {

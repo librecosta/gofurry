@@ -9,10 +9,10 @@ import { Button, InternalLink, Link as MainLink } from '../main/ui/actions'
 import { SectionHeader } from '../main/ui/editorial'
 import { EmptyState, ErrorState } from '../main/ui/feedback'
 import { MediaFrame } from '../main/ui/media-frame'
-import { CommunityHeader, Reviews } from '../main/community/reviews'
+import { useDetailReviews } from '../main/community/detail-reviews'
 import { Tabs } from '../main/ui/navigation'
 import { InteractionDwell } from '../navigation/site-interactions'
-import { gamePath } from './data'
+import { displayCopy, gamePath } from './data'
 import { profileCopy } from './profile-copy'
 import { useStoreRegion } from '../preferences'
 import { usePageMarket, type PageMarket } from './page-market'
@@ -110,7 +110,10 @@ function PublishedProfile({ page }: { page: ReadyProfile }) {
     mediaPath={{ to: '.', search: { tab: 'media', market: market.selected } }}
     loadMedia={after => readGameGallery({ data: { id, locale, after } })}
     onTabChange={next => {
-      if (tab !== next) void navigate({ to: '.', search: { market: market.selected, tab: next === 'overview' ? undefined : next }, hash: '', resetScroll: false })
+      if (tab !== next) void navigate({ to: '.', search: {
+        ...location.search, market: market.selected, tab: next === 'overview' ? undefined : next,
+        article: undefined, attitude: undefined, sort: undefined, review: undefined,
+      }, hash: '', resetScroll: false })
     }} />
 }
 
@@ -123,6 +126,16 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
   const zh = locale === 'zh'
   const m = profileCopy[locale]
   const restricted = !!profile.restricted
+  const title = displayCopy(profile, locale)?.name ?? id
+  const cover = profile.gallery_presentation?.cover ?? profile.cover
+  const reviewTabs = useRef<HTMLDivElement>(null)
+  const reviews = useDetailReviews(restricted ? undefined : {
+    kind: 'game', id, slug: profile.slug, name: title,
+    image: profileMediaURL(cover?.thumbnail_url) ?? profileMediaURL(cover?.full_url),
+  }, tab === 'reviews', () => {
+    onTabChange('reviews')
+    reviewTabs.current?.scrollIntoView({ block: 'start' })
+  })
   const ordered = useMemo(() => restricted ? undefined : selectPublishedGallery(profile.gallery_presentation), [restricted, profile.gallery_presentation])
   const steam = profile.sources.filter(source => source.platform_code === 'steam' && source.active && source.details?.type !== 'demo' && validApp(source.external_key))
   const labels = { overview: m.about, media: m.media, information: m.details, insights: m.insights, news: m.news, reviews: zh ? '评价' : 'Reviews' }
@@ -140,8 +153,7 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
     {profile.interactions && <InteractionDwell publicID={id} subject="games" />}
     <InternalLink className={styles.back} variant="footer" to={gamePath('directory', locale)}
       leadingIcon={<ArrowLeftIcon size={15} />}>{m.browse}</InternalLink>
-    <GameIdentity {...context} origin={page.origin} />
-    {!restricted && <CommunityHeader kind="game" target={id} open={tab === 'reviews'} />}
+    <GameIdentity {...context} origin={page.origin} summary={reviews.summary} correction={reviews.correction} />
     {!profile.localizations.some(item => item.locale === locale) && <p className={styles.muted}>{m.untranslated}</p>}
     <div className={styles.layout}>
       {profile.sources.length > 0 && <div className={styles.railTop}>
@@ -149,7 +161,7 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
           <DistributionChannels {...context} market={market} selection={choice} />
         </RestrictedActions>
       </div>}
-      <div className={styles.content}>
+      <div className={styles.content} ref={reviewTabs}>
         <Tabs.Root value={tab} onValueChange={onTabChange}>
           <div className={styles.tabBar}><Tabs.List aria-label={zh ? '游戏详情' : 'Game profile'}>
             {profileTabs.map(value => <Tabs.Tab key={value} value={value}>{labels[value]}</Tabs.Tab>)}
@@ -166,7 +178,7 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
               ? <Insights page={page} sources={steam} market={market} selection={choice}
                 sample={insightSample} cache={insightsCache.current} />
               : <p className={styles.muted}>{m.noSteam}</p>)}
-            {!restricted && tab === 'reviews' && <Reviews kind="game" target={id} />}
+            {reviews.panel}
             {!restricted && tab === 'news' && <News profile={profile} page={page} articleID={articleID} />}
           </Tabs.Panel>
         </Tabs.Root>

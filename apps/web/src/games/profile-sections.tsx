@@ -32,7 +32,7 @@ export function releaseDate(profile: Profile, locale: Locale) {
   if (release && !['none', 'unknown', 'tba'].includes(release.precision)) return release.text || undefined
 }
 
-export function GameIdentity({ profile, locale, origin }: Context & { origin: string }) {
+export function GameIdentity({ profile, locale, origin, summary, correction }: Context & { origin: string; summary?: React.ReactNode; correction?: React.ReactNode }) {
   const zh = locale === 'zh'
   const copy = profileCopy[locale]
   const display = displayCopy(profile, locale)
@@ -55,11 +55,13 @@ export function GameIdentity({ profile, locale, origin }: Context & { origin: st
         <GamePlatforms systems={profile.runtime_platforms} locale={locale} />
       </div>
     </div>
-    {(display?.summary || statuses.length > 0) && <div className={styles.identityDetails}>
+    {(summary || display?.summary || statuses.length > 0) && <div className={styles.identityDetails}>
       {display?.summary && <p lang={display.locale}>{display.summary}</p>}
       {statuses.length > 0 && <ul>{statuses.map((item, i) => <li key={i}>{item}</li>)}</ul>}
+      {summary}
     </div>}
     <div className={styles.share}>
+      {correction}
       <SharePopover label={zh ? '分享游戏' : 'Share game'} title={title} url={url} locale={locale} />
     </div>
   </header>

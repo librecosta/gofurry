@@ -226,8 +226,11 @@ and operation. A State failure denies the write.
   Plain text is optional up to 2,000 code points. Only written game reviews
   can have spoilers. Keep them collapsed until revealed. Clearing the text
   removes likes. Edit with the original ID and current revision. The first
-  20 written reviews load on tab selection. Only published ratings count.
-  Show the rounded positive percentage from five ratings.
+  12 written rows load on tab selection. Fetch subsequent pages of 12
+  using `more`. Detail filters use `texts` and `text_yes`. Lock rows only
+  appear in unfiltered results and do not count as votes. Keep personal
+  lists at 20. Show the rounded recommendation rate from five eligible
+  votes, including recommendations without text.
 - Review reports use dedicated `review` tickets and identify a revision.
   Use `profile_report` for a visible profile field and `service_appeal` for
   the current viewer’s own enforcement decision. Share appeals keep their

@@ -8,10 +8,10 @@ import { useCommunity, useRead, s, type Kind, type Target } from './client'
 export type SelectedTarget = { item: Target; base: string }
 type Results = { base: string; results: { items: Target[] } }
 
-export function TargetImage({ item, base }: { item: Target; base?: string }) {
+export function TargetImage({ item, base, resolved }: { item: Target; base?: string; resolved?: string }) {
   const { locale, t } = useCommunity()
-  const src = item.image && (publishedMediaURL(item.image) ??
-    (base && /^(games|sites)\//.test(item.image) ? base.replace(/\/$/, '') + '/' + item.image : undefined))
+  const src = resolved ?? (item.image && (publishedMediaURL(item.image) ??
+    (base && /^(games|sites)\//.test(item.image) ? base.replace(/\/$/, '') + '/' + item.image : undefined)))
   if (item.kind === 'site') return <SiteLogo className={s.siteLogo} name={item.name} locale={locale} src={src} />
   return <div className={s.gameCover}>
     <MediaFrame ratio="game" src={src} alt="" loading="lazy"

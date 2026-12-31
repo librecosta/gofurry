@@ -28,7 +28,9 @@
   ul { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); }
   li { color: var(--text-secondary); font-size: var(--type-metadata-size); }
 }
-.share { grid-area: share; }
+.share { grid-area: share; display: flex; gap: var(--space-4); }
+.content { scroll-margin-top: 84px; }
+@media (max-width: 520px) { .share { flex-direction: column; } }
 .layout, .railTop, .sidebar, .panel { display: grid; gap: var(--space-16); min-inline-size: 0; align-content: start; }
 .layout { grid-template-areas: 'rail' 'main' 'sidebar'; }
 .railTop { grid-area: rail; }

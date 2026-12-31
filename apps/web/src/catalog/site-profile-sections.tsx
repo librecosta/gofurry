@@ -25,7 +25,8 @@ import styles from './site-profile.module.scss'
 
 type Context = { locale: Locale }
 
-export function SiteIdentity({ display, locale, logo, category, primary, status = 'active', effectiveOn, visitAllowed, outbound, heading: Heading = 'h1' }: Context & {
+export function SiteIdentity({ summary, correction, display, locale, logo, category, primary, status = 'active', effectiveOn, visitAllowed, outbound, heading: Heading = 'h1' }: Context & {
+  summary?: React.ReactNode; correction?: React.ReactNode
   display: Localized; logo?: string; category?: CategoryCode; primary?: string; outbound?: MouseEventHandler<HTMLAnchorElement>; heading?: 'h1' | 'h4'
   status?: OperatingStatus; effectiveOn?: string; visitAllowed: boolean
 }) {
@@ -46,9 +47,13 @@ export function SiteIdentity({ display, locale, logo, category, primary, status 
         {display.summary && <p className={styles.summary} lang={display.locale}>{display.summary}</p>}
         {date && <p className={styles.metadata}>{operating.effective} <time dateTime={effectiveOn}>{date}</time></p>}
         {display.locale !== locale && <p className={styles.metadata}>{m.untranslated}</p>}
+        {summary}
       </div>
-      {primary && visitAllowed && <ButtonLink className={styles.visit} href={primary} target="_blank" aria-description={channel.newTab}
-        onClick={outbound} onAuxClick={outbound}>{status === 'read_only' ? operating.visitArchive : channel.visit}<ArrowUpRightIcon size={16} aria-hidden /></ButtonLink>}
+      {(correction || (primary && visitAllowed)) && <div className={styles.visit}>
+        {correction}
+        {primary && visitAllowed && <ButtonLink href={primary} target="_blank" aria-description={channel.newTab}
+          onClick={outbound} onAuxClick={outbound}>{status === 'read_only' ? operating.visitArchive : channel.visit}<ArrowUpRightIcon size={16} aria-hidden /></ButtonLink>}
+      </div>}
     </div>
   </header>
 }
