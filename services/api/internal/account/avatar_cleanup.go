@@ -31,9 +31,12 @@ func (s *Service) cleanAvatars(ctx context.Context, log zerolog.Logger) error {
 				row := rows[i]
 				var deletion error
 				if strings.Contains(row.ObjectPrefix, "/cover/") {
-					_, deletion = s.avatars.coverObject(ctx, row.ObjectPrefix, "delete")
+					_, deletion = s.avatars.mediaObject(ctx, row.ObjectPrefix, "delete")
 				} else {
 					deletion = s.avatars.store.DeleteAvatar(ctx, row.ObjectPrefix)
+					if deletion == nil {
+						_, deletion = s.avatars.mediaObject(ctx, row.ObjectPrefix, "discard")
+					}
 				}
 				if deletion != nil ||
 					q.FinishAvatar(ctx, dbgen.FinishAvatarParams{ID: row.ID, NextAttempt: row.NextAttempt}) != nil {

@@ -264,7 +264,7 @@ conversation. Closing a ticket never changes the underlying restriction.
   5 minutes and shared resources up to 90 seconds. Issued links can outlive a change.
 - A profile restriction matches a field version. Identical restricted values
   stay blocked after resaving. A new value does not restore the old one on release.
-  Use the [checked avatar and cover paths](avatars.md) for public media. Review
+  Remove only the affected field. Use [direct public renditions and precise CDN removal](avatars.md) for profile media. Review
   locks take precedence over author locks. Never send a locked body or vote to
   the public list. Keep withdrawal and support paths available to restricted users.
 - A report binds to the server's current visible version. The service stores

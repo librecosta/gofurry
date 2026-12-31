@@ -5,6 +5,8 @@ package account
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
@@ -44,7 +46,7 @@ func TestAvatarDisposition(t *testing.T) {
 	ctx := t.Context()
 	q := dbgen.New(s.pool)
 	objects := &testObjects{removed: map[string]int{}}
-	a := &avatars{signer: avatarSigner{"development", make([]byte, 32)}, publicBase: "https://media.example.org/", store: objects}
+	a := &avatars{edgeBase: testMediaEdge(t), signer: avatarSigner{"development", make([]byte, 32)}, publicBase: "https://media.example.org/", store: objects}
 	s.avatars = a
 	id := uuid.NewV7()
 	if _, err := s.establish(ctx, sample(id), time.Now().Add(time.Minute), nil); err != nil {
@@ -139,9 +141,6 @@ func TestAvatarDisposition(t *testing.T) {
 	if first.MembershipTier != "pro" || first.AvatarChanges != 1 || !first.AvatarPrefix.Valid {
 		t.Fatal("duplicate debit")
 	}
-	if ok, err := q.VisibleAvatar(ctx, first.AvatarPrefix.String); err != nil || !ok {
-		t.Fatal("current rendition not available", err)
-	}
 	// A cleanup claim cannot take a referenced prefix or an unexpired grant.
 	if err := q.QueueAvatar(ctx, id); err != nil {
 		t.Fatal(err)
@@ -156,9 +155,6 @@ func TestAvatarDisposition(t *testing.T) {
 	check(replacement, nil)
 	check(replacement, nil)
 	check(current, errAvatarStale)
-	if ok, err := q.VisibleAvatar(ctx, first.AvatarPrefix.String); err != nil || ok {
-		t.Fatal("retired rendition still available", err)
-	}
 	if user().AvatarChanges != 20 {
 		t.Fatal("success quota")
 	}
@@ -259,7 +255,7 @@ func TestAvatarProductClosure(t *testing.T) {
 		t.Fatal(err)
 	}
 	objects := &testObjects{removed: map[string]int{}}
-	s.avatars = &avatars{store: objects}
+	s.avatars = &avatars{edgeBase: testMediaEdge(t), store: objects}
 	prefix := "12000000/avatar/" + uuid.NewV7().String() + "/"
 	if _, err := s.pool.Exec(ctx, "UPDATE users SET avatar_prefix=$2 WHERE id=$1", id, prefix); err != nil {
 		t.Fatal(err)
@@ -296,4 +292,18 @@ func TestAvatarProductClosure(t *testing.T) {
 	if err := s.closeDue(ctx, id, closeAccount); err != nil || calls != 1 {
 		t.Fatal("failed to close after cleanup", err)
 	}
+}
+
+func testMediaEdge(t *testing.T) string {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.Header.Get("Authorization"), "avatar-read-staged") {
+			w.Header().Set("Content-Type", "image/webp")
+			http.ServeFile(w, r, "../storage/testdata/site-logo.webp")
+			return
+		}
+		w.WriteHeader(204)
+	}))
+	t.Cleanup(server.Close)
+	return server.URL
 }

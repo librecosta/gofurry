@@ -14,9 +14,8 @@ import { Tooltip } from '../ui/overlays'
 import { ImageViewer } from '../ui/image-viewer'
 import { useToast } from '../ui/toast'
 import { MembershipBadge } from '../account/membership'
-import { Banner } from './banner'
+import { Banner, type PublishedCover } from './banner'
 import { CoverManager, ProfileActions } from './manager'
-import type { Cover } from './framing'
 import s from './public.module.scss'
 
 export type Tab = 'reviews' | 'contributions'
@@ -24,7 +23,7 @@ export type Identity = Relationship & {
   website?: string
   author: Author
   joined: string
-  cover: Cover | null
+  cover: PublishedCover | null
   bio: string | null
   site_reviews?: number
   site_contributions?: number

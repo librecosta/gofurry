@@ -259,5 +259,10 @@ func (s *Service) CoverChange(c fiber.Ctx, ctx context.Context, q *dbgen.Queries
 	if err != nil {
 		return nil, err
 	}
+	if c.Method() != fiber.MethodDelete {
+		if err = requestPublication(c, ctx, q, id, false); err != nil {
+			return nil, err
+		}
+	}
 	return Presentation(c, ctx, q, id)
 }

@@ -55,6 +55,24 @@ func (q *Queries) CoverState(ctx context.Context, id uuid.UUID) (CoverStateRow, 
 	return i, err
 }
 
+const editableCover = `-- name: EditableCover :one
+SELECT d.cover_prefix FROM profile_details d JOIN community_authors a ON a.id=d.owner
+ WHERE a.uid=$1 AND a.id=$2::uuid AND NOT field_blocked(d.owner,'cover',d.cover_prefix) AND split_part(d.cover_prefix,'/',3)=$3::text
+`
+
+type EditableCoverParams struct {
+	Uid    int32     `json:"uid"`
+	Viewer uuid.UUID `json:"viewer"`
+	Asset  string    `json:"asset"`
+}
+
+func (q *Queries) EditableCover(ctx context.Context, arg EditableCoverParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, editableCover, arg.Uid, arg.Viewer, arg.Asset)
+	var cover_prefix pgtype.Text
+	err := row.Scan(&cover_prefix)
+	return cover_prefix, err
+}
+
 const profileLock = `-- name: ProfileLock :exec
 SELECT pg_advisory_xact_lock(hashtextextended('community:'||$1::uuid,0))
 `
@@ -169,22 +187,4 @@ type SaveWebsiteParams struct {
 func (q *Queries) SaveWebsite(ctx context.Context, arg SaveWebsiteParams) error {
 	_, err := q.db.Exec(ctx, saveWebsite, arg.Owner, arg.Address)
 	return err
-}
-
-const visibleCover = `-- name: VisibleCover :one
-SELECT d.cover_prefix FROM profile_details d JOIN community_authors a ON a.id=d.owner
- WHERE a.uid=$1 AND (CASE WHEN $2::uuid IS NULL THEN a.profile ELSE a.id=$2::uuid END) AND NOT field_blocked(d.owner,'cover',d.cover_prefix) AND split_part(d.cover_prefix,'/',3)=$3::text
-`
-
-type VisibleCoverParams struct {
-	Uid    int32      `json:"uid"`
-	Viewer *uuid.UUID `json:"viewer"`
-	Asset  string     `json:"asset"`
-}
-
-func (q *Queries) VisibleCover(ctx context.Context, arg VisibleCoverParams) (pgtype.Text, error) {
-	row := q.db.QueryRow(ctx, visibleCover, arg.Uid, arg.Viewer, arg.Asset)
-	var cover_prefix pgtype.Text
-	err := row.Scan(&cover_prefix)
-	return cover_prefix, err
 }

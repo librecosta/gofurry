@@ -123,7 +123,8 @@ func (q *Queries) ReadReportPreview(ctx context.Context, ticket string) ([]byte,
 }
 
 const rememberImage = `-- name: RememberImage :exec
-INSERT INTO profile_image_hashes(prefix,digest) VALUES($1,$2) ON CONFLICT DO NOTHING
+INSERT INTO profile_image_hashes(prefix,digest) VALUES($1,$2) ON CONFLICT (prefix) DO UPDATE SET digest=excluded.digest
+ WHERE profile_image_hashes.digest=profile_image_hashes.prefix
 `
 
 type RememberImageParams struct {

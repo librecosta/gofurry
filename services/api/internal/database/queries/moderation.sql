@@ -15,7 +15,8 @@ SELECT EXISTS(SELECT FROM users u JOIN account_lifecycle a ON u.id=a.id LEFT JOI
  WHERE u.uid=$1 AND a.state='active' AND a.close_at IS NULL AND coalesce(p.profile,true) AND service_status(u.id,'main')='banned');
 
 -- name: RememberImage :exec
-INSERT INTO profile_image_hashes(prefix,digest) VALUES($1,$2) ON CONFLICT DO NOTHING;
+INSERT INTO profile_image_hashes(prefix,digest) VALUES($1,$2) ON CONFLICT (prefix) DO UPDATE SET digest=excluded.digest
+ WHERE profile_image_hashes.digest=profile_image_hashes.prefix;
 
 -- name: ModerationImage :one
 SELECT f.value AS prefix,f.version,coalesce(d.framing,'{}')::jsonb AS framing

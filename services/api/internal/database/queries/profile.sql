@@ -14,9 +14,9 @@ FROM profile_presentation p LEFT JOIN profile_details d ON d.owner=p.id WHERE p.
 INSERT INTO profile_details(owner,website) VALUES ($1,nullif(sqlc.arg(address)::text,''))
  ON CONFLICT (owner) DO UPDATE SET website=excluded.website,updated_at=clock_timestamp();
 
--- name: VisibleCover :one
+-- name: EditableCover :one
 SELECT d.cover_prefix FROM profile_details d JOIN community_authors a ON a.id=d.owner
- WHERE a.uid=$1 AND (CASE WHEN sqlc.narg(viewer)::uuid IS NULL THEN a.profile ELSE a.id=sqlc.narg(viewer)::uuid END) AND NOT field_blocked(d.owner,'cover',d.cover_prefix) AND split_part(d.cover_prefix,'/',3)=sqlc.arg(asset)::text;
+ WHERE a.uid=$1 AND a.id=sqlc.arg(viewer)::uuid AND NOT field_blocked(d.owner,'cover',d.cover_prefix) AND split_part(d.cover_prefix,'/',3)=sqlc.arg(asset)::text;
 
 -- name: ProfileLock :exec
 SELECT pg_advisory_xact_lock(hashtextextended('community:'||sqlc.arg(person)::uuid,0));

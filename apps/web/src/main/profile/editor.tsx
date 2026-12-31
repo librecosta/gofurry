@@ -8,7 +8,7 @@ import { SegmentedControl, Slider, Switch } from '../ui/choices'
 import { Tooltip } from '../ui/overlays'
 import { LoadingRegion } from '../ui/feedback'
 import { useCommunity } from '../community/client'
-import { assetURL } from './banner'
+import { editorURL } from './banner'
 import {
   clamp,
   centered,
@@ -175,7 +175,7 @@ export function CoverEditor({
     reader.readAsDataURL(edit.image.blob)
     return () => reader.abort()
   }, [edit.image])
-  const src = edit.image ? previewURL : assetURL(uid, edit.base.cover!, 2560, true)
+  const src = edit.image ? previewURL : editorURL(uid, edit.base.cover!, 2560)
   const [original] = useState(() => (edit.image ? initial() : edit.base.cover!.framing))
   const [draft, set] = useState(original)
   const frame = draft[device]
@@ -235,6 +235,7 @@ export function CoverEditor({
       }
     >
       <div className={s.editor}>
+        <small>{t('主页公开时，桌面和移动端的裁剪图均可通过公开链接访问。关闭主页不会立即撤回旧链接。', 'Both crops have public links when your profile is public. Making it private does not immediately revoke previous links.')}</small>
         <div className={s.toolbar}>
           <SegmentedControl<Device>
             label={t('构图', 'Framing')}

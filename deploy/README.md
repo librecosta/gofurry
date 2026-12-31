@@ -39,10 +39,10 @@ mutations. If `public.community_limits` exists, check for rows with
 `until_at IS NULL OR until_at > now()` before applying migration 202612310031.
 Stop for an active restriction. Preserve its original scope and expiry.
 Apply migrations and grants with writers stopped. Use matching API and Web
-images, update Edge for cover support and verify the [avatar cutover](../docs/avatars.md#production-cutover)
-before opening traffic. Serve `/community-data` through Web and
-`/api/v1/profile-avatar/` through API. Preserve conditional requests and bypass
-shared caches for both routes. Keep legacy bucket aliases closed on rollback.
+images and deploy the [matching Edge staging protocol](../docs/avatars.md#production-cutover)
+before reopening uploads. Keep the user CDN public for confirmed renditions.
+Bypass shared caching for `/community-data` and private API responses. Keep
+the private bucket closed and uploads paused on incompatible rollback.
 Do not run an older moderation client against new decisions.
 
 ## Maintenance

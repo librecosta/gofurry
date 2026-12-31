@@ -4,8 +4,8 @@
 
 - Group directory filters and collection rules, expand homepage selections and restore recent discoveries. Start reuses weather data and loads core controls earlier.
 - Add submissions, attributed corrections, reviews, the message center, account workspaces, public profiles and privacy-aware follows. Reuse review editing on game and site pages.
-- Add product status, versioned restrictions, reports and appeals. Check legacy community limits before migration 202612310031. Upgrade through 202612310034 and reapply grants before reopening writes.
-- Authorize avatar reads on the API, introduce profile covers and retire direct public access to the avatar bucket. Coordinate the Edge and gateway cutover with the Web release.
+- Add product status, versioned restrictions, reports and appeals. Check legacy community limits before migration 202612310031. Upgrade through 202612310035 and reapply grants before reopening writes.
+- Stage uploads privately and deliver confirmed avatars and cover crops directly from the user CDN. Upgrade Edge with the API and Web. Remove violating images by version independently of product status.
 - Bound community reads and evidence cleanup. Permit origin-only referrals for verified public destinations and keep private links protected.
 
 - Separate public caches from authentication, rate limits and pending share statistics. Configure Valkey Cache and State before switching API images. The Valkey switch itself does not change PostgreSQL schemas or grants.

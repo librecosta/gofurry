@@ -67,7 +67,11 @@ UPDATE submissions SET outcome='pending' WHERE outcome='revoked' AND ticket=(
 -- One visibility snapshot. Only the selected page needs text, media and like data.
 WITH person AS MATERIALIZED (
  SELECT a.id,a.history,coalesce(p.show_contribution_history,true) AS credits,
-        (d.presentation-'joined') || jsonb_build_object('website',CASE WHEN NOT field_blocked(a.id,'website',details.website) THEN details.website END,
+        (d.presentation-'joined'-'cover') || jsonb_build_object('cover',
+          CASE WHEN d.presentation->>'cover' IS NOT NULL AND sqlc.arg(avatar_base)::text<>'' THEN jsonb_build_object(
+            'desktop',sqlc.arg(avatar_base)::text||details.cover_prefix||d.revision||'/desktop.webp',
+            'mobile',sqlc.arg(avatar_base)::text||details.cover_prefix||d.revision||'/mobile.webp') END,
+         'website',CASE WHEN NOT field_blocked(a.id,'website',details.website) THEN details.website END,
          'show_following',coalesce(p.show_following,false),'show_followers',coalesce(p.show_followers,true),'joined',left(d.presentation->>'joined',7)) AS details
  FROM community_authors a JOIN profile_presentation d ON d.id=a.id
  LEFT JOIN profile_details details ON details.owner=a.id

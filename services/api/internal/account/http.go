@@ -168,7 +168,11 @@ func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction
 			if !now.Before(decision.ValidUntil) {
 				return nil, errBusy
 			}
-			return s.avatars.change(ctx, q, u, *avatar, now)
+			out, err := s.avatars.change(ctx, q, u, *avatar, now)
+			if err == nil && avatar.receipt != "" && !avatar.remove && u.AvatarPrefix.String != avatarPrefix(u.Uid, avatar.id) {
+				err = requestPublication(c, ctx, q, id, true)
+			}
+			return out, err
 		}
 		u, err := q.GetUser(ctx, id)
 		if err != nil {
@@ -407,6 +411,11 @@ func (s *Service) withSession(c fiber.Ctx, avatar *avatarAction, mode sessionMod
 		s.cookie(c, sessionCookie, "", time.Unix(1, 0))
 	} else {
 		s.cookie(c, sessionCookie, handle, row.ExpiresAt.Time)
+	}
+	if prefix, ok := c.Locals(publicationKey{}).(string); ok && s.avatars != nil {
+		if err := s.publishMedia(c.Context(), prefix); err != nil {
+			return failure(c, 503, "media_publication_pending")
+		}
 	}
 	if r, ok := result.(coverRead); ok {
 		return s.serveCover(c, r)

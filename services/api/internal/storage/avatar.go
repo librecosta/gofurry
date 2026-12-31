@@ -11,7 +11,7 @@ import (
 
 var avatarPrefix = regexp.MustCompile(`^(1|[1-9][0-9]{7})/avatar/[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}/$`)
 
-// Only allow the three immutable renditions, including evidence and confirmation reads.
+// Only allow the three immutable renditions, for authorized evidence and legacy fingerprint reads.
 func (s *Store) ReadAvatar(ctx context.Context, prefix, file string) ([]byte, error) {
 	if !avatarPrefix.MatchString(prefix) || (file != "64.webp" && file != "256.webp" && file != "512.webp") {
 		return nil, ErrAsset

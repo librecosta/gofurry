@@ -37,14 +37,14 @@ const runtime = new Miniflare({
             if (fault !== 'length:') headers.set('Content-Length', fault.slice(7))
             return worker.fetch({ url: request.url, method: request.method, body: request.body, headers }, env)
           }
-          const store = env.AVATARS
-          const AVATARS = { async put(path, bytes, opts) {
+          const store = env.GALLERY
+          const GALLERY = { async put(path, bytes, opts) {
             if (fault === 'down' || path.endsWith('/256.webp')) throw Error('injected')
             const result = await store.put(path, bytes, opts)
             if (fault === 'late') now += 300000
             return result
           }}
-          return worker.fetch(request, { ...env, AVATARS })
+          return worker.fetch(request, { ...env, GALLERY })
         }
       }`,
             },
@@ -56,6 +56,7 @@ const runtime = new Miniflare({
           ENVIRONMENT: { type: 'text', value: 'development' },
           UPLOAD_SIGNING_KEY: { type: 'text', value: vector.key },
           ALLOWED_ORIGINS: { type: 'text', value: origin },
+          GALLERY: { type: 'r2', name: 'test-private' },
           AVATARS: { type: 'r2', name: 'test-avatars' },
         },
       },
@@ -106,13 +107,64 @@ test('shared Go proof, static alpha, immutable R2 metadata and replay', async ()
   assert.equal(r.headers.get('vary'), 'Origin')
   assert.equal(r.headers.get('access-control-allow-credentials'), null)
   assert.equal((await send(body('opaque'))).status, 409)
-  const bucket = await runtime.getR2Bucket('AVATARS')
+  const bucket = await runtime.getR2Bucket('GALLERY')
   for (const [i, size] of [64, 256, 512].entries()) {
-    const obj = await bucket.get(vector.uid + '/avatar/' + vector.id + '/' + size + '.webp')
+    const obj = await bucket.get('staging/' + vector.uid + '/avatar/' + vector.id + '/' + size + '.webp')
     assert.equal(obj.httpMetadata.contentType, 'image/webp')
     assert.equal(obj.httpMetadata.cacheControl, 'private, no-store')
     assert.deepEqual(Buffer.from(await obj.arrayBuffer()), sample('alpha', i))
   }
+  const published = await runtime.getR2Bucket('AVATARS')
+  const prefix = vector.uid + '/avatar/' + vector.id + '/'
+  assert.equal(await published.head(prefix + '64.webp'), null)
+  const payload = ['v1', 'avatar-publish', 'development', vector.id, vector.uid, vector.issued, vector.issued + 30].join('.')
+  const proof = payload + '.' + createHmac('sha256', key).update(payload).digest('base64url')
+  const promote = (auth) => runtime.dispatchFetch('https://edge.example.org/v1/cover', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + auth },
+  })
+  assert.equal((await promote(vector.receipt)).status, 403)
+  assert.equal((await promote(proof)).status, 204)
+  assert.equal((await promote(proof)).status, 204)
+  for (const size of [64, 256, 512]) {
+    const name = prefix + size + '.webp'
+    assert.equal(await bucket.head('staging/' + name), null)
+    assert.equal((await published.head(name)).httpMetadata.cacheControl, 'public, max-age=3600, s-maxage=86400')
+  }
+  assert.equal((await send()).status, 409)
+})
+test('only signed cover crops are public, and deleting the version retires both stores', async () => {
+  const prefix = vector.uid + '/cover/' + vector.id + '/'
+  const privateStore = await runtime.getR2Bucket('GALLERY')
+  const publicStore = await runtime.getR2Bucket('AVATARS')
+  const proof = (purpose, seconds) => {
+    const raw = ['v1', purpose, 'development', vector.id, vector.uid, vector.issued, vector.issued + seconds].join('.')
+    return 'Bearer ' + raw + '.' + createHmac('sha256', key).update(raw).digest('base64url')
+  }
+  const response = await runtime.dispatchFetch('https://edge.example.org/v1/uploads/cover', {
+    method: 'POST', body: sample('opaque', 2),
+    headers: { Origin: origin, Authorization: proof('cover-upload', 300), 'Content-Type': 'image/webp' },
+  })
+  assert.equal(response.status, 200)
+  const source = prefix + '2560.webp'
+  assert.ok(await privateStore.head(source))
+  assert.equal(await publicStore.head(source), null)
+  const command = (purpose) => runtime.dispatchFetch('https://edge.example.org/v1/cover', {
+    method: 'POST', headers: { Authorization: proof(purpose, 30) },
+  })
+  const layout = Buffer.from(JSON.stringify({
+    version: 1, desktop: { x: 0, y: 1, zoom: 1 }, mobile: { x: 1, y: 0, zoom: 2 },
+  })).toString('base64url')
+  for (const revision of [1, 2]) {
+    assert.equal((await command('cover-publish-' + revision + '-512x512-' + layout)).status, 204)
+    for (const name of ['desktop.webp', 'mobile.webp']) {
+      assert.ok(await publicStore.head(prefix + revision + '/' + name))
+      assert.equal(await publicStore.head(prefix + (revision - 1) + '/' + name), null)
+    }
+  }
+  assert.equal(await publicStore.head(source), null)
+  assert.equal((await command('cover-delete')).status, 204)
+  assert.equal((await privateStore.list({ prefix })).objects.length, 0)
+  assert.equal((await publicStore.list({ prefix })).objects.length, 0)
 })
 test('unsupported origins, preflight, methods and paths', async () => {
   const pre = {
@@ -157,9 +209,9 @@ test('concurrent opaque / lossless uploads cannot mix versions', async () => {
   const auth = token({ uid: 1 })
   const responses = await Promise.all(['opaque', 'lossless'].map(kind => send(body(kind), auth)))
   assert.deepEqual(responses.map(r => r.status).sort(), [200, 409])
-  const bucket = await runtime.getR2Bucket('AVATARS')
+  const bucket = await runtime.getR2Bucket('GALLERY')
   for (const [i, size] of [64, 256, 512].entries()) {
-    const obj = await bucket.get('1/avatar/' + vector.id + '/' + size + '.webp')
+    const obj = await bucket.get('staging/1/avatar/' + vector.id + '/' + size + '.webp')
     assert.deepEqual(Buffer.from(await obj.arrayBuffer()), sample(responses[0].ok ? 'opaque' : 'lossless', i))
   }
 })
@@ -217,7 +269,7 @@ test('reject fake, malformed, animated, oversized and undecodable WebP', async (
   }
 })
 test('partial failure, timeout and storage loss never return a receipt', async () => {
-  const bucket = await runtime.getR2Bucket('AVATARS')
+  const bucket = await runtime.getR2Bucket('GALLERY')
   for (const [i, fault] of ['down', 'partial', 'late'].entries()) {
     const uid = 18000000 + i
     const auth = token({ uid })
@@ -225,7 +277,7 @@ test('partial failure, timeout and storage loss never return a receipt', async (
     assert.equal(response.status, fault === 'late' ? 408 : 503)
     const message = await response.text()
     assert.ok(!message.includes(auth) && !message.includes('receipt') && !message.includes('injected'))
-    const prefix = uid + '/avatar/' + vector.id + '/'
+    const prefix = 'staging/' + uid + '/avatar/' + vector.id + '/'
     assert.equal(Boolean(await bucket.head(prefix + '64.webp')), fault !== 'down')
     assert.equal(await bucket.head(prefix + '256.webp'), null)
     if (fault !== 'down') assert.equal((await send(body(), auth)).status, 409)

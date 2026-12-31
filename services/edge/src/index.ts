@@ -2,7 +2,7 @@ import {shareMedia} from '../../../packages/browser/share-media'
 import { readGallery } from './read'
 import { gallery, type GalleryEnv } from './gallery'
 import { verify } from './authorization'
-import { coverObject, coverUpload } from './cover'
+import { profileMedia, coverUpload } from './cover'
 import { validWebP } from './webp'
 
 interface Env extends GalleryEnv {
@@ -69,7 +69,7 @@ export default {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/v1/gallery/')) return readGallery(request, url, env)
     if (url.pathname === '/v1/cover' && !url.search)
-      return coverObject(request, env, headers).catch(() => fail(503, 'cover_unavailable'))
+      return profileMedia(request, env, headers).catch(() => fail(503, 'cover_unavailable'))
     const isCover = url.pathname === '/v1/uploads/cover'
     const sharing=url.pathname==='/v1/shared'
     const isGallery = url.pathname === '/v1/uploads/gallery'
@@ -121,7 +121,7 @@ export default {
       for (const { size, bytes } of images) {
         if (Date.now() >= deadline) return fail(408, 'upload_expired')
         const timeout = AbortSignal.timeout(deadline - Date.now())
-        const put = env.AVATARS.put(upload.prefix + size + '.webp', bytes, {
+        const put = env.GALLERY.put('staging/' + upload.prefix + size + '.webp', bytes, {
           onlyIf: new Headers({ 'If-None-Match': '*' }),
           httpMetadata: { contentType: 'image/webp', cacheControl: 'private, no-store' },
         })
@@ -132,6 +132,12 @@ export default {
           ),
         ])
         if (!result) return fail(409, 'upload_used')
+        // A replay may race promotion. Check after acquiring the first private
+        // slot so it cannot recreate staging after the committed copy was removed.
+        if (size === 64 && await env.AVATARS.head(upload.prefix + '64.webp')) {
+          await env.GALLERY.delete('staging/' + upload.prefix + '64.webp')
+          return fail(409, 'upload_used')
+        }
       }
       if (Date.now() >= deadline) return fail(408, 'upload_expired')
       return Response.json({ receipt: await upload.complete() }, { headers })

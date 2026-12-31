@@ -1093,8 +1093,9 @@ type ProfileFollow struct {
 }
 
 type ProfileImageHash struct {
-	Prefix string `json:"prefix"`
-	Digest string `json:"digest"`
+	Prefix       string             `json:"prefix"`
+	Digest       string             `json:"digest"`
+	PublishAfter pgtype.Timestamptz `json:"publish_after"`
 }
 
 type ProfilePresentation struct {

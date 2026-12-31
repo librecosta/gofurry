@@ -184,10 +184,7 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 			return failure(c, 400, "support_invalid")
 		}
 		adult := c.Get("X-GoFurry-Content-Mode") == "NSFW"
-		base := ""
-		if s.avatars != nil {
-			base = s.avatars.publicBase
-		}
+		base := s.AvatarBase()
 		read := func(ctx context.Context, q *dbgen.Queries, id *uuid.UUID) (any, error) {
 			var value []byte
 			var e error
@@ -291,6 +288,9 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 					}
 				}
 				e = q.CommunitySettings(ctx, dbgen.CommunitySettingsParams{Owner: id, Field: r.Field, Enabled: *r.Enabled})
+				if e == nil && r.Field == "profile" && *r.Enabled {
+					e = requestPublication(c, ctx, q, id, false)
+				}
 			case "credit":
 				var n int64
 				if *r.Credit {

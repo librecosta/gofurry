@@ -39,7 +39,7 @@ func (a *avatars) rendition(ctx context.Context, field, prefix string) ([]byte, 
 		return nil, errAvatarUnavailable
 	}
 	if field == "cover" {
-		return a.coverObject(ctx, prefix, "read-640")
+		return a.mediaObject(ctx, prefix, "read-640")
 	}
 	if field != "avatar" {
 		return nil, errAvatarProof
@@ -55,7 +55,13 @@ func (a *avatars) rendition(ctx context.Context, field, prefix string) ([]byte, 
 }
 
 func (a *avatars) indexImage(ctx context.Context, q *dbgen.Queries, id uuid.UUID, field, prefix string, confirm bool) error {
-	b, err := a.rendition(ctx, field, prefix)
+	var b []byte
+	var err error
+	if confirm && field == "avatar" {
+		b, err = a.mediaObject(ctx, prefix, "read-staged")
+	} else {
+		b, err = a.rendition(ctx, field, prefix)
+	}
 	if err != nil {
 		return errAvatarUnavailable
 	}
