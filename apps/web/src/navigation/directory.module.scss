@@ -56,7 +56,7 @@
 .grid, .skeletonRow {
   display: grid;
   grid-template-columns: repeat(var(--directory-columns, 1), minmax(0, 1fr));
-  gap: var(--space-12) var(--space-16);
+  gap: var(--space-16);
 }
 .skeletonRow { margin-block-start: var(--space-12); overflow-anchor: none; }
 .skeletonRow > :nth-child(n+2) { display: none; }
@@ -91,7 +91,11 @@
     font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
   }
 }
+.categoryFilters { container-type: inline-size; }
 .categories { display: grid; }
+@container (min-width: 390px) {
+  .categories { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-12); }
+}
 .tags { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .dialogReset { margin-inline-end: auto; }
 

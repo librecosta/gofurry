@@ -17,7 +17,7 @@ SELECT d.code AS domain,(CASE WHEN sqlc.arg(locale)::text='zh' THEN d.zh ELSE d.
 FROM game_taxonomy_domains d JOIN game_taxonomy_terms t ON t.domain=d.code ORDER BY d.position,t.position;
 
 -- name: ManagementCollectionTags :many
-SELECT t.code
+SELECT t.code,r.match_kind
 FROM game_collection_taxonomy_rules r JOIN game_taxonomy_terms t ON t.code=r.code
 WHERE r.collection_id=$1 ORDER BY t.domain,t.position;
 
@@ -30,8 +30,8 @@ WHERE e.collection_id=$1 ORDER BY g.public_id;
 DELETE FROM game_collection_taxonomy_rules WHERE collection_id=$1 AND code=$2;
 
 -- name: AddGameTaxonomyCollectionRule :one
-INSERT INTO game_collection_taxonomy_rules (collection_id,code)
-SELECT sqlc.arg(collection_id)::uuid,t.code FROM game_taxonomy_terms t WHERE t.code=sqlc.arg(code)::text
+INSERT INTO game_collection_taxonomy_rules (collection_id,code,match_kind)
+SELECT sqlc.arg(collection_id)::uuid,t.code,sqlc.arg(match_kind)::text FROM game_taxonomy_terms t WHERE t.code=sqlc.arg(code)::text
 RETURNING code;
 
 -- name: RemoveGameCollectionExclusion :exec

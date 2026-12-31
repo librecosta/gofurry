@@ -32,11 +32,11 @@ export function Alert({ tone = 'neutral', children, live }: {
   </div>
 }
 
-export function Progress({ label, value, showPercentage = false }: { label: string; value: number; showPercentage?: boolean }) {
+export function Progress({ label, value, showPercentage = false, valueText }: { label: string; value: number; showPercentage?: boolean; valueText?: string }) {
   return <BaseProgress.Root value={value} className={styles.progress}>
     <div className={styles.progressCaption}>
       <BaseProgress.Label>{label}</BaseProgress.Label>
-      {showPercentage && <BaseProgress.Value className={styles.progressValue} aria-hidden="true" />}
+      {valueText ? <span className={styles.progressValue}>{valueText}</span> : showPercentage && <BaseProgress.Value className={styles.progressValue} aria-hidden="true" />}
     </div>
     <BaseProgress.Track className={styles.progressTrack}><BaseProgress.Indicator className={styles.progressFill} /></BaseProgress.Track>
   </BaseProgress.Root>
@@ -44,6 +44,10 @@ export function Progress({ label, value, showPercentage = false }: { label: stri
 
 export function Spinner({ size = 16, label }: { size?: 16 | 20 | 24; label?: string }) {
   return <CircleNotchIcon size={size} className={styles.spinner} role={label ? 'status' : undefined} aria-label={label} aria-hidden={!label || undefined} />
+}
+
+export function LoadingRegion({ label }: { label: string }) {
+  return <div className={styles.loadingRegion} aria-busy="true"><Spinner size={24} label={label} /></div>
 }
 
 export function Skeleton({ className, ...props }: Pick<ComponentPropsWithoutRef<'span'>, 'className' | 'style'>) {

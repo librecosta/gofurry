@@ -111,7 +111,7 @@ export function CollectionDetailPage({ page }: { page: Page }) {
         {!listing.results.length ? <EmptyState title={copy.empty} heading="p" /> : asOfDate
           ? <CollectionTimeline games={listing.results} date={asOfDate} locale={locale} />
           : <div className={styles.editorialGrid}>
-            {listing.results.map(game => <article key={game.public_id}><GameCard game={game} locale={locale} /></article>)}
+            {listing.results.map(game => <article key={game.public_id}><GameCard shape="editorial" game={game} locale={locale} /></article>)}
           </div>}
         {listing.showSkeleton && <CardSkeletons timeline={view === 'timeline'} />}
         {listing.issue && <div className={styles.pageStatus}>

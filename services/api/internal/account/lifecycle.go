@@ -256,6 +256,11 @@ func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
 		}
 		finish()
 		if s.avatars != nil && ctx.Err() == nil {
+			publish, end := context.WithTimeout(ctx, 12*time.Second)
+			if s.retryPublications(publish) != nil && ctx.Err() == nil {
+				log.Warn().Msg("profile publication deferred")
+			}
+			end()
 			sweep, done := context.WithTimeout(ctx, 10*time.Second)
 			if err := s.cleanAvatars(sweep, log); err != nil && ctx.Err() == nil {
 				log.Warn().Msg("avatar cleanup deferred")

@@ -1,3 +1,4 @@
+import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
 import { choiceInput } from '../../choice-input'
 import { useId, type ReactNode } from 'react'
 import { Button as BaseButton } from '@base-ui/react/button'
@@ -36,8 +37,8 @@ export function Radio<Value extends string>({ label, ...props }: Omit<BaseRadio.
   </label>
 }
 
-export function Switch({ label, ...props }: Omit<BaseSwitch.Root.Props, 'className' | 'children' | 'render'> & { label: ReactNode }) {
-  return <label className={styles.switchRow}>
+export function Switch({ label, compact, ...props }: Omit<BaseSwitch.Root.Props, 'className' | 'children' | 'render'> & { label: ReactNode; compact?: boolean }) {
+  return <label className={styles.switchRow} data-compact={compact || undefined}>
     <span>{label}</span>
     <BaseSwitch.Root inputRef={choiceInput} {...props} className={styles.switch}>
       <BaseSwitch.Thumb className={styles.switchThumb} />
@@ -86,7 +87,7 @@ export function SegmentedControl<Value extends string>({ label, choices, value, 
   </LayoutGroup>
 }
 
-type FilterChipProps = { label: string; size?: 'compact' | 'default'; disabled?: boolean; palette?: import('./categorical-colors').CategoricalPalette } & (
+type FilterChipProps = { icon?: ReactNode; match?: 'any' | 'all' | 'exclude' | 'none'; description?: string; label: string; size?: 'compact' | 'default'; disabled?: boolean; palette?: import('./categorical-colors').CategoricalPalette } & (
   { selected: boolean; onSelect: () => void; onRemove?: never } |
   { onRemove: () => void; removeLabel: string; selected?: never; onSelect?: never }
 )
@@ -100,8 +101,10 @@ export function FilterChip(props: FilterChipProps) {
       <XIcon size={12} aria-hidden="true" />
     </BaseButton>
   </span>
-  return <BaseButton type="button" className={styles.filterChip} style={colors} data-size={size} aria-pressed={props.selected}
+  return <BaseButton type="button" className={styles.filterChip} data-match={props.match} aria-description={props.description} style={colors} data-size={size} aria-pressed={props.selected}
     disabled={disabled} onClick={props.onSelect}>
-    {props.selected && !palette && <CheckIcon size={13} weight="bold" aria-hidden="true" />}{label}
+    {props.icon ?? (props.match ? <span className={styles.matchIcon} aria-hidden="true">
+      {props.match === 'exclude' ? <MinusIcon /> : props.match === 'all' ? <PlusIcon /> : props.match === 'any' ? <CheckIcon /> : null}
+    </span> : props.selected && !palette && <CheckIcon size={13} weight="bold" aria-hidden="true" />)}{label}
   </BaseButton>
 }

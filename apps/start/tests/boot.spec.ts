@@ -115,44 +115,39 @@ for (const searchMode of ['visible', 'hidden']) {
   })
 }
 
-for (const resource of ['js', 'css']) test(`a failed panel ${resource} import is retryable without resetting the desktop`, async ({ page }) => {
-  await prepare(page)
-  const modules: string[] = []
-  page.on('request', request => { if (request.resourceType() === 'script') modules.push(request.url()) })
-  let offline = true
-  await page.route('**/assets/settings-*.' + resource, route => offline ? route.abort() : route.continue())
+test('core panels work without subsequent code downloads', async ({ page }) => {
+  await prepare(page, { showWeather: true })
+  await page.addInitScript(() => localStorage.setItem('gofurry.start.widgets.v1', JSON.stringify({
+    widgets: ['tools', 'quick-access', 'ai-hub', 'asset-hub', 'game-data-hub'],
+  })))
   await page.goto('./')
   await page.locator(field).fill('keep me')
-  expect(modules.filter(url => /\/(settings|weather-city-picker|wallpaper-library|quick-launcher|start-liquid)-/.test(url))).toEqual([])
-  await page.locator(settings).click()
-  const retry = page.getByRole('button', { name: 'Retry', exact: true })
-  await expect(retry).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Refresh page' })).toBeVisible()
-  offline = false
-  await retry.click()
-  await expect(page.locator(preferences)).toBeVisible()
+  const unexpected: string[] = []
+  await page.route(/\.(js|css)$/, route => {
+    if (!route.request().url().includes('/wallpaper-library-')) unexpected.push(route.request().url())
+    return route.abort()
+  })
+  const open = async (trigger: string, target: string) => {
+    await page.locator(trigger).click()
+    await expect(page.locator(target).first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.locator(target)).toHaveCount(0)
+  }
+  await open(settings, preferences)
+  await open('[data-widget-trigger="quick-access"]', '[data-quick-launcher]')
+  for (const hub of ['ai-hub', 'asset-hub', 'game-data-hub']) {
+    await open(`[data-widget-trigger="${hub}"]`, '[data-widget-panel] a')
+  }
+  await page.locator('[data-widget-trigger="tools"]').click()
+  for (const tool of ['calculator', 'random', 'units']) {
+    await open(`[data-tool="${tool}"]`, `[data-widget-panel="${tool}"]`)
+  }
   await page.keyboard.press('Escape')
-  await expect(page.locator(settings)).toBeFocused()
+  await page.locator('[data-start-weather]').click()
+  await page.getByRole('button', { name: 'Choose city' }).click()
+  await expect(page.locator('[data-weather-city-picker] [role=combobox]')).toBeVisible()
+  expect(unexpected).toEqual([])
   await expect(page.locator(field)).toHaveValue('keep me')
-})
-
-test('closing a pending launcher cannot reopen it when the module arrives', async ({ page }) => {
-  await prepare(page)
-  let resume!: () => void
-  const gate = new Promise<void>(resolve => { resume = resolve })
-  await page.route('**/assets/quick-launcher-*.js', async route => { await gate; await route.continue() })
-  await page.goto('./')
-  const button = page.locator('[data-widget-trigger="quick-access"]')
-  await button.click()
-  await expect(page.locator('[data-start-pending] button')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(button).toBeFocused()
-  const done = page.waitForResponse('**/assets/quick-launcher-*.js')
-  resume()
-  await done
-  await expect(page.locator('[data-start-pending], [data-quick-launcher]')).toHaveCount(0)
-  await button.click()
-  await expect(page.locator('[data-quick-launcher]')).toBeVisible()
 })
 
 for (const width of [360, 1280]) {
@@ -228,39 +223,22 @@ for (const failure of ['read', 'write']) {
   })
 }
 
-for (const chunk of ['calculator', 'quick-launcher', 'weather-city-picker', 'wallpaper-library', 'ai-hub']) {
-  test(chunk + ' can retry a missing chunk in place without losing the query', async ({ page }) => {
+for (const resource of ['js', 'css']) {
+  test('wallpaper library can retry a missing ' + resource + ' file without losing the query', async ({ page }) => {
     await prepare(page, { showWeather: true })
     await page.addInitScript(() => localStorage.setItem('gofurry.start.widgets.v1', JSON.stringify({
       widgets: ['tools', 'quick-access', 'ai-hub'], layout: 'dock',
     })))
     let missing = true, requests = 0
-    await page.route('**/assets/' + chunk + '-*.js', route => {
+    await page.route('**/assets/wallpaper-library-*.' + resource, route => {
       requests++
       return missing ? route.fulfill({ status: 404, body: '' }) : route.continue()
     })
     await page.goto('./')
     await page.locator(field).fill('unchanged')
-    let content
-    if (chunk === 'weather-city-picker') {
-      await page.locator('[data-start-weather]').click()
-      await page.getByRole('button', { name: 'Choose city' }).click()
-      content = page.locator('[data-weather-city-picker]')
-    } else if (chunk === 'wallpaper-library') {
-      await page.mouse.click(80, 300, { button: 'right' })
-      await page.getByRole('menuitem', { name: 'Change wallpaper' }).click()
-      content = page.locator('[data-wallpaper-library]')
-    } else if (chunk === 'quick-launcher') {
-      await page.locator('[data-widget-trigger="quick-access"]').click()
-      content = page.locator('[data-quick-launcher]')
-    } else if (chunk === 'calculator') {
-      await page.locator('[data-widget-trigger="tools"]').click()
-      await page.locator('[data-tool="calculator"]').click()
-      content = page.getByRole('textbox', { name: 'Expression' })
-    } else {
-      await page.locator('[data-widget-trigger="ai-hub"]').click()
-      content = page.getByRole('link', { name: 'ChatGPT' })
-    }
+    await page.mouse.click(80, 300, { button: 'right' })
+    await page.getByRole('menuitem', { name: 'Change wallpaper' }).click()
+    const content = page.locator('[data-wallpaper-library]')
     await expect(page.getByRole('button', { name: 'Refresh page' })).toBeVisible()
     const failures = requests
     expect(failures).toBeGreaterThan(0)
@@ -271,3 +249,98 @@ for (const chunk of ['calculator', 'quick-launcher', 'weather-city-picker', 'wal
     await expect(page.locator(field)).toHaveValue('unchanged')
   })
 }
+
+const weatherEndpoint = '**/api/v1/start/weather?*'
+const snapshotKey = 'gofurry.start.weather.qweather.v1'
+const trigger = '[data-start-weather]'
+const now = Date.UTC(2026, 11, 29, 12)
+function observed(city: string | null, minutes = 0) {
+  return {
+    state: 'ready', city_id: city, location_source: city ? 'manual' : 'ip',
+    location: { city: { zh: '成都', en: 'Chengdu' }, latitude: 30 },
+    attribution: { weather_attributions: [] },
+    weather: { temperature_c: 18, condition_code: '100', condition_text: 'Clear', fetched_at: new Date(now - minutes * 60000).toISOString() },
+  }
+}
+
+test('manual snapshots coordinate concurrent and sequential tabs without saving coordinates', async ({ context }) => {
+  let requests = 0
+  await context.addInitScript(key => {
+    localStorage.setItem(key, JSON.stringify({ cityId: '1815286' }))
+    localStorage.setItem('gofurry.start.wallpaper.v1', JSON.stringify({ version: 1, mode: 'off', source: 'official' }))
+  }, key)
+  await context.route(weatherEndpoint, route => {
+    requests++
+    return route.fulfill({ headers: { 'X-GoFurry-Content-Mode': 'SFW' }, json: observed('1815286') })
+  })
+  await context.clock.setFixedTime(now)
+  const visit = async () => {
+    const tab = await context.newPage()
+    await tab.goto('./')
+    await expect(tab.locator(trigger)).toHaveAttribute('data-weather-state', 'ready')
+    return tab
+  }
+  await Promise.all([visit(), visit(), visit()])
+  const last = await visit()
+  expect(requests).toBe(1)
+  const saved = await last.evaluate(key => localStorage.getItem(key), snapshotKey)
+  expect(saved).toContain('1815286')
+  expect(saved).not.toContain('latitude')
+})
+
+test('manual weather uses observation age, rejects damaged or mismatched snapshots and drops expired data', async ({ page }) => {
+  await page.clock.setFixedTime(now)
+  await prepare(page, { showWeather: true, cityId: '1815286' })
+  let requests = 0
+  await page.route(weatherEndpoint, route => {
+    requests++
+    return route.fulfill({ status: 503 })
+  })
+  await page.addInitScript(key => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, '{')
+  }, snapshotKey)
+  await page.goto('./')
+  const wait = async (count: number) => {
+    await expect.poll(() => requests).toBe(count)
+    await expect(page.locator(trigger)).toHaveAttribute('data-weather-state', 'unavailable')
+  }
+  await wait(1)
+  const seed = async (minutes: number, key: string) => {
+    const { weather, location } = observed('1815286', minutes)
+    await page.evaluate(({ key, value }) => localStorage.setItem(key, value), {
+      key: snapshotKey, value: JSON.stringify([{ key, data: { state: 'ready', locationSource: 'manual', cityId: '1815286', city: location.city, weather } }]),
+    })
+    await page.reload()
+  }
+  await seed(20, 'en:1815286')
+  await expect(page.locator(trigger)).toHaveAttribute('data-weather-state', 'stale')
+  await expect(page.locator(trigger)).toContainText('18°C')
+  await expect.poll(() => requests).toBe(2)
+  await seed(60, 'en:1815286')
+  await wait(3)
+  await seed(1, 'zh:1815286')
+  await wait(4)
+  await seed(1, 'en:4409896')
+  await wait(5)
+})
+
+test('IP weather is shared by open tabs only, never by persistent snapshots', async ({ context }) => {
+  let requests = 0
+  await context.clock.setFixedTime(now)
+  await context.route(weatherEndpoint, route => {
+    requests++
+    return route.fulfill({ headers: { 'X-GoFurry-Content-Mode': 'SFW' }, json: observed(null) })
+  })
+  const visit = async () => {
+    const tab = await context.newPage()
+    await tab.goto('./')
+    await expect(tab.locator(trigger)).toHaveAttribute('data-weather-state', 'ready')
+    expect(await tab.evaluate(key => localStorage.getItem(key), snapshotKey)).toBeNull()
+    return tab
+  }
+  const tabs = await Promise.all([visit(), visit(), visit()])
+  expect(requests).toBe(1)
+  await Promise.all(tabs.map(tab => tab.close()))
+  await visit()
+  expect(requests).toBe(2)
+})

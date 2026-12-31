@@ -96,6 +96,11 @@ export function AccountMenu({ locale, session, profile, trigger, buttonIcon, but
             <div><bdi>{name}</bdi><AccountUID key={profile.uid} uid={profile.uid} locale={locale} /></div>
           </div>
           <AccountShortcuts className={styles.item} items={shortcuts.items} external />
+          {profile.services && profile.services.start !== 'active' && (
+            <button className={styles.item} type="button" onClick={() => location.assign((locale === 'zh' ? '/zh' : '') + '/account/security')}>
+              {locale === 'zh' ? 'Start 服务受限 · 查看状态' : 'Start restricted · View status'}
+            </button>
+          )}
           <button className={styles.item} type="button" ref={account} onClick={() => { onOpenChange(false); onAccount() }}>
             <UserIcon size={17} aria-hidden="true" />{m.account}
           </button>

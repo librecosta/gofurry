@@ -21,8 +21,10 @@ import (
 	"github.com/rs/zerolog"
 )
 
-func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.GalleryConfig) {
+func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.GalleryConfig, webToken, assets string, state *platform.Valkey, logger zerolog.Logger) {
 	private := s.Private
+	admit, visitor, capacity := middleware.PublicReadLimit(state, "community", webToken, logger)
+	app.Post("/api/v1/community", admit, visitor, capacity, s.Community(webToken, assets))
 	app.Get("/api/v1/auth/login", private, s.Login)
 	app.Get(account.CallbackPath, private, s.Callback)
 	app.Post("/api/v1/auth/logout", private, s.Logout)
@@ -36,43 +38,51 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	app.Post("/api/v1/me/avatar/uploads", private, s.Avatar)
 	app.Post("/api/v1/me/avatar/uploads/:upload_id/complete", private, s.Avatar)
 	app.Delete("/api/v1/me/avatar", private, s.Avatar)
+	app.Get("/api/v1/me/profile", private, s.WithRead(account.Presentation))
+	app.Patch("/api/v1/me/profile", private, s.WithUser(account.SaveProfile))
+	const cover = "/api/v1/me/cover"
+	app.Post(cover+"/uploads", private, s.WithUser(s.CoverChange))
+	app.Post(cover+"/uploads/:upload_id/complete", private, s.WithUser(s.CoverChange))
+	app.Patch(cover, private, s.WithUser(s.CoverChange))
+	app.Delete(cover+"/:asset/:revision", private, s.WithUser(s.CoverChange))
+	app.Get(cover+"/:uid/:asset/:size", private, s.WithRead(account.OwnCover))
 
 	var uploader *gallery.Uploader
 	if config != nil && config.Storage != nil {
 		uploader = gallery.NewUploader(config)
 	}
-	app.Post("/api/v1/gallery/albums", private, s.WithUser(uploader.Collections))
-	app.Post("/api/v1/gallery/shares", private, s.WithUser(uploader.Collections))
+	app.Post("/api/v1/gallery/albums", private, s.WithUser(gallery.PermitWrite(uploader.Collections)))
+	app.Post("/api/v1/gallery/shares", private, s.WithUser(gallery.PermitWrite(uploader.Collections)))
 	const folders = "/api/v1/gallery/folders"
 	app.Get(folders, private, s.WithRead(uploader.List))
-	app.Post(folders, private, s.WithGalleryChange(gallery.Save))
-	app.Patch(folders+"/:id", private, s.WithGalleryChange(gallery.Save))
+	app.Post(folders, private, s.WithGalleryChange(gallery.PermitWrite(gallery.Save)))
+	app.Patch(folders+"/:id", private, s.WithGalleryChange(gallery.PermitWrite(gallery.Save)))
 	app.Delete(folders+"/:id", private, s.WithGalleryChange(uploader.Delete))
 
 	const uploads = "/api/v1/gallery/uploads"
 	app.Get("/api/v1/gallery/storage", private, s.WithUploadRead(uploader.Storage))
-	app.Post(uploads, private, s.WithGalleryStart(uploader.Start))
-	app.Post(uploads+"/:id/complete", private, s.WithGalleryChange(uploader.Complete))
+	app.Post(uploads, private, s.WithGalleryStart(gallery.PermitWrite(uploader.Start)))
+	app.Post(uploads+"/:id/complete", private, s.WithGalleryChange(gallery.PermitWrite(uploader.Complete)))
 	app.Get(uploads+"/:id", private, s.WithUploadRead(gallery.Intent))
 	app.Delete(uploads+"/:id", private, s.WithUser(gallery.Cancel))
 
 	const tags = "/api/v1/gallery/tags"
 	app.Get(tags, private, s.WithRead(gallery.Tags))
-	app.Post(tags, private, s.WithGalleryChange(gallery.Tags))
-	app.Patch(tags+"/:id", private, s.WithGalleryChange(gallery.Tags))
-	app.Delete(tags+"/:id", private, s.WithGalleryChange(gallery.Tags))
+	app.Post(tags, private, s.WithGalleryChange(gallery.PermitWrite(gallery.Tags)))
+	app.Patch(tags+"/:id", private, s.WithGalleryChange(gallery.PermitWrite(gallery.Tags)))
+	app.Delete(tags+"/:id", private, s.WithGalleryChange(gallery.PermitWrite(gallery.Tags)))
 
 	const images = "/api/v1/gallery/images"
 	app.Post(images+"/thumbnails", private, s.WithRead(uploader.Thumbnails))
 	app.Get(images+"/options", private, s.WithRead(uploader.Options))
-	app.Post(images+"/protection", private, s.WithGalleryChange(uploader.Protect))
-	app.Post(images+"/lifecycle", private, s.WithUser(uploader.Lifecycle))
+	app.Post(images+"/protection", private, s.WithGalleryChange(gallery.PermitWrite(uploader.Protect)))
+	app.Post(images+"/lifecycle", private, s.WithUser(gallery.PermitWrite(uploader.Lifecycle)))
 	app.Post(images+"/manifest", private, s.WithUser(uploader.Manifest))
-	app.Post(images+"/batch", private, s.WithGalleryChange(uploader.Batch))
+	app.Post(images+"/batch", private, s.WithGalleryChange(gallery.PermitWrite(uploader.Batch)))
 	app.Get(images, private, s.WithRead(uploader.Images))
 	app.Get(images+"/:id/access", private, s.WithRead(uploader.Image))
-	app.Patch(images+"/:id", private, s.WithGalleryChange(uploader.Image))
-	app.Delete(images+"/:id", private, s.WithGalleryChange(uploader.Image))
+	app.Patch(images+"/:id", private, s.WithGalleryChange(gallery.PermitWrite(uploader.Image)))
+	app.Delete(images+"/:id", private, s.WithGalleryChange(gallery.PermitWrite(uploader.Image)))
 }
 
 func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *platform.Valkey, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, showcase fiber.Handler, webReadToken string, logger zerolog.Logger) {

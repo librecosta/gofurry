@@ -20,9 +20,9 @@
 .progress { display: grid; gap: var(--space-8); }
 .progressCaption { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-8); }
 .progressValue { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.progressTrack, .progressFill { block-size: 4px; border-radius: var(--radius-full); }
+.progressTrack, .progressFill { block-size: var(--progress-height, 4px); border-radius: var(--radius-full); }
 .progressTrack { background: var(--divider); overflow: hidden; }
-.progressFill { background: var(--text-secondary); transition: width var(--motion-fast); }
+.progressFill { background: var(--progress-color, var(--text-secondary)); transition: width var(--motion-fast); }
 .spinner { display: inline-block; flex: none; vertical-align: middle; animation: spin 0.85s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }
 
@@ -73,4 +73,11 @@
   .progressTrack { forced-color-adjust: none; background: GrayText; }
   .progressFill { forced-color-adjust: none; background: Highlight; }
   .skeleton { forced-color-adjust: none; background: GrayText; }
+}
+
+.loadingRegion {
+  display: grid;
+  place-items: center;
+  min-block-size: 112px;
+  color: var(--text-secondary);
 }

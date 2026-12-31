@@ -67,12 +67,22 @@ func sameOriginFetch(c fiber.Ctx) bool {
 
 func (s *Service) Me(c fiber.Ctx) error {
 	if s.read(c, sessionCookie) == "" {
+		if scope := s.read(c, contentScopeCookie); scope != "" && scope[0] == 'u' {
+			s.contentScope(c, false, true)
+		}
 		return c.JSON(fiber.Map{"authenticated": false})
 	}
 	if !sameOriginFetch(c) {
 		return failure(c, 403, "invalid_origin")
 	}
-	return s.access(c, "", "", nil)
+	err := s.access(c, "", "", nil)
+	status := c.Response().StatusCode()
+	if status == 401 || status == 403 {
+		if scope := s.read(c, contentScopeCookie); scope == "" || scope[0] == 'u' {
+			s.contentScope(c, false, true)
+		}
+	}
+	return err
 }
 
 func decode(c fiber.Ctx, out any) bool {
@@ -144,6 +154,11 @@ func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction
 			}
 			return fiber.Map{"authenticated": false, "closure_at": a.CloseAt.Time.UTC(), "session_tag": tag}, nil
 		}
+		if name != "" || avatar != nil && !avatar.remove {
+			if err := editable(ctx, q, id); err != nil {
+				return nil, err
+			}
+		}
 		if avatar != nil {
 			u, err := q.LockAvatarUser(ctx, id)
 			if err != nil {
@@ -153,19 +168,37 @@ func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction
 			if !now.Before(decision.ValidUntil) {
 				return nil, errBusy
 			}
-			return s.avatars.change(ctx, q, u, *avatar, now)
+			out, err := s.avatars.change(ctx, q, u, *avatar, now)
+			if err == nil && avatar.receipt != "" && !avatar.remove && u.AvatarPrefix.String != avatarPrefix(u.Uid, avatar.id) {
+				err = requestPublication(c, ctx, q, id, true)
+			}
+			return out, err
 		}
 		u, err := q.GetUser(ctx, id)
 		if err != nil {
 			return nil, err
 		}
 		if name != "" {
+			if err = checkField(ctx, q, id, "name", name); err != nil {
+				return nil, err
+			}
 			u, err = rename(ctx, q, u, name)
 			if err != nil {
 				return nil, err
 			}
 		}
+		display, err := q.AccountDisplay(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if display.NameHidden {
+			u.DisplayName.Valid = false
+		}
+		if display.AvatarHidden {
+			u.AvatarPrefix.Valid = false
+		}
 		result := profile(u, time.Now())
+		result["services"] = display
 		result["identity_account_url"] = s.identityAccountURL
 		result["avatar"] = s.avatars.urls(u.AvatarPrefix)
 		result["session_tag"] = tag
@@ -370,10 +403,22 @@ func (s *Service) withSession(c fiber.Ctx, avatar *avatarAction, mode sessionMod
 	case err != nil:
 		return failure(c, 503, "account_unavailable")
 	}
+	if profile, ok := result.(fiber.Map); !closing && ok && profile["closure_at"] != nil {
+		s.contentScope(c, true, true)
+	}
 	if closing {
+		s.contentScope(c, false, true)
 		s.cookie(c, sessionCookie, "", time.Unix(1, 0))
 	} else {
 		s.cookie(c, sessionCookie, handle, row.ExpiresAt.Time)
+	}
+	if prefix, ok := c.Locals(publicationKey{}).(string); ok && s.avatars != nil {
+		if err := s.publishMedia(c.Context(), prefix); err != nil {
+			return failure(c, 503, "media_publication_pending")
+		}
+	}
+	if r, ok := result.(coverRead); ok {
+		return s.serveCover(c, r)
 	}
 	if result == nil {
 		return c.SendStatus(204)
@@ -384,6 +429,7 @@ func (s *Service) withSession(c fiber.Ctx, avatar *avatarAction, mode sessionMod
 func (s *Service) Logout(c fiber.Ctx) error {
 	handle := s.read(c, sessionCookie)
 	if handle == "" {
+		s.contentScope(c, false, true)
 		return c.SendStatus(204)
 	}
 	key := digest(handle)
@@ -396,6 +442,7 @@ func (s *Service) Logout(c fiber.Ctx) error {
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return failure(c, 503, "logout_unavailable")
 	}
+	s.contentScope(c, false, true)
 	s.cookie(c, sessionCookie, "", time.Unix(1, 0))
 	if err == nil {
 		_ = s.revoke(ctx, row)

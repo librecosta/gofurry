@@ -1,0 +1,22 @@
+.area { min-inline-size: 0; }
+.bar, .rating { display: grid; gap: var(--space-4); padding-block: var(--space-8); }
+.bar, .summary {
+  color: var(--text-secondary);
+  font: var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
+}
+.rating { font-weight: var(--type-ui-weight-emphasis); }
+.bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--page-background);
+}
+.bar [role='radiogroup'], .rating [role='radiogroup'] {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  inline-size: 100%;
+}
+.tags { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.area summary, .tags button { scroll-margin-block-start: 112px; }
+.summary { margin-block-end: var(--space-8); }
+.summary summary { cursor: pointer; color: var(--brand-ink); }

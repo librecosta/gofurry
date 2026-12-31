@@ -22,6 +22,11 @@ import (
 )
 
 type Operations struct {
+	AvatarBase string
+	Accounts   interface {
+		IndexProfileImage(context.Context, *dbgen.Queries, dbgen.ModerationImageRow, string) error
+		ProfilePreview(context.Context, dbgen.ModerationImageRow) ([]byte, error)
+	}
 	Content    *maincache.Store
 	Tickets    *support.Service
 	Showcase   showcase.Service

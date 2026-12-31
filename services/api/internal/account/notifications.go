@@ -12,6 +12,10 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
+func messageSource(name string) bool {
+	return slices.Contains([]string{"support", "submission", "community", "official", "system"}, name)
+}
+
 // Notifications uses the same session and lifecycle checks as other
 // private account operations. No client-supplied user identity is accepted.
 func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uuid.UUID) (any, error) {
@@ -41,20 +45,42 @@ func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uui
 		return jsontext.Value(b), err
 	}
 	var req struct {
-		Action        string      `json:"action"`
-		IDs           []uuid.UUID `json:"ids"`
-		Through       int64       `json:"through"`
-		Announcements *bool       `json:"announcements"`
-		Updates       *bool       `json:"updates"`
+		Source  string      `json:"source"`
+		Action  string      `json:"action"`
+		IDs     []uuid.UUID `json:"ids"`
+		Through int64       `json:"through"`
+		Field   string      `json:"field"`
+		Enabled *bool       `json:"enabled"`
 	}
 	if !c.Is("json") || len(c.Body()) > 8192 || json.Unmarshal(c.Body(), &req, json.RejectUnknownMembers(true)) != nil {
 		return nil, invalid
 	}
-	if req.Action == "preferences" {
-		if req.Announcements == nil || req.Updates == nil {
+	if slices.Contains([]string{"pin", "unpin", "mute", "unmute", "hide"}, req.Action) {
+		if !slices.Contains([]string{"support", "submission", "community"}, req.Source) || len(req.IDs) != 0 ||
+			(req.Action == "hide" && req.Through <= 0) || (req.Action != "hide" && req.Through != 0) {
 			return nil, invalid
 		}
-		return nil, q.SetInboxPreferences(ctx, dbgen.SetInboxPreferencesParams{Owner: owner, Announcements: *req.Announcements, Updates: *req.Updates})
+		n, err := q.SetMessageSource(ctx, dbgen.SetMessageSourceParams{Owner: owner, Source: req.Source, Command: req.Action, Through: req.Through})
+		if err != nil {
+			return nil, err
+		}
+		if n == 0 {
+			return nil, invalid
+		}
+		if req.Action != "hide" {
+			return nil, nil
+		}
+		// WithUser commits the hide boundary and the corresponding reads together.
+		req.Action = "read_all"
+	}
+	if req.Source != "" && (req.Action != "read_all" || !messageSource(req.Source)) {
+		return nil, invalid
+	}
+	if req.Action == "preferences" {
+		if req.Enabled == nil || (req.Field != "announcements" && req.Field != "updates") || !singlePreference(c.Body(), false) {
+			return nil, invalid
+		}
+		return nil, q.SetInboxPreferences(ctx, dbgen.SetInboxPreferencesParams{Owner: owner, Field: req.Field, Enabled: *req.Enabled})
 	}
 	switch req.Action {
 	case "read", "delete":
@@ -68,9 +94,24 @@ func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uui
 	default:
 		return nil, invalid
 	}
-	n, err := q.ChangeInbox(ctx, dbgen.ChangeInboxParams{Owner: owner, Remove: req.Action == "delete", Ids: req.IDs, Through: req.Through})
+	n, err := q.ChangeInbox(ctx, dbgen.ChangeInboxParams{Owner: owner, Remove: req.Action == "delete", Ids: req.IDs, Through: req.Through, Source: req.Source})
 	if err == nil && len(req.IDs) > 0 && n != int64(len(req.IDs)) {
 		return nil, fiber.NewError(404, "notification_not_found")
 	}
 	return nil, err
+}
+
+// Both decoders reject unknown members and duplicate keys. Exclude fields
+// belonging to other commands, including legacy multi-setting snapshots.
+func singlePreference(body []byte, localized bool) bool {
+	var fields map[string]jsontext.Value
+	if json.Unmarshal(body, &fields) != nil {
+		return false
+	}
+	for key := range fields {
+		if key != "action" && key != "field" && key != "enabled" && !(localized && key == "locale") {
+			return false
+		}
+	}
+	return true
 }

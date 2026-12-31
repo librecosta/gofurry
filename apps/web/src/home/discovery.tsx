@@ -1,91 +1,53 @@
+import { useState } from 'react'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
+import { CaretUpIcon } from '@phosphor-icons/react/dist/ssr/CaretUp'
+import { Button } from '../main/ui/actions'
 import { Link } from '@tanstack/react-router'
-import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
-import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import { entityPath } from '../catalog/public-path'
-import { GameCard } from '../games/game-card'
-import { displayCopy, gamePath, type EditorialLabel, type GameCardData } from '../games/data'
-import { text as gamesCopy } from '../games/messages'
+import { displayCopy } from '../games/data'
 import { localizedPath, type Locale } from '../locale-path'
 import { SectionHeader } from '../main/ui/editorial'
 import { SiteLogo } from '../navigation/cards'
 import { SiteOperatingBadge } from '../navigation/site-operating'
-import { directoryPath, type Card } from '../navigation/data'
+import type { Card } from '../navigation/data'
 import { categories, copy as sitesCopy } from '../navigation/messages'
 import styles from './discovery.module.scss'
 
-const copy = {
-  en: {
-    featuredSites: 'Featured Sites', featuredGames: 'Featured Games',
-    exploreSites: 'Explore sites', exploreGames: 'Explore games', interest: 'Explore More', sites: 'Sites',
-  },
-  zh: {
-    featuredSites: '精选网站', featuredGames: '精选游戏',
-    exploreSites: '探索网站', exploreGames: '探索游戏', interest: '探索更多', sites: '网站',
-  },
-}
-
-type DiscoveryContext = { locale: Locale }
-
-export function FeaturedDiscovery({ locale, sites, games }: DiscoveryContext & { sites: Card[]; games: GameCardData[] }) {
-  const labels = copy[locale]
-  if (!sites.length && !games.length) return null
-
-  return <div className={styles.featured} data-paired={Boolean(sites.length && games.length) || undefined}>
-    {sites.length > 0 && <section aria-labelledby="featured-sites">
-      <SectionHeader title={labels.featuredSites} id="featured-sites"
-        action={{ label: labels.exploreSites, href: localizedPath('/sites', locale), internal: true }} />
-      <ul className={styles.siteList} role="list">
-        {sites.map(site => {
-          const { name, summary, locale: language } = displayCopy(site, locale)
-          const category = site.primary_category ? categories[site.primary_category][locale] : sitesCopy[locale].uncategorized
-          return <li key={site.public_id}>
-            <Link className={styles.siteLink} to={entityPath('sites', site.public_id, site.slug, locale)} preload={false}>
-              <SiteLogo className={styles.siteLogo} name={name} locale={language} src={site.logo_url} />
-              <div className={styles.siteCopy}>
-                <h3 lang={language}>{name}</h3>
-                <p className={styles.category}>{category}</p>
-                <SiteOperatingBadge status={site.operating_status} locale={locale} compact />
-                {summary && <p lang={language} className={styles.summary}>{summary}</p>}
-              </div>
-            </Link>
-          </li>
-        })}
-      </ul>
-    </section>}
-    {games.length > 0 && <section aria-labelledby="featured-games">
-      <SectionHeader title={labels.featuredGames} id="featured-games"
-        action={{ label: labels.exploreGames, href: gamePath('home', locale), internal: true }} />
-      <ul className={styles.gameList} role="list">
-        {games.map(game => <li key={game.public_id}>
-          <GameCard game={game} locale={locale} />
-        </li>)}
-      </ul>
-    </section>}
-  </div>
-}
-
-export function ExploreMore({ locale, sites, games }: DiscoveryContext & { sites: EditorialLabel[]; games: EditorialLabel[] }) {
-  const labels = copy[locale]
-  if (!sites.length && !games.length) return null
-  return <section className={styles.interest} aria-labelledby="explore-more">
-    <SectionHeader title={labels.interest} id="explore-more" />
-    <div className={styles.interestRows}>
-      {sites.length > 0 && <div className={styles.interestRow}>
-        <h3><GlobeIcon size={16} aria-hidden="true" />{labels.sites}</h3>
-        <ul role="list">
-          {sites.map(({ code, name }) => <li key={code}>
-            <Link to={directoryPath(locale)} search={{ category: code }} preload={false}>{name}</Link>
-          </li>)}
-        </ul>
-      </div>}
-      {games.length > 0 && <div className={styles.interestRow}>
-        <h3><GameControllerIcon size={16} aria-hidden="true" />{gamesCopy[locale].home}</h3>
-        <ul role="list">
-          {games.map(({ code, name }) => <li key={code}>
-            <Link to={gamePath('directory', locale)} search={{ tag: code }} preload={false}>{name}</Link>
-          </li>)}
-        </ul>
-      </div>}
-    </div>
+export function FeaturedSites({ locale, sites }: { locale: Locale; sites: Card[] }) {
+  const [expanded, setExpanded] = useState(false)
+  if (!sites.length) return null
+  const Chevron = expanded ? CaretUpIcon : CaretDownIcon
+  const labels = locale === 'zh' ? ['展开全部精选网站', '收起精选网站'] : ['Show all featured sites', 'Show fewer sites']
+  return <section aria-labelledby="featured-sites">
+    <SectionHeader title={locale === 'zh' ? '精选网站' : 'Featured Sites'} id="featured-sites"
+      action={{ label: locale === 'zh' ? '探索网站' : 'Explore sites', href: localizedPath('/sites', locale), internal: true }} />
+    <ul id="featured-site-list" data-expanded={expanded} className={styles.siteList} role="list">
+      {sites.map(site => {
+        const { name, summary, locale: language } = displayCopy(site, locale)
+        const category = site.primary_category ? categories[site.primary_category][locale] : sitesCopy[locale].uncategorized
+        return <li key={site.public_id}>
+          <Link className={styles.siteLink} to={entityPath('sites', site.public_id, site.slug, locale)} preload={false}>
+            <SiteLogo className={styles.siteLogo} name={name} locale={language} src={site.logo_url} />
+            <div className={styles.siteCopy}>
+              <h3 lang={language}>{name}</h3>
+              <p className={styles.category}>{category}</p>
+              <SiteOperatingBadge status={site.operating_status} locale={locale} compact />
+              {summary && <p lang={language} className={styles.summary}>{summary}</p>}
+            </div>
+          </Link>
+        </li>
+      })}
+    </ul>
+    {sites.length > 6 && <Button variant="secondary" type="button" className={styles.toggle} aria-controls="featured-site-list"
+      aria-expanded={expanded} onClick={event => {
+        const button = event.currentTarget
+        const top = button.getBoundingClientRect().top
+        setExpanded(!expanded)
+        if (expanded) requestAnimationFrame(() => {
+          // A keyboard user can collapse immediately, while the focused button is below the viewport.
+          if (top < 0 || top + button.offsetHeight > window.innerHeight) button.scrollIntoView({ block: 'center' })
+          else window.scrollBy(0, button.getBoundingClientRect().top - top)
+        })
+      }}>{labels[expanded ? 1 : 0]}<Chevron size={16} aria-hidden /></Button>}
   </section>
 }

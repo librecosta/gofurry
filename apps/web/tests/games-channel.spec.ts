@@ -177,6 +177,7 @@ test('touch, dark, reduced motion, cover fallback and Start menu at 390px', asyn
     await expect(page.getByRole('link', { name: /Fox Signal/ }).locator('img')).toHaveCount(0)
     await page.getByRole('tab', { name: '策展视图', exact: true }).tap()
     await expect(page).toHaveURL(/view=editorial$/)
+    await expect(page.locator('[data-shape=editorial]').first()).toBeVisible()
   } finally {
     await context.close()
   }
@@ -199,25 +200,155 @@ test('market rankings share the four-page limit and reset cursors with each regi
   const panel = page.locator('section[aria-label="市场"]')
   await panel.scrollIntoViewIfNeeded()
   const next = panel.getByLabel('下一页')
-  const rows = panel.locator('ol')
-  await expect(rows.locator('li')).toHaveCount(15)
+  const rows = panel.locator('tbody tr')
+  const first = rows.first().locator('a > span[lang]')
+  const price = panel.getByRole('button', { name: '现价' })
+  await expect(rows).toHaveCount(15)
+  await expect(panel.locator('[aria-sort]')).toHaveText('折扣')
+  await expect(rows.first().locator('td')).toHaveText(['−50%', '¥20.00', '¥10.00'])
+  await expect(panel.locator('thead button')).toHaveCount(2)
   expect(requests[0].get('market')).toBe('cn')
   expect(requests[0].get('limit')).toBe('15')
   for (const start of [16, 31, 46]) {
     await next.click()
-    await expect(rows).toHaveAttribute('start', String(start))
+    await expect(first).toHaveText('Rank ' + start)
   }
   await expect(next).toBeDisabled()
-  await panel.getByText('低价', { exact: true }).click()
-  await expect(rows).toHaveAttribute('start', '1')
+  await price.press('Enter')
+  await expect(first).toHaveText('Rank 1')
+  expect(requests.at(-1)?.get('sort')).toBe('price')
+  await expect(panel.locator('[aria-sort]')).toHaveAttribute('aria-sort', 'descending')
+  await price.click()
+  await expect(panel.locator('[aria-sort]')).toHaveAttribute('aria-sort', 'ascending')
+  await expect(first).toHaveText('Rank 1')
   await next.click()
-  await expect(rows).toHaveAttribute('start', '16')
+  await expect(first).toHaveText('Rank 16')
   await panel.getByRole('combobox', { name: '价格区间' }).click()
   await page.getByRole('option', { name: /10.*15/ }).click()
-  await expect(rows).toHaveAttribute('start', '1')
+  await expect(first).toHaveText('Rank 1')
   expect(requests.at(-1)?.get('budget')).toBe('1500')
   await panel.getByRole('combobox', { name: '商店市场' }).click()
   await page.getByRole('option', { name: 'JP / JPY' }).click()
-  await expect(rows).toHaveAttribute('start', '1')
+  await expect(first).toHaveText('Rank 1')
   expect(Object.fromEntries(requests.at(-1)!)).toEqual({ locale: 'zh', limit: '15', sort: 'budget', budget: '50000', market: 'jp' })
+})
+
+test('player rankings compare samples, cancel obsolete sorts and keep the other panel independent', async ({ page }) => {
+  let resolvePeak!: () => void
+  const peak = new Promise<void>(resolve => { resolvePeak = resolve })
+  let marketRequests = 0
+  let averageRequests = 0
+  await page.route('**/api/v1/games/rankings/market?*', route => {
+    marketRequests++
+    return route.fulfill({ json: { items: [] } })
+  })
+  await page.route('**/api/v1/games/rankings/players?*', async route => {
+    const params = new URL(route.request().url()).searchParams
+    const sort = params.get('sort')
+    if (sort === 'peak_24h') await peak
+    if (sort === 'average_30d' && ++averageRequests === 1) return route.fulfill({ status: 503 })
+    return route.fulfill({ json: { items: [{
+      public_id: atlas, slug: 'atlas', localizations: [{ locale: 'en', name: sort + (params.get('after') ?? '') }],
+      latest: 0, observed_average_30d: 1256.25,
+    }], after: params.has('after') ? undefined : 'next' } })
+  })
+  await page.goto(sfw + '/games')
+  await expect(page.locator('[data-lane=trending] [data-ranked=true]')).toHaveCount(0)
+  const panel = page.locator('section[aria-label="Players"]')
+  await panel.scrollIntoViewIfNeeded()
+  const table = panel.getByRole('table')
+  await expect(table.locator('td')).toHaveText(['0', '—', '1,256.25'])
+  await page.locator('section[aria-label="Market"]').scrollIntoViewIfNeeded()
+  await expect(page.getByText('No qualifying Steam data.')).toBeVisible()
+  await panel.getByLabel('Next page').click()
+  await expect(table.locator('a > span[lang]')).toHaveText('latestnext')
+  const pending = page.waitForRequest(/rankings\/players\?.*sort=peak_24h/)
+  await table.getByRole('button', { name: '24-hour peak' }).click()
+  await pending
+  await expect(table.locator('tbody')).toHaveAttribute('aria-busy', 'true')
+  await table.getByRole('button', { name: '30-day average' }).press('Enter')
+  await panel.getByRole('button', { name: 'Retry' }).click()
+  resolvePeak()
+  await expect(table.locator('a > span[lang]')).toHaveText('average_30d')
+  await expect(table.locator('[aria-sort]')).toHaveText('30-day average')
+  expect(marketRequests).toBe(1)
+})
+
+test('directory tag roles move atomically and restore from history', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(sfw + '/zh/games/directory')
+  await expect(page.getByRole('button', { name: '偏好设置', exact: true })).toBeEnabled()
+  const sidebar = page.getByRole('complementary', { name: '筛选条件' })
+  const choice = (name: string) => sidebar.getByRole('radio', { name, exact: true })
+  const chip = (name: string) => sidebar.getByRole('button', { name, exact: true })
+  await expect(choice('任一')).toBeChecked()
+  await expect(sidebar.getByRole('radiogroup', { name: '内容分级' })).toHaveCount(0)
+  const requests: string[] = []
+  page.on('request', req => { if (req.url().includes('/_serverFn/')) requests.push(req.method()) })
+  await choice('排除').click()
+  await choice('任一').click()
+  await expect(choice('任一')).toBeChecked()
+  expect(requests).toEqual([])
+  await chip('冒险探索').click()
+  await chip('解谜').click()
+  await choice('必选').click()
+  await chip('兽人').click()
+  await choice('排除').click()
+  await chip('解谜').click()
+  await expect(page).toHaveURL(/\?tags=adventure&tags_all=anthro&tags_exclude=puzzle$/)
+  await expect(chip('解谜')).toHaveAttribute('data-match', 'exclude')
+  const summary = sidebar.locator('summary').filter({ hasText: '核心类型' })
+  await summary.click()
+  await expect(summary).toContainText('2')
+  await chip('兽人').click()
+  await expect(page).toHaveURL(/\?tags=adventure&tags_exclude=anthro%2Cpuzzle$/)
+  await expect(chip('解谜')).toBeHidden()
+  await chip('兽人').click()
+  await expect(page).toHaveURL(/\?tags=adventure&tags_exclude=puzzle$/)
+  await page.reload()
+  await expect(page.getByRole('button', { name: '偏好设置', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: /移除.*排除.*解谜/ }).click()
+  await expect(page).toHaveURL(/\?tags=adventure$/)
+  await page.goBack()
+  await expect(chip('解谜')).toHaveAttribute('data-match', 'exclude')
+  await page.goForward()
+  await expect(chip('解谜')).toHaveAttribute('data-match', 'none')
+  await page.getByRole('button', { name: '清除筛选' }).click()
+  await expect(page).toHaveURL(/\/games\/directory$/)
+})
+
+test('directory ratings only narrow a confirmed scope and shared links retain their tags', async ({ request }) => {
+  for (const [kind, tag] of [['games', 'adventure'], ['sites', 'forum']]) {
+    const directory = '/' + kind + '/directory'
+    const url = sfw + '/api/v1' + directory + '?locale=en&'
+    for (const query of ['rating=nsfw', 'rating=unknown', 'tags_all=nonexistent', 'tags=' + tag + '&tags_exclude=' + tag]) {
+      expect((await request.get(url + query)).status()).toBe(400)
+    }
+    const safe = await request.get(sfw + directory + '?tags=' + tag + '&rating=nsfw')
+    expect(safe.status()).toBe(200)
+    expect(new URL(safe.url()).search).toBe('?tags=' + tag)
+    expect(await safe.text()).not.toContain('aria-label="Content rating"')
+  }
+})
+
+test('genre navigation is shared without a visible header or legacy query', async ({ page, request }) => {
+  const channel = await (await request.get(api + '/discovery')).json()
+  await page.route('https://**', route => route.abort())
+  for (const path of ['/', '/games']) {
+    await page.goto(sfw + path)
+    const genres = page.getByRole('navigation', { name: 'Browse by Genre' })
+    const links = genres.getByRole('link')
+    await expect(links).toHaveCount(channel.genres.length)
+    for (const [index, genre] of channel.genres.entries()) {
+      await expect(links.nth(index)).toHaveAttribute('href', '/games/directory?tags=' + genre.code)
+    }
+    await expect(page.getByRole('heading', { name: 'Browse by Genre' })).toHaveCount(0)
+    if (path === '/games') {
+      const order = await page.locator('[data-lane=free], nav:has(a[href*="?tags="]), [data-lane=offer]')
+        .evaluateAll(nodes => nodes.map(node => node.getAttribute('data-lane') ?? 'genres'))
+      expect(order).toEqual([...(channel.free.length ? ['free'] : []), 'genres', ...(channel.offers.length ? ['offer'] : [])])
+      if (channel.upcoming.length) await expect(page.locator('[data-lane=upcoming] + div [data-advertisement]')).toHaveCount(1)
+    }
+    if (path === '/' && !channel.offers.length) await expect(page.locator('#offers-games')).toHaveCount(0)
+  }
 })

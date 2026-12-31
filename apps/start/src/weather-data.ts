@@ -1,6 +1,6 @@
 import type { Locale } from './preferences'
 
-// Keep only display data in browser memory, never the API's coordinates.
+// Keep only display data in browser snapshots, never the API's coordinates.
 export type WeatherData = {
   state: 'ready' | 'stale' | 'unavailable'
   city: { zh: string; en: string } | null

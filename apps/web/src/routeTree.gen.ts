@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as CommunityDataRouteImport } from './routes/community-data'
 import { Route as LivezRouteImport } from './routes/livez'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as ReadyzRouteImport } from './routes/readyz'
@@ -22,21 +23,34 @@ import { Route as SearchSuggestionsRouteImport } from './routes/search.suggestio
 import { Route as Char123LanguageChar125IndexRouteImport } from './routes/{-$language}.index'
 import { Route as Char123LanguageChar125InformationPageRouteImport } from './routes/{-$language}.$informationPage'
 import { Route as Char123LanguageChar125AccountRouteImport } from './routes/{-$language}.account'
+import { Route as Char123LanguageChar125ContributeRouteImport } from './routes/{-$language}.contribute'
+import { Route as Char123LanguageChar125ContributionsRouteImport } from './routes/{-$language}.contributions'
+import { Route as Char123LanguageChar125MyReviewsRouteImport } from './routes/{-$language}.my-reviews'
 import { Route as Char123LanguageChar125SearchRouteImport } from './routes/{-$language}.search'
+import { Route as Char123LanguageChar125SubmitRouteImport } from './routes/{-$language}.submit'
 import { Route as ApiV1AdvertisingRouteImport } from './routes/api.v1.advertising'
 import { Route as LabUiIndexRouteImport } from './routes/lab.ui.index'
 import { Route as LabUiMainRouteImport } from './routes/lab.ui.main'
+import { Route as Char123LanguageChar125AccountIndexRouteImport } from './routes/{-$language}.account.index'
+import { Route as Char123LanguageChar125AccountContributionsRouteImport } from './routes/{-$language}.account.contributions'
+import { Route as Char123LanguageChar125AccountPreferencesRouteImport } from './routes/{-$language}.account.preferences'
+import { Route as Char123LanguageChar125AccountProfileRouteImport } from './routes/{-$language}.account.profile'
+import { Route as Char123LanguageChar125AccountReviewsRouteImport } from './routes/{-$language}.account.reviews'
+import { Route as Char123LanguageChar125AccountSecurityRouteImport } from './routes/{-$language}.account.security'
 import { Route as Char123LanguageChar125AnnouncementsIndexRouteImport } from './routes/{-$language}.announcements.index'
 import { Route as Char123LanguageChar125AnnouncementsSlugRouteImport } from './routes/{-$language}.announcements.$slug'
 import { Route as Char123LanguageChar125ArticlesSlugRouteImport } from './routes/{-$language}.articles.$slug'
 import { Route as Char123LanguageChar125GamesIndexRouteImport } from './routes/{-$language}.games.index'
 import { Route as Char123LanguageChar125GamesCalendarRouteImport } from './routes/{-$language}.games.calendar'
 import { Route as Char123LanguageChar125GamesDirectoryRouteImport } from './routes/{-$language}.games.directory'
+import { Route as Char123LanguageChar125MessagesIndexRouteImport } from './routes/{-$language}.messages.index'
+import { Route as Char123LanguageChar125MessagesIdRouteImport } from './routes/{-$language}.messages.$id'
 import { Route as Char123LanguageChar125NotificationsIndexRouteImport } from './routes/{-$language}.notifications.index'
 import { Route as Char123LanguageChar125NotificationsIdRouteImport } from './routes/{-$language}.notifications.$id'
 import { Route as Char123LanguageChar125SitesIndexRouteImport } from './routes/{-$language}.sites.index'
 import { Route as Char123LanguageChar125SitesDirectoryRouteImport } from './routes/{-$language}.sites.directory'
 import { Route as Char123LanguageChar125SupportIndexRouteImport } from './routes/{-$language}.support.index'
+import { Route as Char123LanguageChar125UsersUidRouteImport } from './routes/{-$language}.users.$uid'
 import { Route as ApiV1AdvertisingInteractionsRouteImport } from './routes/api.v1.advertising.interactions'
 import { Route as ApiV1GamesCollectionsRouteImport } from './routes/api.v1.games.collections'
 import { Route as ApiV1GamesDirectoryRouteImport } from './routes/api.v1.games.directory'
@@ -47,6 +61,8 @@ import { Route as ApiV1SitesRandomRouteImport } from './routes/api.v1.sites.rand
 import { Route as ApiV1StartBackgroundsRouteImport } from './routes/api.v1.start.backgrounds'
 import { Route as ApiV1StartCitiesRouteImport } from './routes/api.v1.start.cities'
 import { Route as ApiV1StartWeatherRouteImport } from './routes/api.v1.start.weather'
+import { Route as Char123LanguageChar125AccountTicketsIndexRouteImport } from './routes/{-$language}.account.tickets.index'
+import { Route as Char123LanguageChar125AccountTicketsIdRouteImport } from './routes/{-$language}.account.tickets.$id'
 import { Route as Char123LanguageChar125GamesPublicIdChar123SlugChar125RouteImport } from './routes/{-$language}.games.$publicId.{-$slug}'
 import { Route as Char123LanguageChar125GamesCollectionsIndexRouteImport } from './routes/{-$language}.games.collections.index'
 import { Route as Char123LanguageChar125GamesYearbookChar123YearChar125RouteImport } from './routes/{-$language}.games.yearbook.{-$year}'
@@ -62,6 +78,11 @@ import { Route as ApiV1StartSearchSuggestionsRouteImport } from './routes/api.v1
 import { Route as Char123LanguageChar125GamesCollectionsPublicIdChar123SlugChar125RouteImport } from './routes/{-$language}.games.collections.$publicId.{-$slug}'
 import { Route as Char123LanguageChar125SitesPublicIdSlugYearbookYearRouteImport } from './routes/{-$language}.sites.$publicId.$slug.yearbook.$year'
 
+const CommunityDataRoute = CommunityDataRouteImport.update({
+  id: '/community-data',
+  path: '/community-data',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LivezRoute = LivezRouteImport.update({
   id: '/livez',
   path: '/livez',
@@ -130,10 +151,34 @@ const Char123LanguageChar125AccountRoute =
     path: '/{-$language}/account',
     getParentRoute: () => rootRouteImport,
   } as any)
+const Char123LanguageChar125ContributeRoute =
+  Char123LanguageChar125ContributeRouteImport.update({
+    id: '/{-$language}/contribute',
+    path: '/{-$language}/contribute',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LanguageChar125ContributionsRoute =
+  Char123LanguageChar125ContributionsRouteImport.update({
+    id: '/{-$language}/contributions',
+    path: '/{-$language}/contributions',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LanguageChar125MyReviewsRoute =
+  Char123LanguageChar125MyReviewsRouteImport.update({
+    id: '/{-$language}/my-reviews',
+    path: '/{-$language}/my-reviews',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const Char123LanguageChar125SearchRoute =
   Char123LanguageChar125SearchRouteImport.update({
     id: '/{-$language}/search',
     path: '/{-$language}/search',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LanguageChar125SubmitRoute =
+  Char123LanguageChar125SubmitRouteImport.update({
+    id: '/{-$language}/submit',
+    path: '/{-$language}/submit',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiV1AdvertisingRoute = ApiV1AdvertisingRouteImport.update({
@@ -151,6 +196,42 @@ const LabUiMainRoute = LabUiMainRouteImport.update({
   path: '/main',
   getParentRoute: () => LabUiRoute,
 } as any)
+const Char123LanguageChar125AccountIndexRoute =
+  Char123LanguageChar125AccountIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => Char123LanguageChar125AccountRoute,
+  } as any)
+const Char123LanguageChar125AccountContributionsRoute =
+  Char123LanguageChar125AccountContributionsRouteImport.update({
+    id: '/contributions',
+    path: '/contributions',
+    getParentRoute: () => Char123LanguageChar125AccountRoute,
+  } as any)
+const Char123LanguageChar125AccountPreferencesRoute =
+  Char123LanguageChar125AccountPreferencesRouteImport.update({
+    id: '/preferences',
+    path: '/preferences',
+    getParentRoute: () => Char123LanguageChar125AccountRoute,
+  } as any)
+const Char123LanguageChar125AccountProfileRoute =
+  Char123LanguageChar125AccountProfileRouteImport.update({
+    id: '/profile',
+    path: '/profile',
+    getParentRoute: () => Char123LanguageChar125AccountRoute,
+  } as any)
+const Char123LanguageChar125AccountReviewsRoute =
+  Char123LanguageChar125AccountReviewsRouteImport.update({
+    id: '/reviews',
+    path: '/reviews',
+    getParentRoute: () => Char123LanguageChar125AccountRoute,
+  } as any)
+const Char123LanguageChar125AccountSecurityRoute =
+  Char123LanguageChar125AccountSecurityRouteImport.update({
+    id: '/security',
+    path: '/security',
+    getParentRoute: () => Char123LanguageChar125AccountRoute,
+  } as any)
 const Char123LanguageChar125AnnouncementsIndexRoute =
   Char123LanguageChar125AnnouncementsIndexRouteImport.update({
     id: '/{-$language}/announcements/',
@@ -187,6 +268,18 @@ const Char123LanguageChar125GamesDirectoryRoute =
     path: '/{-$language}/games/directory',
     getParentRoute: () => rootRouteImport,
   } as any)
+const Char123LanguageChar125MessagesIndexRoute =
+  Char123LanguageChar125MessagesIndexRouteImport.update({
+    id: '/{-$language}/messages/',
+    path: '/{-$language}/messages/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LanguageChar125MessagesIdRoute =
+  Char123LanguageChar125MessagesIdRouteImport.update({
+    id: '/{-$language}/messages/$id',
+    path: '/{-$language}/messages/$id',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const Char123LanguageChar125NotificationsIndexRoute =
   Char123LanguageChar125NotificationsIndexRouteImport.update({
     id: '/{-$language}/notifications/',
@@ -215,6 +308,12 @@ const Char123LanguageChar125SupportIndexRoute =
   Char123LanguageChar125SupportIndexRouteImport.update({
     id: '/{-$language}/support/',
     path: '/{-$language}/support/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LanguageChar125UsersUidRoute =
+  Char123LanguageChar125UsersUidRouteImport.update({
+    id: '/{-$language}/users/$uid',
+    path: '/{-$language}/users/$uid',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiV1AdvertisingInteractionsRoute =
@@ -268,6 +367,18 @@ const ApiV1StartWeatherRoute = ApiV1StartWeatherRouteImport.update({
   path: '/api/v1/start/weather',
   getParentRoute: () => rootRouteImport,
 } as any)
+const Char123LanguageChar125AccountTicketsIndexRoute =
+  Char123LanguageChar125AccountTicketsIndexRouteImport.update({
+    id: '/tickets/',
+    path: '/tickets/',
+    getParentRoute: () => Char123LanguageChar125AccountRoute,
+  } as any)
+const Char123LanguageChar125AccountTicketsIdRoute =
+  Char123LanguageChar125AccountTicketsIdRouteImport.update({
+    id: '/tickets/$id',
+    path: '/tickets/$id',
+    getParentRoute: () => Char123LanguageChar125AccountRoute,
+  } as any)
 const Char123LanguageChar125GamesPublicIdChar123SlugChar125Route =
   Char123LanguageChar125GamesPublicIdChar123SlugChar125RouteImport.update({
     id: '/{-$language}/games/$publicId/{-$slug}',
@@ -353,6 +464,7 @@ const Char123LanguageChar125SitesPublicIdSlugYearbookYearRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
+  '/community-data': typeof CommunityDataRoute
   '/livez': typeof LivezRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/readyz': typeof ReadyzRoute
@@ -364,20 +476,33 @@ export interface FileRoutesByFullPath {
   '/s/$slug': typeof SSlugRoute
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
-  '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
+  '/{-$language}/account': typeof Char123LanguageChar125AccountRouteWithChildren
+  '/{-$language}/contribute': typeof Char123LanguageChar125ContributeRoute
+  '/{-$language}/contributions': typeof Char123LanguageChar125ContributionsRoute
+  '/{-$language}/my-reviews': typeof Char123LanguageChar125MyReviewsRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
+  '/{-$language}/submit': typeof Char123LanguageChar125SubmitRoute
   '/{-$language}/': typeof Char123LanguageChar125IndexRoute
   '/api/v1/advertising': typeof ApiV1AdvertisingRouteWithChildren
   '/lab/ui/main': typeof LabUiMainRoute
+  '/{-$language}/account/contributions': typeof Char123LanguageChar125AccountContributionsRoute
+  '/{-$language}/account/preferences': typeof Char123LanguageChar125AccountPreferencesRoute
+  '/{-$language}/account/profile': typeof Char123LanguageChar125AccountProfileRoute
+  '/{-$language}/account/reviews': typeof Char123LanguageChar125AccountReviewsRoute
+  '/{-$language}/account/security': typeof Char123LanguageChar125AccountSecurityRoute
   '/{-$language}/announcements/$slug': typeof Char123LanguageChar125AnnouncementsSlugRoute
   '/{-$language}/articles/$slug': typeof Char123LanguageChar125ArticlesSlugRoute
   '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
+  '/{-$language}/messages/$id': typeof Char123LanguageChar125MessagesIdRoute
   '/{-$language}/notifications/$id': typeof Char123LanguageChar125NotificationsIdRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
+  '/{-$language}/users/$uid': typeof Char123LanguageChar125UsersUidRoute
   '/lab/ui/': typeof LabUiIndexRoute
+  '/{-$language}/account/': typeof Char123LanguageChar125AccountIndexRoute
   '/{-$language}/announcements/': typeof Char123LanguageChar125AnnouncementsIndexRoute
   '/{-$language}/games/': typeof Char123LanguageChar125GamesIndexRoute
+  '/{-$language}/messages/': typeof Char123LanguageChar125MessagesIndexRoute
   '/{-$language}/notifications/': typeof Char123LanguageChar125NotificationsIndexRoute
   '/{-$language}/sites/': typeof Char123LanguageChar125SitesIndexRoute
   '/{-$language}/support/': typeof Char123LanguageChar125SupportIndexRoute
@@ -391,11 +516,13 @@ export interface FileRoutesByFullPath {
   '/api/v1/start/backgrounds': typeof ApiV1StartBackgroundsRouteWithChildren
   '/api/v1/start/cities': typeof ApiV1StartCitiesRouteWithChildren
   '/api/v1/start/weather': typeof ApiV1StartWeatherRoute
+  '/{-$language}/account/tickets/$id': typeof Char123LanguageChar125AccountTicketsIdRoute
   '/{-$language}/games/$publicId/{-$slug}': typeof Char123LanguageChar125GamesPublicIdChar123SlugChar125Route
   '/{-$language}/games/yearbook/{-$year}': typeof Char123LanguageChar125GamesYearbookChar123YearChar125Route
   '/{-$language}/sites/$publicId/{-$slug}': typeof Char123LanguageChar125SitesPublicIdChar123SlugChar125Route
   '/{-$language}/sites/yearbook/{-$year}': typeof Char123LanguageChar125SitesYearbookChar123YearChar125Route
   '/{-$language}/support/tickets/$id': typeof Char123LanguageChar125SupportTicketsIdRoute
+  '/{-$language}/account/tickets/': typeof Char123LanguageChar125AccountTicketsIndexRoute
   '/{-$language}/games/collections/': typeof Char123LanguageChar125GamesCollectionsIndexRoute
   '/{-$language}/support/tickets/': typeof Char123LanguageChar125SupportTicketsIndexRoute
   '/api/v1/$subject/$publicId/interactions': typeof ApiV1SubjectPublicIdInteractionsRoute
@@ -407,6 +534,7 @@ export interface FileRoutesByFullPath {
   '/{-$language}/sites/$publicId/$slug/yearbook/$year': typeof Char123LanguageChar125SitesPublicIdSlugYearbookYearRoute
 }
 export interface FileRoutesByTo {
+  '/community-data': typeof CommunityDataRoute
   '/livez': typeof LivezRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/readyz': typeof ReadyzRoute
@@ -417,20 +545,32 @@ export interface FileRoutesByTo {
   '/s/$slug': typeof SSlugRoute
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
-  '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
+  '/{-$language}/contribute': typeof Char123LanguageChar125ContributeRoute
+  '/{-$language}/contributions': typeof Char123LanguageChar125ContributionsRoute
+  '/{-$language}/my-reviews': typeof Char123LanguageChar125MyReviewsRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
+  '/{-$language}/submit': typeof Char123LanguageChar125SubmitRoute
   '/{-$language}': typeof Char123LanguageChar125IndexRoute
   '/api/v1/advertising': typeof ApiV1AdvertisingRouteWithChildren
   '/lab/ui/main': typeof LabUiMainRoute
+  '/{-$language}/account/contributions': typeof Char123LanguageChar125AccountContributionsRoute
+  '/{-$language}/account/preferences': typeof Char123LanguageChar125AccountPreferencesRoute
+  '/{-$language}/account/profile': typeof Char123LanguageChar125AccountProfileRoute
+  '/{-$language}/account/reviews': typeof Char123LanguageChar125AccountReviewsRoute
+  '/{-$language}/account/security': typeof Char123LanguageChar125AccountSecurityRoute
   '/{-$language}/announcements/$slug': typeof Char123LanguageChar125AnnouncementsSlugRoute
   '/{-$language}/articles/$slug': typeof Char123LanguageChar125ArticlesSlugRoute
   '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
+  '/{-$language}/messages/$id': typeof Char123LanguageChar125MessagesIdRoute
   '/{-$language}/notifications/$id': typeof Char123LanguageChar125NotificationsIdRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
+  '/{-$language}/users/$uid': typeof Char123LanguageChar125UsersUidRoute
   '/lab/ui': typeof LabUiIndexRoute
+  '/{-$language}/account': typeof Char123LanguageChar125AccountIndexRoute
   '/{-$language}/announcements': typeof Char123LanguageChar125AnnouncementsIndexRoute
   '/{-$language}/games': typeof Char123LanguageChar125GamesIndexRoute
+  '/{-$language}/messages': typeof Char123LanguageChar125MessagesIndexRoute
   '/{-$language}/notifications': typeof Char123LanguageChar125NotificationsIndexRoute
   '/{-$language}/sites': typeof Char123LanguageChar125SitesIndexRoute
   '/{-$language}/support': typeof Char123LanguageChar125SupportIndexRoute
@@ -444,11 +584,13 @@ export interface FileRoutesByTo {
   '/api/v1/start/backgrounds': typeof ApiV1StartBackgroundsRouteWithChildren
   '/api/v1/start/cities': typeof ApiV1StartCitiesRouteWithChildren
   '/api/v1/start/weather': typeof ApiV1StartWeatherRoute
+  '/{-$language}/account/tickets/$id': typeof Char123LanguageChar125AccountTicketsIdRoute
   '/{-$language}/games/$publicId/{-$slug}': typeof Char123LanguageChar125GamesPublicIdChar123SlugChar125Route
   '/{-$language}/games/yearbook/{-$year}': typeof Char123LanguageChar125GamesYearbookChar123YearChar125Route
   '/{-$language}/sites/$publicId/{-$slug}': typeof Char123LanguageChar125SitesPublicIdChar123SlugChar125Route
   '/{-$language}/sites/yearbook/{-$year}': typeof Char123LanguageChar125SitesYearbookChar123YearChar125Route
   '/{-$language}/support/tickets/$id': typeof Char123LanguageChar125SupportTicketsIdRoute
+  '/{-$language}/account/tickets': typeof Char123LanguageChar125AccountTicketsIndexRoute
   '/{-$language}/games/collections': typeof Char123LanguageChar125GamesCollectionsIndexRoute
   '/{-$language}/support/tickets': typeof Char123LanguageChar125SupportTicketsIndexRoute
   '/api/v1/$subject/$publicId/interactions': typeof ApiV1SubjectPublicIdInteractionsRoute
@@ -461,6 +603,7 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/community-data': typeof CommunityDataRoute
   '/livez': typeof LivezRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/readyz': typeof ReadyzRoute
@@ -472,20 +615,33 @@ export interface FileRoutesById {
   '/s/$slug': typeof SSlugRoute
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
-  '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
+  '/{-$language}/account': typeof Char123LanguageChar125AccountRouteWithChildren
+  '/{-$language}/contribute': typeof Char123LanguageChar125ContributeRoute
+  '/{-$language}/contributions': typeof Char123LanguageChar125ContributionsRoute
+  '/{-$language}/my-reviews': typeof Char123LanguageChar125MyReviewsRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
+  '/{-$language}/submit': typeof Char123LanguageChar125SubmitRoute
   '/{-$language}/': typeof Char123LanguageChar125IndexRoute
   '/api/v1/advertising': typeof ApiV1AdvertisingRouteWithChildren
   '/lab/ui/main': typeof LabUiMainRoute
+  '/{-$language}/account/contributions': typeof Char123LanguageChar125AccountContributionsRoute
+  '/{-$language}/account/preferences': typeof Char123LanguageChar125AccountPreferencesRoute
+  '/{-$language}/account/profile': typeof Char123LanguageChar125AccountProfileRoute
+  '/{-$language}/account/reviews': typeof Char123LanguageChar125AccountReviewsRoute
+  '/{-$language}/account/security': typeof Char123LanguageChar125AccountSecurityRoute
   '/{-$language}/announcements/$slug': typeof Char123LanguageChar125AnnouncementsSlugRoute
   '/{-$language}/articles/$slug': typeof Char123LanguageChar125ArticlesSlugRoute
   '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
+  '/{-$language}/messages/$id': typeof Char123LanguageChar125MessagesIdRoute
   '/{-$language}/notifications/$id': typeof Char123LanguageChar125NotificationsIdRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
+  '/{-$language}/users/$uid': typeof Char123LanguageChar125UsersUidRoute
   '/lab/ui/': typeof LabUiIndexRoute
+  '/{-$language}/account/': typeof Char123LanguageChar125AccountIndexRoute
   '/{-$language}/announcements/': typeof Char123LanguageChar125AnnouncementsIndexRoute
   '/{-$language}/games/': typeof Char123LanguageChar125GamesIndexRoute
+  '/{-$language}/messages/': typeof Char123LanguageChar125MessagesIndexRoute
   '/{-$language}/notifications/': typeof Char123LanguageChar125NotificationsIndexRoute
   '/{-$language}/sites/': typeof Char123LanguageChar125SitesIndexRoute
   '/{-$language}/support/': typeof Char123LanguageChar125SupportIndexRoute
@@ -499,11 +655,13 @@ export interface FileRoutesById {
   '/api/v1/start/backgrounds': typeof ApiV1StartBackgroundsRouteWithChildren
   '/api/v1/start/cities': typeof ApiV1StartCitiesRouteWithChildren
   '/api/v1/start/weather': typeof ApiV1StartWeatherRoute
+  '/{-$language}/account/tickets/$id': typeof Char123LanguageChar125AccountTicketsIdRoute
   '/{-$language}/games/$publicId/{-$slug}': typeof Char123LanguageChar125GamesPublicIdChar123SlugChar125Route
   '/{-$language}/games/yearbook/{-$year}': typeof Char123LanguageChar125GamesYearbookChar123YearChar125Route
   '/{-$language}/sites/$publicId/{-$slug}': typeof Char123LanguageChar125SitesPublicIdChar123SlugChar125Route
   '/{-$language}/sites/yearbook/{-$year}': typeof Char123LanguageChar125SitesYearbookChar123YearChar125Route
   '/{-$language}/support/tickets/$id': typeof Char123LanguageChar125SupportTicketsIdRoute
+  '/{-$language}/account/tickets/': typeof Char123LanguageChar125AccountTicketsIndexRoute
   '/{-$language}/games/collections/': typeof Char123LanguageChar125GamesCollectionsIndexRoute
   '/{-$language}/support/tickets/': typeof Char123LanguageChar125SupportTicketsIndexRoute
   '/api/v1/$subject/$publicId/interactions': typeof ApiV1SubjectPublicIdInteractionsRoute
@@ -517,6 +675,7 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/community-data'
     | '/livez'
     | '/llms.txt'
     | '/readyz'
@@ -529,19 +688,32 @@ export interface FileRouteTypes {
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
     | '/{-$language}/account'
+    | '/{-$language}/contribute'
+    | '/{-$language}/contributions'
+    | '/{-$language}/my-reviews'
     | '/{-$language}/search'
+    | '/{-$language}/submit'
     | '/{-$language}/'
     | '/api/v1/advertising'
     | '/lab/ui/main'
+    | '/{-$language}/account/contributions'
+    | '/{-$language}/account/preferences'
+    | '/{-$language}/account/profile'
+    | '/{-$language}/account/reviews'
+    | '/{-$language}/account/security'
     | '/{-$language}/announcements/$slug'
     | '/{-$language}/articles/$slug'
     | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
+    | '/{-$language}/messages/$id'
     | '/{-$language}/notifications/$id'
     | '/{-$language}/sites/directory'
+    | '/{-$language}/users/$uid'
     | '/lab/ui/'
+    | '/{-$language}/account/'
     | '/{-$language}/announcements/'
     | '/{-$language}/games/'
+    | '/{-$language}/messages/'
     | '/{-$language}/notifications/'
     | '/{-$language}/sites/'
     | '/{-$language}/support/'
@@ -555,11 +727,13 @@ export interface FileRouteTypes {
     | '/api/v1/start/backgrounds'
     | '/api/v1/start/cities'
     | '/api/v1/start/weather'
+    | '/{-$language}/account/tickets/$id'
     | '/{-$language}/games/$publicId/{-$slug}'
     | '/{-$language}/games/yearbook/{-$year}'
     | '/{-$language}/sites/$publicId/{-$slug}'
     | '/{-$language}/sites/yearbook/{-$year}'
     | '/{-$language}/support/tickets/$id'
+    | '/{-$language}/account/tickets/'
     | '/{-$language}/games/collections/'
     | '/{-$language}/support/tickets/'
     | '/api/v1/$subject/$publicId/interactions'
@@ -571,6 +745,7 @@ export interface FileRouteTypes {
     | '/{-$language}/sites/$publicId/$slug/yearbook/$year'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/community-data'
     | '/livez'
     | '/llms.txt'
     | '/readyz'
@@ -581,20 +756,32 @@ export interface FileRouteTypes {
     | '/s/$slug'
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
-    | '/{-$language}/account'
+    | '/{-$language}/contribute'
+    | '/{-$language}/contributions'
+    | '/{-$language}/my-reviews'
     | '/{-$language}/search'
+    | '/{-$language}/submit'
     | '/{-$language}'
     | '/api/v1/advertising'
     | '/lab/ui/main'
+    | '/{-$language}/account/contributions'
+    | '/{-$language}/account/preferences'
+    | '/{-$language}/account/profile'
+    | '/{-$language}/account/reviews'
+    | '/{-$language}/account/security'
     | '/{-$language}/announcements/$slug'
     | '/{-$language}/articles/$slug'
     | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
+    | '/{-$language}/messages/$id'
     | '/{-$language}/notifications/$id'
     | '/{-$language}/sites/directory'
+    | '/{-$language}/users/$uid'
     | '/lab/ui'
+    | '/{-$language}/account'
     | '/{-$language}/announcements'
     | '/{-$language}/games'
+    | '/{-$language}/messages'
     | '/{-$language}/notifications'
     | '/{-$language}/sites'
     | '/{-$language}/support'
@@ -608,11 +795,13 @@ export interface FileRouteTypes {
     | '/api/v1/start/backgrounds'
     | '/api/v1/start/cities'
     | '/api/v1/start/weather'
+    | '/{-$language}/account/tickets/$id'
     | '/{-$language}/games/$publicId/{-$slug}'
     | '/{-$language}/games/yearbook/{-$year}'
     | '/{-$language}/sites/$publicId/{-$slug}'
     | '/{-$language}/sites/yearbook/{-$year}'
     | '/{-$language}/support/tickets/$id'
+    | '/{-$language}/account/tickets'
     | '/{-$language}/games/collections'
     | '/{-$language}/support/tickets'
     | '/api/v1/$subject/$publicId/interactions'
@@ -624,6 +813,7 @@ export interface FileRouteTypes {
     | '/{-$language}/sites/$publicId/$slug/yearbook/$year'
   id:
     | '__root__'
+    | '/community-data'
     | '/livez'
     | '/llms.txt'
     | '/readyz'
@@ -636,19 +826,32 @@ export interface FileRouteTypes {
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
     | '/{-$language}/account'
+    | '/{-$language}/contribute'
+    | '/{-$language}/contributions'
+    | '/{-$language}/my-reviews'
     | '/{-$language}/search'
+    | '/{-$language}/submit'
     | '/{-$language}/'
     | '/api/v1/advertising'
     | '/lab/ui/main'
+    | '/{-$language}/account/contributions'
+    | '/{-$language}/account/preferences'
+    | '/{-$language}/account/profile'
+    | '/{-$language}/account/reviews'
+    | '/{-$language}/account/security'
     | '/{-$language}/announcements/$slug'
     | '/{-$language}/articles/$slug'
     | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
+    | '/{-$language}/messages/$id'
     | '/{-$language}/notifications/$id'
     | '/{-$language}/sites/directory'
+    | '/{-$language}/users/$uid'
     | '/lab/ui/'
+    | '/{-$language}/account/'
     | '/{-$language}/announcements/'
     | '/{-$language}/games/'
+    | '/{-$language}/messages/'
     | '/{-$language}/notifications/'
     | '/{-$language}/sites/'
     | '/{-$language}/support/'
@@ -662,11 +865,13 @@ export interface FileRouteTypes {
     | '/api/v1/start/backgrounds'
     | '/api/v1/start/cities'
     | '/api/v1/start/weather'
+    | '/{-$language}/account/tickets/$id'
     | '/{-$language}/games/$publicId/{-$slug}'
     | '/{-$language}/games/yearbook/{-$year}'
     | '/{-$language}/sites/$publicId/{-$slug}'
     | '/{-$language}/sites/yearbook/{-$year}'
     | '/{-$language}/support/tickets/$id'
+    | '/{-$language}/account/tickets/'
     | '/{-$language}/games/collections/'
     | '/{-$language}/support/tickets/'
     | '/api/v1/$subject/$publicId/interactions'
@@ -679,6 +884,7 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  CommunityDataRoute: typeof CommunityDataRoute
   LivezRoute: typeof LivezRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
   ReadyzRoute: typeof ReadyzRoute
@@ -690,18 +896,25 @@ export interface RootRouteChildren {
   SSlugRoute: typeof SSlugRoute
   SearchSuggestionsRoute: typeof SearchSuggestionsRoute
   Char123LanguageChar125InformationPageRoute: typeof Char123LanguageChar125InformationPageRoute
-  Char123LanguageChar125AccountRoute: typeof Char123LanguageChar125AccountRoute
+  Char123LanguageChar125AccountRoute: typeof Char123LanguageChar125AccountRouteWithChildren
+  Char123LanguageChar125ContributeRoute: typeof Char123LanguageChar125ContributeRoute
+  Char123LanguageChar125ContributionsRoute: typeof Char123LanguageChar125ContributionsRoute
+  Char123LanguageChar125MyReviewsRoute: typeof Char123LanguageChar125MyReviewsRoute
   Char123LanguageChar125SearchRoute: typeof Char123LanguageChar125SearchRoute
+  Char123LanguageChar125SubmitRoute: typeof Char123LanguageChar125SubmitRoute
   Char123LanguageChar125IndexRoute: typeof Char123LanguageChar125IndexRoute
   ApiV1AdvertisingRoute: typeof ApiV1AdvertisingRouteWithChildren
   Char123LanguageChar125AnnouncementsSlugRoute: typeof Char123LanguageChar125AnnouncementsSlugRoute
   Char123LanguageChar125ArticlesSlugRoute: typeof Char123LanguageChar125ArticlesSlugRoute
   Char123LanguageChar125GamesCalendarRoute: typeof Char123LanguageChar125GamesCalendarRoute
   Char123LanguageChar125GamesDirectoryRoute: typeof Char123LanguageChar125GamesDirectoryRoute
+  Char123LanguageChar125MessagesIdRoute: typeof Char123LanguageChar125MessagesIdRoute
   Char123LanguageChar125NotificationsIdRoute: typeof Char123LanguageChar125NotificationsIdRoute
   Char123LanguageChar125SitesDirectoryRoute: typeof Char123LanguageChar125SitesDirectoryRoute
+  Char123LanguageChar125UsersUidRoute: typeof Char123LanguageChar125UsersUidRoute
   Char123LanguageChar125AnnouncementsIndexRoute: typeof Char123LanguageChar125AnnouncementsIndexRoute
   Char123LanguageChar125GamesIndexRoute: typeof Char123LanguageChar125GamesIndexRoute
+  Char123LanguageChar125MessagesIndexRoute: typeof Char123LanguageChar125MessagesIndexRoute
   Char123LanguageChar125NotificationsIndexRoute: typeof Char123LanguageChar125NotificationsIndexRoute
   Char123LanguageChar125SitesIndexRoute: typeof Char123LanguageChar125SitesIndexRoute
   Char123LanguageChar125SupportIndexRoute: typeof Char123LanguageChar125SupportIndexRoute
@@ -730,6 +943,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/community-data': {
+      id: '/community-data'
+      path: '/community-data'
+      fullPath: '/community-data'
+      preLoaderRoute: typeof CommunityDataRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/livez': {
       id: '/livez'
       path: '/livez'
@@ -821,11 +1041,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char123LanguageChar125AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/{-$language}/contribute': {
+      id: '/{-$language}/contribute'
+      path: '/{-$language}/contribute'
+      fullPath: '/{-$language}/contribute'
+      preLoaderRoute: typeof Char123LanguageChar125ContributeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$language}/contributions': {
+      id: '/{-$language}/contributions'
+      path: '/{-$language}/contributions'
+      fullPath: '/{-$language}/contributions'
+      preLoaderRoute: typeof Char123LanguageChar125ContributionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$language}/my-reviews': {
+      id: '/{-$language}/my-reviews'
+      path: '/{-$language}/my-reviews'
+      fullPath: '/{-$language}/my-reviews'
+      preLoaderRoute: typeof Char123LanguageChar125MyReviewsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/{-$language}/search': {
       id: '/{-$language}/search'
       path: '/{-$language}/search'
       fullPath: '/{-$language}/search'
       preLoaderRoute: typeof Char123LanguageChar125SearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$language}/submit': {
+      id: '/{-$language}/submit'
+      path: '/{-$language}/submit'
+      fullPath: '/{-$language}/submit'
+      preLoaderRoute: typeof Char123LanguageChar125SubmitRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/advertising': {
@@ -848,6 +1096,48 @@ declare module '@tanstack/react-router' {
       fullPath: '/lab/ui/main'
       preLoaderRoute: typeof LabUiMainRouteImport
       parentRoute: typeof LabUiRoute
+    }
+    '/{-$language}/account/': {
+      id: '/{-$language}/account/'
+      path: '/'
+      fullPath: '/{-$language}/account/'
+      preLoaderRoute: typeof Char123LanguageChar125AccountIndexRouteImport
+      parentRoute: typeof Char123LanguageChar125AccountRoute
+    }
+    '/{-$language}/account/contributions': {
+      id: '/{-$language}/account/contributions'
+      path: '/contributions'
+      fullPath: '/{-$language}/account/contributions'
+      preLoaderRoute: typeof Char123LanguageChar125AccountContributionsRouteImport
+      parentRoute: typeof Char123LanguageChar125AccountRoute
+    }
+    '/{-$language}/account/preferences': {
+      id: '/{-$language}/account/preferences'
+      path: '/preferences'
+      fullPath: '/{-$language}/account/preferences'
+      preLoaderRoute: typeof Char123LanguageChar125AccountPreferencesRouteImport
+      parentRoute: typeof Char123LanguageChar125AccountRoute
+    }
+    '/{-$language}/account/profile': {
+      id: '/{-$language}/account/profile'
+      path: '/profile'
+      fullPath: '/{-$language}/account/profile'
+      preLoaderRoute: typeof Char123LanguageChar125AccountProfileRouteImport
+      parentRoute: typeof Char123LanguageChar125AccountRoute
+    }
+    '/{-$language}/account/reviews': {
+      id: '/{-$language}/account/reviews'
+      path: '/reviews'
+      fullPath: '/{-$language}/account/reviews'
+      preLoaderRoute: typeof Char123LanguageChar125AccountReviewsRouteImport
+      parentRoute: typeof Char123LanguageChar125AccountRoute
+    }
+    '/{-$language}/account/security': {
+      id: '/{-$language}/account/security'
+      path: '/security'
+      fullPath: '/{-$language}/account/security'
+      preLoaderRoute: typeof Char123LanguageChar125AccountSecurityRouteImport
+      parentRoute: typeof Char123LanguageChar125AccountRoute
     }
     '/{-$language}/announcements/': {
       id: '/{-$language}/announcements/'
@@ -891,6 +1181,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char123LanguageChar125GamesDirectoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/{-$language}/messages/': {
+      id: '/{-$language}/messages/'
+      path: '/{-$language}/messages'
+      fullPath: '/{-$language}/messages/'
+      preLoaderRoute: typeof Char123LanguageChar125MessagesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$language}/messages/$id': {
+      id: '/{-$language}/messages/$id'
+      path: '/{-$language}/messages/$id'
+      fullPath: '/{-$language}/messages/$id'
+      preLoaderRoute: typeof Char123LanguageChar125MessagesIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/{-$language}/notifications/': {
       id: '/{-$language}/notifications/'
       path: '/{-$language}/notifications'
@@ -924,6 +1228,13 @@ declare module '@tanstack/react-router' {
       path: '/{-$language}/support'
       fullPath: '/{-$language}/support/'
       preLoaderRoute: typeof Char123LanguageChar125SupportIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$language}/users/$uid': {
+      id: '/{-$language}/users/$uid'
+      path: '/{-$language}/users/$uid'
+      fullPath: '/{-$language}/users/$uid'
+      preLoaderRoute: typeof Char123LanguageChar125UsersUidRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/advertising/interactions': {
@@ -995,6 +1306,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/v1/start/weather'
       preLoaderRoute: typeof ApiV1StartWeatherRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/{-$language}/account/tickets/': {
+      id: '/{-$language}/account/tickets/'
+      path: '/tickets'
+      fullPath: '/{-$language}/account/tickets/'
+      preLoaderRoute: typeof Char123LanguageChar125AccountTicketsIndexRouteImport
+      parentRoute: typeof Char123LanguageChar125AccountRoute
+    }
+    '/{-$language}/account/tickets/$id': {
+      id: '/{-$language}/account/tickets/$id'
+      path: '/tickets/$id'
+      fullPath: '/{-$language}/account/tickets/$id'
+      preLoaderRoute: typeof Char123LanguageChar125AccountTicketsIdRouteImport
+      parentRoute: typeof Char123LanguageChar125AccountRoute
     }
     '/{-$language}/games/$publicId/{-$slug}': {
       id: '/{-$language}/games/$publicId/{-$slug}'
@@ -1109,6 +1434,42 @@ const LabUiRouteChildren: LabUiRouteChildren = {
 
 const LabUiRouteWithChildren = LabUiRoute._addFileChildren(LabUiRouteChildren)
 
+interface Char123LanguageChar125AccountRouteChildren {
+  Char123LanguageChar125AccountContributionsRoute: typeof Char123LanguageChar125AccountContributionsRoute
+  Char123LanguageChar125AccountPreferencesRoute: typeof Char123LanguageChar125AccountPreferencesRoute
+  Char123LanguageChar125AccountProfileRoute: typeof Char123LanguageChar125AccountProfileRoute
+  Char123LanguageChar125AccountReviewsRoute: typeof Char123LanguageChar125AccountReviewsRoute
+  Char123LanguageChar125AccountSecurityRoute: typeof Char123LanguageChar125AccountSecurityRoute
+  Char123LanguageChar125AccountIndexRoute: typeof Char123LanguageChar125AccountIndexRoute
+  Char123LanguageChar125AccountTicketsIdRoute: typeof Char123LanguageChar125AccountTicketsIdRoute
+  Char123LanguageChar125AccountTicketsIndexRoute: typeof Char123LanguageChar125AccountTicketsIndexRoute
+}
+
+const Char123LanguageChar125AccountRouteChildren: Char123LanguageChar125AccountRouteChildren =
+  {
+    Char123LanguageChar125AccountContributionsRoute:
+      Char123LanguageChar125AccountContributionsRoute,
+    Char123LanguageChar125AccountPreferencesRoute:
+      Char123LanguageChar125AccountPreferencesRoute,
+    Char123LanguageChar125AccountProfileRoute:
+      Char123LanguageChar125AccountProfileRoute,
+    Char123LanguageChar125AccountReviewsRoute:
+      Char123LanguageChar125AccountReviewsRoute,
+    Char123LanguageChar125AccountSecurityRoute:
+      Char123LanguageChar125AccountSecurityRoute,
+    Char123LanguageChar125AccountIndexRoute:
+      Char123LanguageChar125AccountIndexRoute,
+    Char123LanguageChar125AccountTicketsIdRoute:
+      Char123LanguageChar125AccountTicketsIdRoute,
+    Char123LanguageChar125AccountTicketsIndexRoute:
+      Char123LanguageChar125AccountTicketsIndexRoute,
+  }
+
+const Char123LanguageChar125AccountRouteWithChildren =
+  Char123LanguageChar125AccountRoute._addFileChildren(
+    Char123LanguageChar125AccountRouteChildren,
+  )
+
 interface ApiV1AdvertisingRouteChildren {
   ApiV1AdvertisingInteractionsRoute: typeof ApiV1AdvertisingInteractionsRoute
 }
@@ -1145,6 +1506,7 @@ const ApiV1StartCitiesRouteWithChildren =
   ApiV1StartCitiesRoute._addFileChildren(ApiV1StartCitiesRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
+  CommunityDataRoute: CommunityDataRoute,
   LivezRoute: LivezRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
   ReadyzRoute: ReadyzRoute,
@@ -1157,8 +1519,14 @@ const rootRouteChildren: RootRouteChildren = {
   SearchSuggestionsRoute: SearchSuggestionsRoute,
   Char123LanguageChar125InformationPageRoute:
     Char123LanguageChar125InformationPageRoute,
-  Char123LanguageChar125AccountRoute: Char123LanguageChar125AccountRoute,
+  Char123LanguageChar125AccountRoute:
+    Char123LanguageChar125AccountRouteWithChildren,
+  Char123LanguageChar125ContributeRoute: Char123LanguageChar125ContributeRoute,
+  Char123LanguageChar125ContributionsRoute:
+    Char123LanguageChar125ContributionsRoute,
+  Char123LanguageChar125MyReviewsRoute: Char123LanguageChar125MyReviewsRoute,
   Char123LanguageChar125SearchRoute: Char123LanguageChar125SearchRoute,
+  Char123LanguageChar125SubmitRoute: Char123LanguageChar125SubmitRoute,
   Char123LanguageChar125IndexRoute: Char123LanguageChar125IndexRoute,
   ApiV1AdvertisingRoute: ApiV1AdvertisingRouteWithChildren,
   Char123LanguageChar125AnnouncementsSlugRoute:
@@ -1169,13 +1537,17 @@ const rootRouteChildren: RootRouteChildren = {
     Char123LanguageChar125GamesCalendarRoute,
   Char123LanguageChar125GamesDirectoryRoute:
     Char123LanguageChar125GamesDirectoryRoute,
+  Char123LanguageChar125MessagesIdRoute: Char123LanguageChar125MessagesIdRoute,
   Char123LanguageChar125NotificationsIdRoute:
     Char123LanguageChar125NotificationsIdRoute,
   Char123LanguageChar125SitesDirectoryRoute:
     Char123LanguageChar125SitesDirectoryRoute,
+  Char123LanguageChar125UsersUidRoute: Char123LanguageChar125UsersUidRoute,
   Char123LanguageChar125AnnouncementsIndexRoute:
     Char123LanguageChar125AnnouncementsIndexRoute,
   Char123LanguageChar125GamesIndexRoute: Char123LanguageChar125GamesIndexRoute,
+  Char123LanguageChar125MessagesIndexRoute:
+    Char123LanguageChar125MessagesIndexRoute,
   Char123LanguageChar125NotificationsIndexRoute:
     Char123LanguageChar125NotificationsIndexRoute,
   Char123LanguageChar125SitesIndexRoute: Char123LanguageChar125SitesIndexRoute,

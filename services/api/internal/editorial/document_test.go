@@ -23,7 +23,7 @@ func TestAllowlistedDocument(t *testing.T) {
 		return d.Render("announcement", resolve)
 	}
 	r, err := render(doc)
-	if err != nil || len(r.Assets) != 1 || !strings.Contains(r.Texts["en"].HTML, "<s>&lt;read&gt;</s>") || !strings.Contains(r.Texts["en"].HTML, `alt="a &amp; b"`) {
+	if err != nil || len(r.Assets) != 1 || !strings.Contains(r.Texts["en"].HTML, `target="_blank" rel="noopener"`) || !strings.Contains(r.Texts["en"].HTML, "<s>&lt;read&gt;</s>") || !strings.Contains(r.Texts["en"].HTML, `alt="a &amp; b"`) {
 		t.Fatal(r, err)
 	}
 	for _, v := range []string{

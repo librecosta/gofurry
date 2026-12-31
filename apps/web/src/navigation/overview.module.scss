@@ -141,18 +141,16 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-8);
-  &:has(.rank) {
-    grid-template-columns: 1.5em minmax(0, 1fr) auto;
-
-    .identityCopy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  }
+  .rows & .identityCopy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .identity { gap: var(--space-8); }
   .identity .logo { border-radius: var(--radius-medium); font-size: var(--type-caption-size); }
   .name { font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans); }
 }
-.rank, .empty { color: var(--text-secondary); font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans); }
-.rank { font-variant-numeric: tabular-nums; }
-.empty { margin: 0; }
+.empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
+}
 .randomHeader {
   display: flex;
   align-items: baseline;

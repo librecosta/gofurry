@@ -11,12 +11,11 @@ import styles from './overlays.module.scss'
 
 // Keep resolved panels mounted so they can own their exit and focus lifetimes.
 // Resolving a pending import never changes the caller's open state.
-export function DeferredPanel<T>({ open, load, close, children, inline }: {
+export function DeferredPanel<T>({ open, load, close, children }: {
   open: boolean
   load: () => Promise<T>
   close: () => void
   children: (module: T) => ReactNode
-  inline?: boolean
 }) {
   const [module, setModule] = useState<T>()
   const [failed, setFailed] = useState(false)
@@ -32,11 +31,11 @@ export function DeferredPanel<T>({ open, load, close, children, inline }: {
   }, [open, module, load, attempt])
   if (module) return children(module)
   if (!open) return null
-  return <PanelStatus inline={inline} close={close} failed={failed} retry={() => setAttempt(value => value + 1)} />
+  return <PanelStatus close={close} failed={failed} retry={() => setAttempt(value => value + 1)} />
 }
 
-function PanelStatus({ close, failed, retry, inline }: {
-  close: () => void; failed: boolean; retry: () => void; inline?: boolean
+function PanelStatus({ close, failed, retry }: {
+  close: () => void; failed: boolean; retry: () => void
 }) {
   const { locale } = useStartPreferences()
   const m = useStartMessages()
@@ -53,15 +52,15 @@ function PanelStatus({ close, failed, retry, inline }: {
     return () => clearTimeout(timer)
   }, [])
   useEffect(() => {
-    if (!waiting || inline || failed) return
+    if (!waiting || failed) return
     function cancel(event: KeyboardEvent) {
       if (event.key === 'Escape' && !event.isComposing) close()
     }
     document.addEventListener('keydown', cancel)
     return () => document.removeEventListener('keydown', cancel)
-  }, [waiting, inline, failed, close])
+  }, [waiting, failed, close])
   const label = failed ? (locale === 'zh' ? '加载失败' : 'Could not load') : (locale === 'zh' ? '加载中' : 'Loading')
-  if (waiting && !failed && !inline) return createPortal(
+  if (waiting && !failed) return createPortal(
     <div role="dialog" aria-busy="true" aria-label={label} data-start-pending
       className={styles.backdrop} style={{ background: 'transparent' }} onClick={close} />, document.body,
   )
@@ -71,7 +70,6 @@ function PanelStatus({ close, failed, retry, inline }: {
       : <span role="status" aria-label={label}><StartSpinner /></span>}
     <StartButton onClick={dismiss}>{m.close}</StartButton>
   </>
-  if (inline) return <div className={styles.pending}>{content}</div>
   return <Dialog.Root open onOpenChange={value => { if (!value) dismiss() }}>
     <Dialog.Portal>
       <Dialog.Backdrop className={styles.backdrop} />

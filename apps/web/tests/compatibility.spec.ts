@@ -76,23 +76,18 @@ test.describe('browser baseline', () => {
     })
   }
 
-  test('an unfilled home ad displays its house artwork inside the reserved slot', async ({ page }) => {
+  test('home never requests or renders advertising', async ({ page }) => {
     await prepare(page)
-    await page.route('**/api/v1/advertising**', route => route.fulfill({ json: [], headers: { 'X-GoFurry-Content-Mode': 'SFW' } }))
-    await page.goto('/')
+    const requests: string[] = []
+    page.on('request', req => { if (new URL(req.url()).pathname.startsWith('/api/v1/advertising')) requests.push(req.method()) })
+    const response = await page.goto('/')
+    expect(await response?.text()).not.toContain('data-advertisement')
     for (const width of [360, 390, 1440]) {
       await page.setViewportSize({ width, height: 800 })
-      const slot = page.locator('[data-advertisement]:visible').first()
-      await expect(slot.locator('img')).toHaveAttribute('src', /^data:image\/svg/)
-      const visible = await slot.evaluate(ad => {
-        const box = ad.getBoundingClientRect()
-        const image = ad.querySelector('img')!.getBoundingClientRect()
-        const label = ad.querySelector('[data-position]')!.getBoundingClientRect()
-        return image.width >= box.width - 1 && image.height >= box.height - 1 &&
-          label.left > box.left + box.width / 2 && label.bottom <= box.bottom
-      })
-      expect(visible).toBe(true)
+      await expect(page.locator('[aria-labelledby=homepage-title]')).toBeVisible()
+      await expect(page.locator('[data-advertisement]')).toHaveCount(0)
     }
+    expect(requests).toEqual([])
   })
 
   test('narrow confirmation stays usable and defaults to safe mode', async ({ page, baseURL }) => {

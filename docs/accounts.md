@@ -38,7 +38,11 @@ Use same-origin requests. Keep these responses out of shared caches, HTML loader
 - On `401 reauthentication_required` during closure or cancellation start `GET /api/v1/auth/login?reauthenticate=1&return_to=...` with an encoded local path. Identity verifies the password on its own origin. The callback must match the original product session and account. Read `/me` again and require a new explicit confirmation. Never replay a closure request automatically.
 - Use the stable `error.message` code. A 401 may require sign-in or recent authentication. A 403 can indicate a blocked account or invalid origin. A 409 distinguishes `display_name_cooldown`, `session_changed` and `refresh_pending`. Re-read before retrying. A 503 denies access temporarily. Preserve the local session.
 
-Main reads the profile after hydration. Start and [Workspace](workspace.md) use the same account client on mount. The localized `/account` shell is private and excluded from indexing. No user data is included in server-rendered HTML. Foreground tabs recheck after an account change or a return to the page. The `gf-account` channel only signals invalidation. Start keeps its search draft in the current tab across sign-in and consumes it on return. The UI Gallery uses isolated examples.
+Main reads the profile after hydration. Start and [Workspace](workspace.md) use the same account client on mount. The localized `/account` shell (overview, `profile`, `reviews`, `contributions`, `tickets`, `preferences` and `security`) is private and excluded from indexing. No user data is included in server-rendered HTML. Foreground tabs recheck after an account change or a return to the page. The `gf-account` channel only signals invalidation. Start keeps its search draft in the current tab across sign-in and consumes it on return. The UI Gallery uses isolated examples.
+
+Main language follows each tab's URL. The header and account settings share browser defaults for appearance (system unless explicitly set), [Steam market](catalog.md) and optional external-link warnings. These survive sign-out and account switches. Start and Workspace keep separate device preferences. Workspace scopes the local upload default to the [current UID](workspace.md).
+
+Community visibility, default submission credit, like messages, subscriptions and source preferences belong to the GoFurry account. Changing a default leaves individual credits and read receipts intact. Tabs send invalidation hints and fetch authorized data again. A failed account check hides the unverified snapshot until retry. See [content mode recovery](main-content-confirmation.md#credential-lifecycle).
 
 [Workspace folders](workspace.md#gallery-and-folders) and [gallery uploads](gallery-storage.md) use the same session and lifecycle checks. They require an active product account outside the closure grace period.
 
@@ -46,21 +50,35 @@ Main reads the profile after hydration. Start and [Workspace](workspace.md) use 
 
 Main, Start and Workspace use the product session for `GET /api/v1/me/notifications`.
 The summary returns an unread flag and the last committed publication number.
-The account menu refreshes `view=summary` on open and links to the full notification center.
-The center uses `view=list` with
-`filter=all|unread|system|official` and an exclusive `before` number, or
-`view=detail&id=…`. Responses are private and never cached. Main renders
-the signed-in list after hydration at `/notifications` and `/zh/notifications`.
+The account menu refreshes `view=summary` on open and links to `/messages` or
+`/zh/messages`. Legacy `/notifications` paths redirect, including event IDs.
+After hydration, the private community relay reads `action=messages` with the
+verified content mode. An empty source returns source summaries. A source
+returns up to 20 messages around a visible event or the first unread assistant
+message. Older and newer pages use the exact publication timestamp and number.
+Announcements and system messages open newest first. `message_index` applies
+`inbox_visible` and classifies deliveries using topic, ticket kind and event
+metadata. Product updates belong to System messages. The original list filters use the same classification, with only announcement deliveries under `official`.
+
+Source preferences are private to an account. POST `pin`, `unpin`, `mute`,
+`unmute` or `hide` to `/api/v1/me/notifications` with `source` set to
+`support`, `submission` or `community`. Hiding also requires the displayed
+`through` number. Only events through that boundary become read, in the
+same transaction. Newer deliveries reveal the conversation again. Event
+links remain readable. Muting suppresses the account reminder and the
+category dot while preserving unread receipts and explicit read-all actions.
+System messages and announcements are outside these preferences.
 Account checks on visibility and focus do not refresh an unchanged inbox.
 
 Send `read` or `delete` with up to 100 IDs to the same endpoint by POST.
-`read_all` uses `through` from the displayed snapshot. Deliveries and membership
+`read_all` uses `through` from the displayed snapshot and optionally a single `source`. Deliveries and membership
 changes serialize on `inbox_clock`. Global notices include new accounts,
 tier notices use the membership interval at publication, and UID dispatch
 binds to the product account. Each reader has separate sparse state. Account
 removal cascades to personal state, preferences and direct deliveries.
 
-`preferences` saves `announcements` and `updates` together. Disabling hides
+`preferences` takes one `field` (`announcements` or `updates`) and a boolean `enabled`.
+An unchanged subscription retains its original boundary. Disabling hides
 that topic, and enabling it starts after the current publication number.
 Storage obligations and ticket updates remain visible regardless of either switch. Deleting
 an inbox item has no effect on the underlying obligation or another reader.
@@ -69,9 +87,10 @@ days. Critical storage events have their own resolution window. Official message
 
 ## Support tickets
 
-Main serves `/support`, `/support/tickets` and `/support/tickets/{id}` with the
-usual optional `/zh` prefix. Do not put private content into HTML, analytics,
-the sitemap or shared caches. Prefill only the local pathname. A display
+Start at `/contribute` to choose submission or feedback. Main serves `/support`, `/account/tickets` and `/account/tickets/{id}` with the
+usual optional `/zh` prefix. The old list redirects. Keep `/support/tickets/{id}` for guest access and historical links. Only the signed owner can use the account detail route.
+Use `kind=feedback` or `kind=submission` for a filtered queue. Other types remain under All. Do not put private content into HTML, analytics,
+the sitemap or shared caches. Leave the related page empty until the user supplies a local path. A display
 number is a search term, never a credential.
 
 Use same-origin `POST /api/v1/support` with a product session and
@@ -87,9 +106,9 @@ Ticket records are retained, without giving future registrations access.
 | Action | Input and behavior |
 | --- | --- |
 | `create` | `category` (bug, suggestion, experience, correction, other), `title` (150 characters), `body`, optional `page` and `files`. Returns `id` and `number`. |
-| `view` | Without `id` returns the account queue. Optional `status`, `q` and one-based `index`. With `id` returns public history, newest first. Page one acknowledges the reply indicator. Both page sizes are 20. |
+| `view` | Without `id` returns the account queue. Optional `status`, `q` and one-based `index`. With `id` returns the conversation, newest messages first. Filter out workflow-only events before pagination. Submission outcomes take precedence over generic ticket status. Page one acknowledges the reply indicator. Both page sizes are 20. The personal list returns the filtered `total`. |
 | `reply` | `id`, public `revision`, `body` and optional `files`. A reply ends a waiting state. |
-| `cancel`, `close`, `reopen` | Use the same ID and revision. Reopening requires resolution within 168 hours and is limited to once per rolling day. |
+| `cancel`, `close` | Use the same ID and revision to withdraw an active submission or close an active ticket. Only staff may reopen tickets. Appeals remain separate. |
 | `access` | `id`, `asset` and optional `download`. Rechecks message visibility and ownership before issuing a two-minute private object URL. |
 
 Use a UUID `token` per mutation. Retry unchanged requests with the same
@@ -105,9 +124,9 @@ minute limits supplement these checks. Messages allow 5,000 Unicode
 characters. Each ticket accepts five user replies in ten minutes, three
 for guests. These limits are independent of membership and image quotas.
 
-Only a signed-in account can upload a screenshot. The browser downsizes a static JPEG, PNG or WebP locally (source up to 25 MiB and 24 MP). It submits one metadata-free WebP per attachment via `POST /api/v1/support/files` as `application/octet-stream`. The API decodes the WebP and rejects metadata, animation, extra chunks, either dimension above 2048 pixels or a file larger than 1 MiB. A message binds at most three ready IDs from the same account within one hour. Each account can stage 10 images and 10 MiB per UTC day with 30 MiB retained, including staging and pending physical removal. This is separate from gallery storage and weekly uploads.
+Only a signed-in account can upload a screenshot. The browser downsizes a static JPEG, PNG or WebP locally (source up to 25 MiB and 24 MP). It submits one metadata-free WebP per attachment via `POST /api/v1/support/files` as `application/octet-stream`. The API decodes the WebP and rejects metadata, animation, extra chunks, either dimension above 4096 pixels or a file larger than 1 MiB. A message binds at most three ready IDs from the same account within one hour. Each account can stage 10 images and 10 MiB per UTC day with 30 MiB retained, including staging and pending physical removal. This is separate from gallery storage and weekly uploads.
 
-Grant the existing private bucket credential write, read and delete under `support/`. Maintenance retires abandoned uploads after one hour. Resolved tickets with attachments close after seven days without reopening. A closed or cancelled ticket retains its attachments for 30 days. Legacy attached objects get at least 30 days from migration. A reopen before expiry cancels eligibility. At expiry the ticket lock serializes logical removal, further grants stop and message history returns `expired: true`. Retry object deletion on a ten-minute lease. Settle each file independently against its claimed deadline and release retained capacity only after successful removal. A failed request does not defer the rest of the batch. Preserve text and history.
+Grant the existing private bucket credential write, read and delete under `support/`. Maintenance retires abandoned uploads after one hour. Resolved tickets with attachments close after seven days without reopening. A closed or cancelled ticket retains its attachments for 30 days. Legacy attached objects get at least 30 days from migration. A staff reopen before expiry cancels eligibility. At expiry the ticket lock serializes logical removal, further grants stop and message history returns `expired: true`. Retry object deletion on a ten-minute lease. Settle each file independently against its claimed deadline and release retained capacity only after successful removal. A failed request does not defer the rest of the batch. Preserve text and history.
 
 ### Link reports and appeals
 
@@ -175,6 +194,114 @@ batches. No empty digests. PostgreSQL leases last two minutes. At most five
 attempts, with one, five, fifteen and sixty minute delays. A lost response
 may lead to a repeated card. The worker sends only operational metadata.
 Disabling in Admin cancels queued alerts. No email or browser polling.
+
+## Community
+
+Use Main at `/submit`, `/account/contributions`, `/account/reviews` and `/users/{uid}`,
+also under `/zh`. Open `?tab=reviews` on a site or game. Main relays same-origin
+JSON through `POST /community-data` to `POST /api/v1/community`. Web verifies
+the content confirmation and supplies the server credential. The API checks
+the viewer session for personal reads and mutations. Responses are private
+and must bypass shared caches. Keep the community endpoint out of prefetch.
+PostgreSQL owns facts and visibility. Valkey State limits writes by account
+and operation. A State failure denies the write.
+
+- Submit a site URL, Steam AppID or store URL, or a correction for a visible
+  site or game. No network probe or collection starts. Use one request UUID
+  per submission or review report. Each account has five open, in-progress
+  or waiting submissions, independent of feedback. Follow up in Support.
+- Staff must select existing targets of the same kind, including the
+  original correction target. One accepted submission counts once across
+  all its links. Revoke before reprocessing an erroneous acceptance.
+  The credit preference starts off. A successful submission remembers the
+  choice for future forms. Edit each accepted credit separately.
+- Send community `preferences` with one `field` (`profile`, `history`, `credit`, `likes`, `show_membership`, `show_contribution_history`, `show_following` or `show_followers`) and boolean `enabled`. Keep the per-ticket `credit` action separate. The private contribution list returns overall `all` and `sites` counts and a filtered `total` for `kind=site` or `kind=game`, including corrections. List URLs start at page 1. Community requests start at 0, support requests at 1.
+- `POST /community-data` with action `overview` and the UI locale uses the current product session and signed content mode. It returns the visible non-deleted review count and recommended subset, accepted tickets once each and their site subset, and owned ticket totals. Active includes open, in progress and waiting. Waiting counts only tickets awaiting a reply. Read capacity separately with `GET /api/v1/gallery/storage`.
+- `show_contribution_history` and `show_membership` use the same single-field community command, defaulting to true even without a preferences row. Disabled history omits contribution rows and totals from `profile`. Individual bylines remain independent. Hidden membership returns a null author tier. Owner preview at `/users/{uid}?preview=visitor` omits the session header on both public reads. Share only the canonical address.
+- Profiles default to public with written history off. A private profile
+  disables profile links. Each public byline and written review keeps its
+  own visibility. Never include ticket details, hidden targets or the
+  identities behind textless ratings in public lists.
+- Use a single positive or negative recommendation per account and target.
+  Plain text is optional up to 2,000 code points. Only written game reviews
+  can have spoilers. Keep them collapsed until revealed. Clearing the text
+  removes likes. Edit with the original ID and current revision. The first
+  12 written rows load on tab selection. Fetch subsequent pages of 12
+  using `more`. Detail filters use `texts` and `text_yes`. Lock rows only
+  appear in unfiltered results and do not count as votes. Keep personal
+  lists at 20. Show the rounded recommendation rate from five eligible
+  votes, including recommendations without text.
+- Review reports use dedicated `review` tickets and identify a revision.
+  Use `profile_report` for a visible profile field and `service_appeal` for
+  the current viewer’s own enforcement decision. Share appeals keep their
+  original contract. Like notices are
+  optional and deduplicated per user and review. Staff decisions use the
+  inbox. Submission outcomes use the original ticket notification.
+
+### Product access and content visibility
+
+`services` returns active restrictions and open appeals for the current user.
+`GET /api/v1/me` exposes effective product states. Product restrictions leave
+Identity, sessions, membership and the original privacy settings intact.
+Main freezes pause new interactions. Main bans also suspend public profiles,
+bylines and ratings. The text list can include non-interactive lock rows.
+Use the list's `more` or `total` for loading and the eligible rating counts
+for statistics. Workspace protects reads and withdrawals independently of Main.
+
+`product_status` points to one `moderation_events` revision per user and product.
+An absent row means active. `effective_products` and `service_status` apply expiry
+at statement time. Freezes require manual release. Validate the target version,
+operator role, current revision and any originating ticket together. Persist the
+receipt and service notification with the decision. Keep internal notes out of
+user responses. An appeal targets one current decision and permits one open
+conversation. Closing a ticket never changes the underlying restriction.
+
+- Start keeps its local features. Its use of gallery objects follows Workspace
+  authorization. Workspace restrictions deny new upload grants and completion,
+  pause public shares and preserve legitimate reads, downloads and withdrawal.
+  Recheck independent share restrictions on release. Gallery PUT grants last
+  15 minutes, confirmation 30 minutes, display links 10 minutes, originals
+  5 minutes and shared resources up to 90 seconds. Issued links can outlive a change.
+- A profile restriction matches a field version. Identical restricted values
+  stay blocked after resaving. A new value does not restore the old one on release.
+  Remove only the affected field. Use [direct public renditions and precise CDN removal](avatars.md) for profile media. Review
+  locks take precedence over author locks. Never send a locked body or vote to
+  the public list. Keep withdrawal and support paths available to restricted users.
+- A report binds to the server's current visible version. The service stores
+  a profile text snapshot or a limited preview (256 avatar or rendered desktop
+  crop from the 640 cover). `gofurry.report_retention` defaults to 90 days.
+  Access ends at the deadline even before the support worker erases the payload
+  in locked batches of 100. Preserve the ticket, review-report history, decisions
+  and receipts under their own lifecycles.
+- Before migration `202612310031` review outstanding `community_limits`. The
+  migration stops on active or indefinite limits. Resolve them within their
+  original scope or await expiry. Keep `archived_community_limits` for history.
+  Apply `031` through `034` in order with writers quiesced, refresh grants and
+  update API, Web and then Admin. Do not downgrade by discarding decisions.
+
+### Reading and invalidation
+
+Use `summary` on an introduction and `reviews` when the review tab opens.
+Request `append: true` only on subsequent pages for just `items` and `more`.
+Apply counts returned by `like` to that row. Contributors are grouped by owner
+and paged after visibility filtering. Review links use `review` for targeted
+first-page positioning. Keep filters and sorting out of canonical URLs.
+
+`ReadingProvider` bounds Main reading snapshots to 12 entries in one browser
+shell. Keep at most five detail batches per snapshot. Review data stays fresh
+for five minutes, contributors for ten and profile and relationship reads for
+two. Never extend freshness on hits or appends. Scope by account, service state,
+locale, access mode, subject and request. Invalidate on relevant writes, identity
+events and page restoration. No polling, offline storage or shared HTML cache
+for these projections. See [link and indexing policy](catalog.md#external-visits).
+
+### Profile presentation
+
+`GET /api/v1/me/profile` returns the current user's bio, website, join date, [cover and framing](avatars.md#profile-covers) and cover revision. `PATCH /api/v1/me/profile` accepts one string per request, either `bio` or `website`. Clear either with an empty string. Website accepts a single HTTP(S) URL up to 2048 bytes without credentials and defaults to HTTPS for bare domains. Never fetch user links for validation. For bio, apply the following rules. Normalize CRLF and CR to LF, trim outer whitespace and store empty text as null. Count Unicode code points including line breaks, at most 200 across five logical lines. Render plain text without linkification. The private editor remains available while the profile is closed, subject to active-account and community restrictions.
+
+The public profile projection includes the join month, bio, website and current cover only for an open, active profile. The community `profile` read accepts optional `tab` (reviews or contributions), `kind` (site or game) and a zero-based page. It returns one batch of up to 12 items and its filtered total. Unfiltered counts cover only visible published written reviews and credited accepted tickets with visible targets. Hidden sections omit their counts. The public feed appends batches on scroll. The page URL keeps tab, kind, sort and visitor preview. The default is newest first. Both tabs accept `oldest`, written reviews also accept `popular`. Unfiltered totals and site counts come from the same visibility snapshot. Game counts are the remainder, classifying each accepted ticket by submission kind. Share the canonical path. It excludes the revision and all upload credentials. Keep website, bio and cover out of author summaries and `/me`. Public identity content must be suitable for general audiences in either browsing mode. Valid changes take effect directly. Technical validation does not review content.
+
+Relationship commands use `POST /community-data`. Signed `follow` and `unfollow` accept the target UID only. Each account may follow 5,000 accounts including retained private relationships. Existing edges are idempotent. Followers have no quota. The public `profile` counts exclude unavailable, restricted and private accounts. Counts do not depend on list consent. The signed `relations` projection requires both endpoints to be visible, the follower to allow `show_following` (off by default), and the target to allow `show_followers` (on by default). It applies the cursor inside the most recent 100 eligible edges per direction, returning `limited` on the last batch only when more were withheld by that cap. The signed `overview` and `my_relations` include retained edges for private management. Unavailable rows omit personal details and allow unfollow only. Both list actions take `direction` (`following` or `followers`), then the last row’s `stamp` and UID as `cursor` for the next 20. Relationship flags always describe the session viewer. Closing a profile or entering recovery preserves edges. Final deletion cascades in both directions.
 
 ## Membership
 

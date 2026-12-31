@@ -42,5 +42,9 @@ WITH fixture AS MATERIALIZED (
 )
 UPDATE site_navigation_editorial
 SET featured_sites=ARRAY(SELECT public_id FROM fixture WHERE i<=4 ORDER BY i),revision=revision+1;
+UPDATE homepage_editorial SET
+ featured_sites=ARRAY(SELECT public_id FROM site_public_navigation WHERE discoverable ORDER BY public_id LIMIT 24),
+ featured_games=ARRAY(SELECT public_id FROM game_channel_public ORDER BY public_id LIMIT 20),
+ revision=revision+1;
 `
 }

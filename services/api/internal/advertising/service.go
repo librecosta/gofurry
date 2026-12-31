@@ -26,8 +26,6 @@ type Placement struct {
 }
 
 var placements = []Placement{
-	{"home.lead", []string{"portrait", "compact"}},
-	{"home.banner", []string{"content"}},
 	{"sites.overview", []string{"compact"}},
 	{"sites.directory", []string{"wide", "compact"}},
 	{"sites.profile", []string{"wide", "compact"}},
@@ -285,8 +283,9 @@ func Statistics(ctx context.Context, q *dbgen.Queries, from, through, placement,
 			return nil, catalog.ErrInvalid
 		}
 	}
+	// Retired placements remain available for historical reports only.
 	if end.Before(start) || end.Sub(start) > 366*24*time.Hour ||
-		placement != "" && Formats(placement) == nil {
+		placement != "" && placement != "home.lead" && Formats(placement) == nil {
 		return nil, catalog.ErrInvalid
 	}
 	var id *uuid.UUID

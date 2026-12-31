@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Select } from '@base-ui/react/select'
 import { Combobox } from '@base-ui/react/combobox'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
@@ -61,6 +61,9 @@ function SelectOptions({ options }: { options: readonly FieldOption[] }) {
 
 type ComboboxFieldProps = PickerFieldProps & Pick<Combobox.Root.Props<FieldOption>,
   'name' | 'form' | 'value' | 'defaultValue' | 'onValueChange' | 'inputValue' | 'onInputValueChange' | 'filter' | 'disabled' | 'readOnly' | 'required'> & {
+  renderOption?: (option: FieldOption) => ReactNode
+  onComposingChange?: (active: boolean) => void
+  leading?: ReactNode
   loading?: boolean
   emptyText?: string
   loadingText?: string
@@ -71,7 +74,7 @@ type ComboboxFieldProps = PickerFieldProps & Pick<Combobox.Root.Props<FieldOptio
 export function ComboboxField({
   id, label, description, error, options, size, placeholder, loading,
   emptyText = 'No matches', loadingText = 'Loading choices…', clearLabel = 'Clear selection', openLabel = 'Show choices',
-  onInputValueChange, ...props
+  onInputValueChange, onComposingChange, renderOption, leading, ...props
 }: ComboboxFieldProps) {
   const { open, actionsRef, onOpenChange, finishExit } = useOverlayState<Combobox.Root.Actions>()
   const [query, setQuery] = useState('')
@@ -85,10 +88,10 @@ export function ComboboxField({
     <FieldFrame id={control.id} label={label} description={description} error={error}>
       <Combobox.InputGroup className={cx(styles.control, styles.group)} data-size={size}
         data-disabled={props.disabled ? '' : undefined} data-popup-open={open ? '' : undefined} data-invalid={error ? '' : undefined}>
-        <MagnifyingGlassIcon className={styles.groupIcon} size={18} aria-hidden="true" />
+        {leading ?? <MagnifyingGlassIcon className={styles.groupIcon} size={18} aria-hidden="true" />}
         <Combobox.Input {...control} className={styles.input} placeholder={placeholder} aria-busy={loading || undefined}
-          onCompositionStart={() => { composing.current = true }}
-          onCompositionEnd={() => { composing.current = false }}
+          onCompositionStart={() => { composing.current = true; onComposingChange?.(true) }}
+          onCompositionEnd={() => { composing.current = false; onComposingChange?.(false) }}
           onKeyDown={event => {
             if (!isImeKey(event, composing.current)) return
             event.preventBaseUIHandler()
@@ -105,13 +108,15 @@ export function ComboboxField({
     </FieldFrame>
     <Combobox.Portal keepMounted>
       <AnimatePresence onExitComplete={finishExit}>
-        {open && <ComboboxOptions loading={loading} emptyText={emptyText} loadingText={loadingText} />}
+        {open && <ComboboxOptions renderOption={renderOption} loading={loading} emptyText={emptyText} loadingText={loadingText} />}
       </AnimatePresence>
     </Combobox.Portal>
   </Combobox.Root>
 }
 
-function ComboboxOptions({ loading, emptyText, loadingText }: { loading?: boolean; emptyText: string; loadingText: string }) {
+function ComboboxOptions({ loading, emptyText, loadingText, renderOption }: {
+  renderOption?: ComboboxFieldProps['renderOption']
+  loading?: boolean; emptyText: string; loadingText: string }) {
   const present = useIsPresent()
   const animation = useOverlayMotion()
   return <Combobox.Positioner align="start" sideOffset={4} collisionPadding={8}
@@ -123,7 +128,7 @@ function ComboboxOptions({ loading, emptyText, loadingText }: { loading?: boolea
       <Combobox.List>
         {(option: FieldOption) => <Combobox.Item key={option.value} value={option} disabled={option.disabled} className={overlay.option}>
           <Combobox.ItemIndicator className={overlay.optionIcon}><CheckIcon size={14} weight="bold" aria-hidden="true" /></Combobox.ItemIndicator>
-          <span className={overlay.optionLabel}>{option.label}</span>
+          <span className={overlay.optionLabel}>{renderOption ? renderOption(option) : option.label}</span>
         </Combobox.Item>}
       </Combobox.List>
     </Combobox.Popup>

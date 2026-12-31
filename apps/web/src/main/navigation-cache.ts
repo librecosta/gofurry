@@ -38,7 +38,7 @@ function reusable(data: unknown) {
   if (!data || typeof data !== 'object') return false
   if (('mode' in data && data.mode !== 'SFW') || ('contentMode' in data && data.contentMode !== 'SFW')) return false
   if ('state' in data) return data.state === 'ready' || data.state === 'published' || data.state === 'available'
-  if ('recentUnavailable' in data) return !data.recentUnavailable && 'editorial' in data && !!data.editorial
+  if ('editorial' in data) return !!data.editorial
   return 'title' in data && 'origin' in data
 }
 
@@ -61,7 +61,7 @@ export function installNavigationCache(router: RegisteredRouter, navigation: Nav
       if (!source || source.store !== current.store || source.contentExpiresAt !== current.contentExpiresAt) return true
       const search = match.search
       return match.status !== 'success' || !reusable(match.loaderData) ||
-        ['q', 'after', 'cursor', 'article'].some(key => key in search)
+        ['q', 'after', 'cursor', 'article', 'tags_all', 'tags_exclude'].some(key => key in search)
     } })
   }
   function remember(scope: MainPreferences | undefined, matches: readonly { id: string; staticData: { publicPageRetention?: number } }[] = []) {

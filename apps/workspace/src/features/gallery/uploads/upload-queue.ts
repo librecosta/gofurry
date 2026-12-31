@@ -84,7 +84,10 @@ function put(
 ) {
   const { signal } = job.controller
   signal.throwIfAborted()
-  if (!destinations.includes(intent.upload_url)) throw Error('destination')
+  const local =
+    /^127\.\d+\.\d+\.\d+$/.test(location.hostname) &&
+    /^http:\/\/127\.0\.0\.1:\d+\/v1\/uploads\/gallery$/.test(intent.upload_url)
+  if (!local && !destinations.includes(intent.upload_url)) throw Error('destination')
   return new Promise<string>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('PUT', intent.upload_url)

@@ -13,7 +13,7 @@ Main is an editorial directory. Give names, bylines and summaries a readable hie
 
 [MainSiteShell](../apps/web/src/main/main-site-shell.tsx) owns the header, channel navigation, page container, footer, progress and scroll controls. Keep preferences, search and menus keyboard accessible. Restore focus on dismissal. Keep footer actions clear of the scroll gauge and safe area.
 
-Reuse cards across editorial sections, directories and profiles. Share the carousel lifecycle between Home and Showcase while keeping placement, copy and exposure with the feature. Distinguish sponsored placements. Use real links for destinations and buttons for local actions. Preserve headings, bylines, loading space, image aspect ratios and media playback cleanup.
+Reuse cards across editorial sections, directories and profiles. Home pairs site discovery with game grids and shares genre links and compact lists with Games. Keep carousel behavior in Showcase. Keep Home ad-free. Place sidebar ads after primary discovery or reference content, outside sticky navigation. Distinguish sponsored placements. Use real links for destinations and buttons for local actions. Preserve headings, bylines, loading space, image aspect ratios and media playback cleanup.
 
 Choose responsive layouts from available content width. The About timeline wraps in chronological order and switches to a vertical track in narrow containers. Test long titles, missing authors, real translations, empty sections and delayed media.
 

@@ -1,6 +1,6 @@
 const encoder = new TextEncoder()
-const grant =
-  /^v1\.avatar-upload\.(development|production)\.([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.(1|[1-9][0-9]{7})\.([1-9][0-9]{9})\.([1-9][0-9]{9})$/
+const upload =
+  /^v1\.(avatar|cover)-upload\.(development|production)\.([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.(1|[1-9][0-9]{7})\.([1-9][0-9]{9})\.([1-9][0-9]{9})$/
 
 export function encode(bytes: ArrayBuffer) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes)))
@@ -17,21 +17,21 @@ function decode(s: string) {
   return encode(bytes.buffer) === s ? bytes : null
 }
 
-export async function verify(header: string | null, environment: string, secret: string, now: number) {
+export async function verify(header: string | null, environment: string, secret: string, now: number, isCover = false) {
   if (!header?.startsWith('Bearer ') || header.length > 180) return null
   const dot = header.lastIndexOf('.')
   const payload = header.slice(7, dot)
-  const match = grant.exec(payload)
-  if (!match || match[1] !== environment) return null
-  const [, , id, uid, issued, expires] = match
+  const match = upload.exec(payload)
+  if (!match || match[1] !== (isCover ? 'cover' : 'avatar') || match[2] !== environment) return null
+  const [, purpose, , id, uid, issued, expires] = match
   if (+expires !== +issued + 300 || +issued > now || now >= +expires) return null
   const key = await verifyMAC(payload, header.slice(dot + 1), secret)
   if (!key) return null
-  const receipt = `v1.avatar-complete.${environment}.${id}.${uid}.${issued}.${+issued + 900}`
   return {
-    prefix: `${uid}/avatar/${id}/`,
+    prefix: `${uid}/${purpose}/${id}/`,
     expires: +expires * 1000,
-    async complete() {
+    async complete(suffix = '') {
+      const receipt = `v1.${purpose}-complete${suffix}.${environment}.${id}.${uid}.${issued}.${+issued + 900}`
       return receipt + '.' + encode(await crypto.subtle.sign('HMAC', key, encoder.encode(receipt)))
     },
   }

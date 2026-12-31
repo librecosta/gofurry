@@ -220,6 +220,10 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	}{
 		{ChannelCriteria{Genres: []string{"rpg"}, Tag: "adventure", Terms: []string{"feral", "anthro"}, Store: "website,steam", System: "web,linux"}, []string{full.PublicID, mixed.PublicID}},
 		{ChannelCriteria{Terms: []string{"feral", "co-op"}}, nil},
+		{ChannelCriteria{TagsAll: []string{"feral", "investigation"}}, []string{full.PublicID}},
+		{ChannelCriteria{Terms: []string{"feral", "anthro", "adventure"}, TagsAll: []string{"story-rich", "vr"}, TagsExclude: []string{"investigation"}, Rating: "sfw"}, []string{mixed.PublicID}},
+		{ChannelCriteria{TagsExclude: []string{"feral", "co-op"}}, []string{missing.PublicID, retiredGame.PublicID, trial.PublicID}},
+		{ChannelCriteria{Terms: []string{"adventure"}, TagsAll: []string{"anthro"}}, nil},
 		{ChannelCriteria{Terms: []string{"investigation", "rts", "detective", "vr"}}, []string{full.PublicID}},
 		{ChannelCriteria{Store: "itch_io,website", System: "windows,web"}, []string{full.PublicID}},
 		{ChannelCriteria{Store: "website", System: "windows,linux"}, nil},
@@ -415,6 +419,32 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 		t.Fatalf("latest players %+v", latest)
 	}
 
+	average, err := s.PlayerRankings(ctx, market, GameRankingFilter{Locale: "en", Sort: "average_30d"})
+	ok(t, err)
+	if !slices.ContainsFunc(average.Items, func(item PlayerRank) bool {
+		return item.PublicID == normal.PublicID && item.Average == 50 && item.Latest == nil && item.PeakDay == nil
+	}) || !slices.ContainsFunc(average.Items, func(item PlayerRank) bool {
+		return item.PublicID == mixed.PublicID && item.Average == 55 && item.Latest != nil && *item.Latest == 0 && item.PeakDay != nil && *item.PeakDay == 0
+	}) {
+		t.Fatalf("comparison metrics changed eligibility or omitted zero values: %+v", average)
+	}
+	for _, by := range []string{"latest", "peak_24h", "average_30d", "discount", "price", "budget"} {
+		f := GameRankingFilter{Locale: "en", Sort: by, Limit: 1}
+		if by == "latest" || by == "peak_24h" || by == "average_30d" {
+			page, e := s.PlayerRankings(ctx, market, f)
+			ok(t, e)
+			if len(page.Items) != 1 || page.Items[0].PublicID != mixed.PublicID {
+				t.Fatalf("unexpected first %s result: %+v", by, page)
+			}
+			continue
+		}
+		page, e := s.MarketRankings(ctx, market, f)
+		ok(t, e)
+		if len(page.Items) != 1 || page.Items[0].Quote.StoreCountry != "cn" || page.Items[0].Quote.Amounts == nil || page.Items[0].Quote.Amounts.Currency != "CNY" {
+			t.Fatalf("inconsistent %s price context: %+v", by, page)
+		}
+	}
+
 	short, err := s.PublicGameInsights(ctx, market, mixed.PublicID, base, "cn", "en", 7)
 	ok(t, err)
 	long, err := s.PublicGameInsights(ctx, market, mixed.PublicID, base, "us", "en", 30)
@@ -488,4 +518,76 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	if random.PublicID == full.PublicID || random.PublicID == hidden.PublicID {
 		t.Fatalf("invalid random candidate %+v", random)
 	}
+
+	t.Run("homepage fills each lane after excluding higher priority picks", func(t *testing.T) {
+		// The highest discounts belong to picks and recent releases. None of
+		// the first eight discounts may consume a slot in the offers grid.
+		picks := []string{full.PublicID, mixed.PublicID, normal.PublicID}
+		var candidates []string
+		t.Cleanup(func() {
+			exec(`UPDATE games SET status='archived', archived_at=now() WHERE public_id=ANY($1::text[])`, candidates)
+		})
+		for i := range 24 {
+			app := fmt.Sprint(seed + 20 + int64(i))
+			sources := []Source{{PlatformCode: "steam", ExternalKey: app}}
+			if i == 20 {
+				// A second discounted offer must not move a free title to the deals grid.
+				other := fmt.Sprint(seed + 44)
+				sources = append(sources, Source{PlatformCode: "steam", ExternalKey: other})
+				quote(other, "cn", "CNY", "priced", 10000, 100, 99, 1)
+			}
+			g := makeGame(fmt.Sprintf("grid-%d", i), sources, nil, true)
+			candidates = append(candidates, g.PublicID)
+			if i < 8 {
+				picks = append(picks, g.PublicID)
+			}
+			if i < 12 {
+				day := now.AddDate(0, 0, -i).Format(time.DateOnly)
+				release(app, fmt.Sprintf(`{"state":"available","precision":"day","exact_date":%q}`, day), true)
+			}
+			if i < 20 {
+				quote(app, "cn", "CNY", "priced", 10000, 100*(i+1), 99-i, 1)
+			} else {
+				quote(app, "cn", "CNY", "free", 0, 0, 0, 1)
+			}
+		}
+		// Discovery ranks the entire visible catalog. Isolate this fixture from
+		// earlier runs without changing any other test's committed records.
+		tx, err := pool.Begin(ctx)
+		ok(t, err)
+		defer tx.Rollback(ctx)
+		_, err = tx.Exec(ctx, `UPDATE games SET content_rating='nsfw'
+			WHERE status='published' AND content_rating='sfw' AND public_id<>ALL($1::text[])`, append(slices.Clone(picks), candidates...))
+		ok(t, err)
+		page, err := s.ReadDiscovery(ctx, dbgen.New(tx), market, "en", picks)
+		ok(t, err)
+		for _, lane := range []struct {
+			items []GameCard
+			ids   []string
+		}{
+			{page.Featured, picks}, {page.Released, candidates[8:12]}, {page.Offers, candidates[12:20]},
+		} {
+			got := make([]string, len(lane.items))
+			for i, g := range lane.items {
+				got[i] = g.PublicID
+			}
+			if !slices.Equal(got, lane.ids) {
+				t.Fatalf("lane %v, want %v", got, lane.ids)
+			}
+		}
+		for i, card := range page.Released {
+			want := now.AddDate(0, 0, -(8 + i)).Format(time.DateOnly)
+			if card.Release == nil || card.Release.Day == nil || *card.Release.Day != want {
+				t.Fatalf("homepage release date %d: got %+v, want %s", i, card.Release, want)
+			}
+		}
+		if len(page.Free) != 4 || !has(page.Trending, full.PublicID) || !has(page.Upcoming, normal.PublicID) || len(page.Recent) != 0 {
+			t.Fatal("wrong homepage bounds or independent lists")
+		}
+		for _, id := range candidates[20:] {
+			if !has(page.Free, id) {
+				t.Fatal("missing free title")
+			}
+		}
+	})
 }

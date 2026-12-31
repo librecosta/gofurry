@@ -13,7 +13,7 @@ import { useRef, useEffect, useLayoutEffect, useState } from 'react'
 import { Button, IconButton } from '../ui/actions'
 import { Skeleton } from '../ui/feedback'
 import { useRows } from '../../../../workspace/src/features/gallery/images/useRows'
-import { useZoom } from '../../../../workspace/src/features/gallery/images/useZoom'
+import { useZoom } from '@gofurry/browser/use-zoom'
 import { media, fetchPicture, label, type Photo, type Data, type Load } from './access'
 import css from '../Shared.module.scss'
 

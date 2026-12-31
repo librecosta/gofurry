@@ -18,7 +18,7 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 		market := defaultMarket
 		filters.Locale = "en"
 		seen := map[string]bool{}
-		invalid, homepage := false, false
+		invalid := false
 		c.Request().URI().QueryArgs().VisitAll(func(rawKey, rawValue []byte) {
 			key, value := string(rawKey), string(rawValue)
 			if seen[key] || value == "" || len(value) > 2048 {
@@ -33,8 +33,6 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 				invalid = invalid || !ok
 			case key == "locale":
 				filters.Locale = value
-			case key == "view" && view == "home" && value == "homepage":
-				homepage = true
 			case key == "after" && view != "home":
 				filters.After = value
 			case key == "limit" && view != "home":
@@ -45,6 +43,12 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 				filters.Keyword = value
 			case key == "genre" && view == "directory":
 				filters.Genres = strings.Split(value, ",")
+			case key == "tags_all" && view == "directory":
+				filters.TagsAll = strings.Split(value, ",")
+			case key == "tags_exclude" && view == "directory":
+				filters.TagsExclude = strings.Split(value, ",")
+			case key == "rating" && view == "directory":
+				filters.Rating = value
 			case key == "tags" && view == "directory":
 				filters.Terms = strings.Split(value, ",")
 			case key == "language" && view == "directory":
@@ -87,25 +91,18 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 				invalid = true
 			}
 		})
-		if invalid {
+		if invalid || view == "directory" && filters.NormalizeTags() != nil {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
-		}
-		scope := maincache.Games
-		if homepage {
-			scope = maincache.Home
 		}
 		ttl := gameChannelTTL(view, filters)
 		for _, values := range [][]string{filters.Genres, filters.Terms, filters.Languages} {
 			slices.Sort(values)
 		}
 		id := strings.Clone(c.Params("publicID"))
-		params := []any{market, filters, id, homepage, time.Now().UTC().Format(time.DateOnly)}
-		return publicJSON(c, scope, "games-"+view, ttl, params, func(ctx context.Context) (any, error) {
+		params := []any{market, filters, id, time.Now().UTC().Format(time.DateOnly)}
+		return publicJSON(c, maincache.Games, "games-"+view, ttl, params, func(ctx context.Context) (any, error) {
 			switch view {
 			case "home":
-				if homepage {
-					return service.HomepageGames(ctx, market, filters.Locale)
-				}
 				return service.GameHome(ctx, market, filters.Locale)
 			case "directory":
 				return service.GameDirectory(ctx, market, filters)
@@ -119,14 +116,14 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 }
 
 func gameChannelTTL(view string, f catalog.ChannelCriteria) time.Duration {
-	if f.Keyword != "" || f.After != "" || f.MinPrice != nil || f.MaxPrice != nil ||
+	if len(f.Genres)+len(f.Terms)+len(f.TagsAll)+len(f.TagsExclude) > 2 || f.Keyword != "" || f.After != "" || f.MinPrice != nil || f.MaxPrice != nil ||
 		f.ReleasedFrom != "" || f.ReleasedTo != "" || f.PlayableFrom != "" || f.PlayableTo != "" || f.PlannedFrom != "" || f.PlannedTo != "" {
 		return 0
 	}
 	if view == "collections" {
 		return 2 * time.Hour
 	}
-	if view == "directory" && (f.Sort != "" && f.Sort != "added_desc" || len(f.Genres)+len(f.Terms)+len(f.Languages) > 0 ||
+	if view == "directory" && (f.Sort != "" && f.Sort != "added_desc" || len(f.Genres)+len(f.Terms)+len(f.TagsAll)+len(f.TagsExclude)+len(f.Languages) > 0 || f.Rating != "" ||
 		f.Store != "" || f.System != "" || f.Phase != "" || f.Price != "" || f.Tag != "") {
 		return 10 * time.Minute
 	}

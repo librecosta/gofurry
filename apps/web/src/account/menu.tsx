@@ -1,3 +1,5 @@
+import { Button } from '../main/ui/actions'
+import { accountPath } from '@gofurry/account/profile'
 import { TicketIcon } from '@phosphor-icons/react/dist/ssr/Ticket'
 import { useEffect, useRef, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { Popover } from '@base-ui/react/popover'
@@ -17,10 +19,16 @@ import { cx } from '../styles/classes'
 import { accountText, displayName, type Profile } from './profile'
 import styles from './menu.module.scss'
 
-export function AccountUID({ uid, locale }: { uid: number; locale: Locale }) {
+export function AccountUID({ uid, locale, row }: { uid: number; locale: Locale; row?:boolean }) {
   const m = accountText[locale]
   const { copy, busy, status } = useCopy(String(uid))
   const Icon = status === 'copied' ? CheckIcon : status === 'failed' ? WarningCircleIcon : CopyIcon
+  if(row)return <>
+    <span>{uid}<span className={styles.hidden} role="status">{status && m[status]}</span></span>
+    <Button size="compact" variant="secondary" aria-label={m.copy} disabled={busy} onClick={copy}>
+      <Icon size={15} aria-hidden/>{status ? m[status] : locale==='zh'?'复制':'Copy'}
+    </Button>
+  </>
   return <span className={styles.uid}>UID {uid}
     <button type="button" aria-label={m.copy} aria-busy={busy} onClick={copy}>
       <Icon size={15} aria-hidden="true" />
@@ -96,7 +104,7 @@ export function AccountMenu({ locale, session, onLogout, signingOut, profile, tr
             <button className={styles.item} type="button" ref={account} onClick={() => { onOpenChange(false); onAccount() }}>
               <UserIcon size={17} aria-hidden="true" />{m.account}
             </button>
-            <a className={styles.item} href={(locale === 'zh' ? '/zh' : '') + '/support/tickets'}>
+            <a className={styles.item} href={accountPath(locale,'tickets')}>
               <TicketIcon size={17} aria-hidden="true" />{locale === 'zh' ? '我的工单' : 'My tickets'}
             </a>
             <button className={styles.item} type="button" onClick={() => { popup.current?.focus(); onPreferences() }}>

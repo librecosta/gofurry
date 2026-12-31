@@ -42,6 +42,7 @@ WHERE id IN (
     SELECT w.id FROM avatar_uploads w
     WHERE w.next_attempt <= now() AND w.confirm_before <= now()
     AND NOT EXISTS (SELECT FROM users u WHERE u.avatar_prefix = w.object_prefix)
+    AND NOT EXISTS (SELECT FROM profile_details p WHERE p.cover_prefix = w.object_prefix)
     ORDER BY w.next_attempt LIMIT 50 FOR UPDATE OF w SKIP LOCKED
 ) RETURNING a.*;
 
@@ -49,3 +50,28 @@ WHERE id IN (
 -- name: FinishAvatar :exec
 DELETE FROM avatar_uploads WHERE id = $1 AND next_attempt = $2 AND NOT pending
 AND confirm_before + interval '5 minutes' <= now();
+
+-- name: RequestPublication :one
+UPDATE profile_image_hashes SET publish_after=clock_timestamp()
+ WHERE prefix=CASE WHEN sqlc.arg(avatar)::boolean
+   THEN (SELECT avatar_prefix FROM users WHERE id=sqlc.arg(person))
+   ELSE (SELECT cover_prefix FROM profile_details WHERE owner=sqlc.arg(person)) END
+ RETURNING prefix;
+
+-- name: DuePublication :many
+SELECT prefix FROM profile_image_hashes WHERE publish_after<=now() ORDER BY publish_after LIMIT 8;
+
+-- name: ClaimPublication :one
+WITH job AS (
+ UPDATE profile_image_hashes SET publish_after=clock_timestamp()+interval '1 minute'
+ WHERE prefix=$1 AND publish_after<=now() RETURNING prefix,publish_after
+)
+SELECT j.publish_after,coalesce(u.id IS NOT NULL OR
+ (d.owner IS NOT NULL AND coalesce(p.profile,true) AND NOT field_blocked(d.owner,'cover',d.cover_prefix)),false)::boolean AS publish,
+ coalesce(d.cover_revision,0)::bigint AS revision,coalesce(d.framing,'{}')::jsonb AS framing,
+ coalesce(d.cover_width,0)::int AS width,coalesce(d.cover_height,0)::int AS height
+ FROM job j LEFT JOIN users u ON u.avatar_prefix=j.prefix
+ LEFT JOIN profile_details d ON d.cover_prefix=j.prefix LEFT JOIN community_preferences p ON p.owner=d.owner;
+
+-- name: FinishPublication :exec
+UPDATE profile_image_hashes SET publish_after=NULL WHERE prefix=$1 AND publish_after=$2;

@@ -31,6 +31,7 @@ WHERE id IN (
     SELECT w.id FROM avatar_uploads w
     WHERE w.next_attempt <= now() AND w.confirm_before <= now()
     AND NOT EXISTS (SELECT FROM users u WHERE u.avatar_prefix = w.object_prefix)
+    AND NOT EXISTS (SELECT FROM profile_details p WHERE p.cover_prefix = w.object_prefix)
     ORDER BY w.next_attempt LIMIT 50 FOR UPDATE OF w SKIP LOCKED
 ) RETURNING a.id, a.user_id, a.object_prefix, a.pending, a.confirm_before, a.next_attempt, a.attempts
 `
@@ -63,6 +64,42 @@ func (q *Queries) ClaimAvatars(ctx context.Context) ([]AvatarUpload, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const claimPublication = `-- name: ClaimPublication :one
+WITH job AS (
+ UPDATE profile_image_hashes SET publish_after=clock_timestamp()+interval '1 minute'
+ WHERE prefix=$1 AND publish_after<=now() RETURNING prefix,publish_after
+)
+SELECT j.publish_after,coalesce(u.id IS NOT NULL OR
+ (d.owner IS NOT NULL AND coalesce(p.profile,true) AND NOT field_blocked(d.owner,'cover',d.cover_prefix)),false)::boolean AS publish,
+ coalesce(d.cover_revision,0)::bigint AS revision,coalesce(d.framing,'{}')::jsonb AS framing,
+ coalesce(d.cover_width,0)::int AS width,coalesce(d.cover_height,0)::int AS height
+ FROM job j LEFT JOIN users u ON u.avatar_prefix=j.prefix
+ LEFT JOIN profile_details d ON d.cover_prefix=j.prefix LEFT JOIN community_preferences p ON p.owner=d.owner
+`
+
+type ClaimPublicationRow struct {
+	PublishAfter pgtype.Timestamptz `json:"publish_after"`
+	Publish      bool               `json:"publish"`
+	Revision     int64              `json:"revision"`
+	Framing      []byte             `json:"framing"`
+	Width        int32              `json:"width"`
+	Height       int32              `json:"height"`
+}
+
+func (q *Queries) ClaimPublication(ctx context.Context, prefix string) (ClaimPublicationRow, error) {
+	row := q.db.QueryRow(ctx, claimPublication, prefix)
+	var i ClaimPublicationRow
+	err := row.Scan(
+		&i.PublishAfter,
+		&i.Publish,
+		&i.Revision,
+		&i.Framing,
+		&i.Width,
+		&i.Height,
+	)
+	return i, err
 }
 
 const clearAvatar = `-- name: ClearAvatar :exec
@@ -130,6 +167,30 @@ func (q *Queries) ConsumeAvatarUpload(ctx context.Context, arg ConsumeAvatarUplo
 	return result.RowsAffected(), nil
 }
 
+const duePublication = `-- name: DuePublication :many
+SELECT prefix FROM profile_image_hashes WHERE publish_after<=now() ORDER BY publish_after LIMIT 8
+`
+
+func (q *Queries) DuePublication(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, duePublication)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var prefix string
+		if err := rows.Scan(&prefix); err != nil {
+			return nil, err
+		}
+		items = append(items, prefix)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const finishAvatar = `-- name: FinishAvatar :exec
 DELETE FROM avatar_uploads WHERE id = $1 AND next_attempt = $2 AND NOT pending
 AND confirm_before + interval '5 minutes' <= now()
@@ -143,6 +204,20 @@ type FinishAvatarParams struct {
 // A recent write gets a second sweep before the recovery record disappears.
 func (q *Queries) FinishAvatar(ctx context.Context, arg FinishAvatarParams) error {
 	_, err := q.db.Exec(ctx, finishAvatar, arg.ID, arg.NextAttempt)
+	return err
+}
+
+const finishPublication = `-- name: FinishPublication :exec
+UPDATE profile_image_hashes SET publish_after=NULL WHERE prefix=$1 AND publish_after=$2
+`
+
+type FinishPublicationParams struct {
+	Prefix       string             `json:"prefix"`
+	PublishAfter pgtype.Timestamptz `json:"publish_after"`
+}
+
+func (q *Queries) FinishPublication(ctx context.Context, arg FinishPublicationParams) error {
+	_, err := q.db.Exec(ctx, finishPublication, arg.Prefix, arg.PublishAfter)
 	return err
 }
 
@@ -188,6 +263,26 @@ FROM users u WHERE u.id = $1 AND avatar_prefix IS NOT NULL
 func (q *Queries) QueueAvatar(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, queueAvatar, id)
 	return err
+}
+
+const requestPublication = `-- name: RequestPublication :one
+UPDATE profile_image_hashes SET publish_after=clock_timestamp()
+ WHERE prefix=CASE WHEN $1::boolean
+   THEN (SELECT avatar_prefix FROM users WHERE id=$2)
+   ELSE (SELECT cover_prefix FROM profile_details WHERE owner=$2) END
+ RETURNING prefix
+`
+
+type RequestPublicationParams struct {
+	Avatar bool      `json:"avatar"`
+	Person uuid.UUID `json:"person"`
+}
+
+func (q *Queries) RequestPublication(ctx context.Context, arg RequestPublicationParams) (string, error) {
+	row := q.db.QueryRow(ctx, requestPublication, arg.Avatar, arg.Person)
+	var prefix string
+	err := row.Scan(&prefix)
+	return prefix, err
 }
 
 const startAvatarUpload = `-- name: StartAvatarUpload :exec

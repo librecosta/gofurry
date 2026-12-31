@@ -128,6 +128,7 @@ func TestNavigationPostgreSQLValkey(t *testing.T) {
  SELECT uuidv7(),s.id,a.site_id,a.id,'origin','primary' FROM collection_sources s JOIN site_addresses a ON a.site_id=$1`, legacy)
 	must(t, database.Migrate(ctx, *d, migrations, "up", io.Discard))
 	must(t, database.Migrate(ctx, *d, migrations, "up", io.Discard))
+	t.Run("homepage recent", func(t *testing.T) { checkHomepageRecent(t, pool) })
 	if value[int](t, pool, "SELECT count(*) FROM site_yearbooks WHERE site_id=$1", legacy) != 1 ||
 		value[int](t, pool, "SELECT count(*) FROM collection_sources WHERE namespace='fixture'") != 1 ||
 		value[int](t, pool, "SELECT count(*) FROM site_navigation_reviews WHERE site_id=$1", legacy) != 1 ||
@@ -251,6 +252,10 @@ func TestNavigationPostgreSQLValkey(t *testing.T) {
 		{Filters{Locale: "zh", Keyword: "兽装"}, 2}, {Filters{Locale: "en", Keyword: "%_"}, 2},
 		{Filters{Locale: "en", Keyword: "' OR 1=1 --"}, 0}, {Filters{Locale: "en", Keyword: "  "}, 3},
 		{Filters{Locale: "en", Categories: []string{"community", "resources"}, Tags: []string{"portfolio", "forum"}}, 3},
+		{Filters{Locale: "en", TagsAll: []string{"portfolio", "fursuit"}}, 2},
+		{Filters{Locale: "zh", Tags: []string{"portfolio", "directory"}, TagsAll: []string{"fursuit"}, TagsExclude: []string{"forum"}, Rating: "sfw"}, 2},
+		{Filters{Locale: "en", TagsExclude: []string{"portfolio"}}, 1},
+		{Filters{Locale: "en", TagsAll: []string{"portfolio", "forum"}}, 0},
 		{Filters{Locale: "en", Categories: []string{"marketplace"}}, 0},
 		{Filters{Locale: "en", Keyword: "Hidden Secret"}, 0},
 	} {
@@ -575,4 +580,63 @@ func profileStats(ctx context.Context, nav *Service, id string) (Stats, error) {
 func profileRelated(ctx context.Context, nav *Service, id string) ([]Card, error) {
 	profile, err := nav.Profile(ctx, catalog.New(nav.pool), yearbook.New(nav.pool), id)
 	return profile.Related, err
+}
+
+func checkHomepageRecent(t *testing.T, pool *pgxpool.Pool) {
+	ctx := t.Context()
+	tx, err := pool.Begin(ctx)
+	must(t, err)
+	defer tx.Rollback(ctx)
+	exec := func(sql string) {
+		t.Helper()
+		_, err := tx.Exec(ctx, sql)
+		must(t, err)
+	}
+	q := dbgen.New(tx)
+	// Isolate the earlier migration fixtures without persisting any changes.
+	exec(`UPDATE sites SET status='draft' WHERE status='published';
+	 UPDATE games SET status='draft' WHERE status='published'`)
+	rows, err := q.HomepageRecent(ctx, "en")
+	must(t, err)
+	if len(rows) != 0 {
+		t.Fatal("unexpected empty-state entries")
+	}
+	exec(`INSERT INTO games(id,public_id,slug,status,content_rating,published_at,first_published_at)
+	 SELECT uuidv7(),lpad(n::text,16,'0'),'recent-game-'||n,'published','sfw','2020-01-01',
+	   date '2020-01-01'+n FROM generate_series(1,10) n;
+	 INSERT INTO game_published_localizations(game_id,locale,name,summary,revision)
+	 SELECT id,'en',slug,'',revision FROM games WHERE slug LIKE 'recent-game-%'`)
+	rows, err = q.HomepageRecent(ctx, "zh")
+	must(t, err)
+	if len(rows) != 8 || rows[0].Slug != "recent-game-10" || rows[7].Slug != "recent-game-3" || rows[0].Locale != "en" {
+		t.Fatalf("single source: %+v", rows)
+	}
+	exec(`INSERT INTO sites(id,public_id,slug,status,content_rating,published_at,first_published_at)
+	 SELECT uuidv7(),lpad((n+100)::text,16,'0'),'recent-site-'||n,'published','sfw','2020-01-01',
+	    date '2020-01-01'+n FROM generate_series(9,13) n;
+	 INSERT INTO site_localizations(site_id,locale,name,summary)
+	 SELECT id,lang,lang||slug,'' FROM sites CROSS JOIN unnest(ARRAY['en','zh']) lang WHERE slug LIKE 'recent-site-%';
+	 UPDATE sites SET operating_status='closed' WHERE slug='recent-site-13';
+	 UPDATE sites SET status='draft' WHERE slug='recent-site-12';
+	 UPDATE sites SET content_rating='nsfw' WHERE slug='recent-site-11';
+	 UPDATE games SET content_rating='nsfw' WHERE slug='recent-game-10';
+	 UPDATE games SET status='archived', archived_at='2020-02-01' WHERE slug='recent-game-8';
+	 UPDATE games SET updated_at='2025-12-01' WHERE slug='recent-game-1'`)
+	check := func(want []string) {
+		t.Helper()
+		got, err := q.HomepageRecent(ctx, "zh")
+		must(t, err)
+		if len(got) != 8 || got[0].Kind != "sites" || got[0].Name != "zh"+want[0] {
+			t.Fatalf("localized additions: %+v", got)
+		}
+		for i, slug := range want {
+			if got[i].Slug != slug {
+				t.Fatalf("at %d want %s, got %+v", i, slug, got)
+			}
+		}
+	}
+	check([]string{"recent-site-10", "recent-site-9", "recent-game-9", "recent-game-7", "recent-game-6", "recent-game-5", "recent-game-4", "recent-game-3"})
+	_, err = database.WithNSFWVisibility(ctx, tx)
+	must(t, err)
+	check([]string{"recent-site-11", "recent-site-10", "recent-game-10", "recent-site-9", "recent-game-9", "recent-game-7", "recent-game-6", "recent-game-5"})
 }

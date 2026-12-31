@@ -125,7 +125,7 @@ test('weather: changing language replaces/aborts old work and ordinary renders n
   expect(await page.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).some(key => /weather|location|geoip/i.test(key)))).toBe(false)
 })
 
-test('weather: visibility refresh after 20 minutes retains content, bounds stale fallback, never polls', async ({ page }) => {
+test('weather: visibility refresh after 20 minutes retains content, bounds stale fallback and clears expired data', async ({ page }) => {
   let now = Date.now(), calls = 0, failed = false
   await page.addInitScript(value => {
     const realNow = Date.now
@@ -152,7 +152,8 @@ test('weather: visibility refresh after 20 minutes retains content, bounds stale
   failed = true; await visible(21); await expect(trigger(page)).toHaveAttribute('data-weather-state', 'stale')
   await expect(trigger(page)).toContainText('22.5°C')
   await visible(40); await expect(trigger(page)).toHaveAttribute('data-weather-state', 'unavailable')
-  await expect(trigger(page)).not.toContainText('°C'); expect(calls).toBe(4)
+  await expect(trigger(page)).not.toContainText('°C')
+  await expect.poll(() => calls).toBe(4)
 })
 
 test('weather: failures, bounded timeout and wrong region/content never fabricate weather', async ({ page }) => {

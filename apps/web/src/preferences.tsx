@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { announce, browserEvents } from '@gofurry/account/events'
+import { currentStore } from './main/navigation-cache'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { regionCookie, storeRegion, type StoreRegion } from './games/markets'
+import { isMarket, regionCookie, storeRegion, type StoreRegion } from './games/markets'
 import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
 import { isPublicMainPath, localeForPath, type Locale } from './locale-path'
 import { readTheme, remember, useSystemTheme, type Theme, type ThemePreference } from './appearance'
@@ -45,6 +47,7 @@ type Context = MainPreferences & {
   theme: Theme
   themePreference: ThemePreference
   contentPreference: MainContentPreference
+  setStore: (region: StoreRegion) => void
   setTheme: (theme: ThemePreference) => void
 }
 const PreferencesContext = createContext<Context | null>(null)
@@ -52,15 +55,61 @@ const PreferencesContext = createContext<Context | null>(null)
 export function MainPreferencesProvider({ initial, publicShell, children }: { initial: MainPreferences; publicShell: boolean; children: ReactNode }) {
   const [themePreference, changeThemePreference] = useState<ThemePreference>('system')
   const theme = useSystemTheme(themePreference)
+  const [store, setRegion] = useState(initial.store ?? 'auto')
+  const marketEvents = useRef<ReturnType<typeof browserEvents> | null>(null)
+  const syncStore = useCallback(() => {
+    const next = currentStore()
+    if (next !== initial.store) {
+      const url = new URL(window.location.href)
+      const path = url.pathname.replace(/^\/zh(?=\/|$)/, '') || '/'
+      // Profiles already carry every quote. Directory overrides also stand alone.
+      const pinned = /^\/games\/directory\/?$/.test(path) && isMarket(url.searchParams.get('market'))
+      if (!pinned && /^\/(?:games(?:\/directory|\/collections\/[^/]+(?:\/[^/]+)?)?\/?)?$/.test(path)) {
+        url.searchParams.delete('after')
+        window.location.replace(url)
+        return
+      }
+    }
+    setRegion(next)
+  }, [initial.store])
   useEffect(() => {
     if (!publicShell) return
-    const cookies = document.cookie.split(/;\s*/)
-    const saved = (name: string) => cookies.find(cookie => cookie.startsWith(name + '='))?.slice(name.length + 1)
-    changeThemePreference(readTheme(saved(themeCookie)))
-  }, [publicShell])
-  return <PreferencesContext value={{ ...initial, theme, themePreference,
+    function syncTheme() {
+      const pair = document.cookie.split(/;\s*/).find(value => value.startsWith(themeCookie + '='))
+      changeThemePreference(readTheme(pair?.slice(themeCookie.length + 1)))
+    }
+    function sync() {
+      if (document.hidden) return
+      syncTheme()
+      syncStore()
+    }
+    const themes = browserEvents('gf-main-theme', syncTheme)
+    const stores = browserEvents('gf-main-store', syncStore)
+    marketEvents.current = stores
+    syncTheme()
+    syncStore()
+    document.addEventListener('visibilitychange', sync)
+    window.addEventListener('pageshow', sync)
+    return () => {
+      themes.close()
+      stores.close()
+      marketEvents.current = null
+      document.removeEventListener('visibilitychange', sync)
+      window.removeEventListener('pageshow', sync)
+    }
+  }, [publicShell, syncStore])
+  return <PreferencesContext value={{ ...initial, store, theme, themePreference,
     contentPreference: initial.initialContent ?? 'SFW',
-    setTheme: value => { remember(themeCookie, value); changeThemePreference(value) },
+    setStore: value => {
+      remember(regionCookie, value)
+      marketEvents.current?.post()
+      syncStore()
+    },
+    setTheme: value => {
+      remember(themeCookie, value)
+      changeThemePreference(value)
+      announce('gf-main-theme')
+    },
   }}>{children}</PreferencesContext>
 }
 

@@ -90,11 +90,19 @@ func TestPublicationInbox(t *testing.T) {
 	if page(other).Items[0].Read || page(other).Items[0].Slug != id {
 		t.Fatal("shared state")
 	}
-	a.call(t, "POST", path, `{"action":"preferences","announcements":false,"updates":true}`, 204, "")
+	a.call(t, "POST", path, `{"action":"preferences","announcements":false,"updates":true}`, 400, "invalid_notification_request")
+	a.call(t, "POST", path, `{"action":"preferences","field":"announcements","enabled":false}`, 204, "")
+	for range 2 {
+		a.call(t, "POST", path, `{"action":"preferences","field":"updates","enabled":true}`, 204, "")
+	}
+	var unchanged bool
+	if err := a.pool.QueryRow(ctx, "SELECT announcements IS NULL AND updates=0 FROM inbox_preferences WHERE owner=$1", a.id).Scan(&unchanged); err != nil || !unchanged {
+		t.Fatal("independent subscription boundaries", err)
+	}
 	if len(page(a.id).Items) > 0 {
 		t.Fatal("disabled topic visible")
 	}
-	a.call(t, "POST", path, `{"action":"preferences","announcements":true,"updates":true}`, 204, "")
+	a.call(t, "POST", path, `{"action":"preferences","field":"announcements","enabled":true}`, 204, "")
 	if page(a.id).Unread {
 		t.Fatal("old items returned")
 	}
@@ -264,4 +272,79 @@ func TestInboxConcurrentReleaseAndPaging(t *testing.T) {
 	if change("withdraw", `{"revision":2}`) != 3 {
 		t.Fatal("withdraw")
 	}
+}
+
+func TestMessageSources(t *testing.T) {
+	a := newStorageTest(t)
+	const path = "/api/v1/me/notifications"
+	a.app.Post(path, a.Private, a.WithUser(Notifications))
+	ctx := t.Context()
+	q := dbgen.New(a.pool)
+	other := uuid.NewV7()
+	galleryLogin(t, a.Service, other)
+	send := func(person uuid.UUID) int64 {
+		t.Helper()
+		if _, err := a.pool.Exec(ctx, `SELECT community_notice($1,'f300000000000001',NULL,'评价审核通过','Approved')`, person); err != nil {
+			t.Fatal(err)
+		}
+		var number int64
+		if err := a.pool.QueryRow(ctx, "SELECT last_number FROM inbox_clock").Scan(&number); err != nil {
+			t.Fatal(err)
+		}
+		return number
+	}
+	check := func(person uuid.UUID, unread int, pinned, muted, hidden, alert bool) {
+		t.Helper()
+		var count int
+		var pin, mute, hide bool
+		err := a.pool.QueryRow(ctx, `SELECT (src->>'unread')::int,(src->>'pinned')::boolean,
+   (src->>'muted')::boolean,(src->>'hidden')::boolean
+   FROM jsonb_array_elements(message_page($1,'{"source":""}')->'sources') src
+   WHERE src->>'source'='community'`, person).Scan(&count, &pin, &mute, &hide)
+		if err != nil || count != unread || pin != pinned || mute != muted || hide != hidden {
+			t.Fatal("source", count, pin, mute, hide, err)
+		}
+		b, err := q.InboxPage(ctx, dbgen.InboxPageParams{Owner: person, FilterBy: "all"})
+		var summary struct {
+			Unread bool `json:"unread"`
+		}
+		if err != nil || json.Unmarshal(b, &summary) != nil || summary.Unread != alert {
+			t.Fatal("reminders", summary.Unread, err)
+		}
+	}
+	change := func(cmd string, through int64) {
+		t.Helper()
+		a.call(t, "POST", path, fmt.Sprintf(`{"action":"%s","source":"community","through":%d}`, cmd, through), 204, "")
+	}
+	// New accounts also see existing broadcast announcements. Isolate the
+	// delivery reminders under test without altering other users' receipts.
+	for _, person := range []uuid.UUID{a.id, other} {
+		if _, err := q.ChangeInbox(ctx, dbgen.ChangeInboxParams{Owner: person, Through: 1 << 60}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send(other)
+	for _, source := range []string{"system", "official", "community", "unknown"} {
+		a.call(t, "POST", path, fmt.Sprintf(`{"action":"mute","source":"%s"}`, source), 400, "invalid_notification_request")
+	}
+	first := send(a.id)
+	change("mute", 0)
+	change("pin", 0)
+	check(a.id, 1, true, true, false, false)
+	check(other, 1, false, false, false, true)
+	change("unmute", 0)
+	check(a.id, 1, true, false, false, true)
+	change("hide", first)
+	check(a.id, 0, true, false, true, false)
+	second := send(a.id)
+	check(a.id, 1, true, false, false, true)
+	// A stale hide cannot consume the delivery that raced the displayed snapshot.
+	change("hide", first)
+	check(a.id, 1, true, false, false, true)
+	change("unpin", 0)
+	change("mute", 0)
+	change("hide", second)
+	send(a.id)
+	check(a.id, 1, false, true, false, false)
+	check(other, 1, false, false, false, true)
 }

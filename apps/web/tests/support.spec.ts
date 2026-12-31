@@ -60,7 +60,7 @@ test('private guest credential stays out of URLs and a retry reuses the original
     const data = req.postDataJSON()
     if (data.action === 'view') return r.fulfill({ json: thread })
     expect(data.files).toHaveLength(0)
-    expect(data.page).toBe('/workspace/gallery/')
+    expect(data.page).toBe('')
     if (!tries++) {
       token = data.token
       return r.abort('failed')
@@ -69,6 +69,7 @@ test('private guest credential stays out of URLs and a retry reuses the original
     return r.fulfill({ json: item })
   })
   await page.goto('/support?from=' + encodeURIComponent('/workspace/gallery/?token=secret#private'))
+  await expect(page.getByLabel('Related GoFurry page (optional)')).toHaveValue('')
   await page.getByLabel('Title', { exact: true }).fill(item.title)
   await page.getByLabel('Description', { exact: true }).fill('Narrow window')
   await expect(page.locator('form input[type=file]')).toHaveCount(0)
@@ -98,10 +99,12 @@ test('personal queue and official reply use the signed session', async ({ page }
   )
   await page.route('**/api/v1/me/notifications**', (r) => r.fulfill({ json: { unread: false, items: [] } }))
   let reply = ''
+  let filter: { q: string; kind?: string } | undefined
   await page.route('**/api/v1/support/files', r=>{
   const data=r.request().postDataBuffer()!
   expect(data.subarray(8,12).toString()).toBe('WEBP')
   expect(data.length).toBeLessThanOrEqual(1048576)
+  expect(data.includes(Buffer.from('ICCP'))).toBe(false)
   return r.fulfill({json:{id:'018e8771-f56b-7000-8000-000000000001'}})
   })
   await page.route('**' + base, (r) => {
@@ -114,16 +117,40 @@ test('personal queue and official reply use the signed session', async ({ page }
       expect(data.revision).toBe(2)
       return r.fulfill({ json: item })
     }
-    return r.fulfill({ json: data.id ? thread : { items: [item], more: false } })
+    if (!data.id) filter = { q: data.q, kind: data.kind }
+    return r.fulfill({ json: data.id ? thread : { items: [item], total: 1, more: false } })
   })
   await page.goto('/zh/support/tickets')
+  await page.getByRole('button', { name: '知道了' }).click()
+  await expect(page).toHaveURL(/\/zh\/account\/tickets$/)
+  await page.getByRole('tab', { name: '反馈' }).click()
+  const search = page.getByRole('searchbox', { name: '搜索工单' })
+  await search.fill('10428')
+  await search.press('Enter')
+  await expect.poll(() => filter).toEqual({ q: '10428', kind: 'feedback' })
+  await expect(page).toHaveURL(/\/zh\/account\/tickets\?kind=feedback$/)
   await page.getByRole('link', { name: /10428/ }).click()
   await expect(page.getByText('GoFurry 官方')).toBeVisible()
-  const png=await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1])
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 512
+    canvas.height = 5120
+    return canvas.toDataURL().split(',')[1]
+  })
   await page.locator('form input[type=file]').setInputFiles({name:'screen.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')})
+  const preview = page.getByRole('button', { name: '图片附件 1' })
+  await preview.click()
+  const image = page.getByRole('dialog').locator('img')
+  await image.evaluate((el: HTMLImageElement) => el.decode())
+  expect(await image.evaluate((el: HTMLImageElement) => [el.naturalWidth, el.naturalHeight])).toEqual([410, 4096])
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByLabel('补充信息', { exact: true }).fill('Chromium')
   await page.getByRole('button', { name: '发送回复' }).click()
   await expect.poll(() => reply).toBe('Chromium')
+  await page.getByRole('button', { name: '返回', exact: true }).click()
+  await expect(search).toHaveValue('10428')
+  await expect(page.getByRole('tab', { name: '反馈' })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('locked links offer only a private link report and never request media', async ({page})=>{

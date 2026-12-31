@@ -8,6 +8,7 @@ import (
 )
 
 type GalleryConfig struct {
+	EdgeBaseURL    string         `mapstructure:"edge_base_url"`
 	CleanupWorkers int            `mapstructure:"cleanup_workers"`
 	CleanupBatches int            `mapstructure:"cleanup_batches"`
 	Storage        *StorageConfig `mapstructure:"storage" json:"-"`
@@ -42,6 +43,9 @@ func (g *GalleryConfig) UploadKey() []byte {
 }
 
 func (g GalleryConfig) valid(identity *IdentityConfig, avatar *AvatarConfig) bool {
+	if g.EdgeBaseURL != "" && (identity == nil || !identity.LoopbackHTTP || g.Environment != "development" || avatar == nil || avatar.EdgeBaseURL != g.EdgeBaseURL || !localOrigin(g.EdgeBaseURL)) {
+		return false
+	}
 	if g.CleanupWorkers < 0 || g.CleanupWorkers > 8 || g.CleanupBatches < 0 || g.CleanupBatches > 8 {
 		return false
 	}

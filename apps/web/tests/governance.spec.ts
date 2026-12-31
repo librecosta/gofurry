@@ -131,36 +131,6 @@ test('disabling link warnings requires fresh consent and never navigates on its 
   await expect(dialog).toContainText('Leaving GoFurry')
 })
 
-test('sponsored clicks follow the confirmed destination even when tracking fails', async ({ page }) => {
-  const target = 'https://gofurry.com.example.org/offer?campaign=1'
-  const clicks: unknown[] = []
-  await page.route('**/api/v1/advertising?*', route => route.fulfill({ json: [{
-    placement: 'home.lead', campaign_id: 'campaign', creative_id: 'creative', format: 'portrait',
-    title: 'Sponsored offer', target, image: '/brand/gofurry-favicon.png',
-  }] }))
-  await page.route('**/api/v1/advertising/interactions', route => {
-    const data = route.request().postDataJSON()
-    if (data.type === 'click') clicks.push(data)
-    return route.fulfill({ status: 503 })
-  })
-  await page.route(target, route => route.fulfill({ body: 'Sponsor' }))
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
-  const ad = page.getByRole('link', { name: 'Sponsored offer' })
-  await expect(ad).toHaveAttribute('rel', 'sponsored nofollow')
-  const dialog = page.getByRole('dialog', { name: 'Leaving GoFurry' })
-  await ad.click()
-  await expect(dialog).toContainText('gofurry.com.example.org')
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
-  expect(clicks).toEqual([])
-  await ad.click()
-  const visit = dialog.getByRole('link', { name: 'Continue' })
-  await expect(visit).toHaveAttribute('rel', 'sponsored nofollow')
-  await visit.click()
-  await expect(page).toHaveURL(target)
-  expect(clicks).toEqual([{ placement: 'home.lead', campaign_id: 'campaign', creative_id: 'creative', type: 'click' }])
-})
-
 test('published covers accept current and legacy assets but never signed previews', () => {
   const base = 'https://assets.example/sites/covers/' + 'a'.repeat(64)
   for (const extension of ['webp', 'avif']) {

@@ -38,7 +38,7 @@ export function MainAccount({ appearancePicker, appearance, onAppearanceChange }
   const [behaviour, setBehaviour] = useState('normal')
   const [content, setContent] = useState<MainContentPreference>('SFW')
   const [confirm, setConfirm] = useState(false)
-  const anchor = useRef<HTMLButtonElement>(null)
+  const anchor = useRef<HTMLElement>(null)
   const [profile, setProfile] = useState(initial.sample === 'long' ? { ...sample, display_name: longName } : sample)
   const [files, setFiles] = useState<AvatarFiles | null>(null)
   const [photo, setPhoto] = useState(initial.sample ?? 'default')

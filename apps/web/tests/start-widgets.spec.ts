@@ -781,27 +781,18 @@ test('new navigation hubs respect saved selection, load local icons on demand an
   }
 })
 
-test('a rejected tool module shows a recovery action and can load after refresh', async ({ page }) => {
-  let blocked = true
-  let failures = 0
-  await page.route(/\/assets\/calculator-[^/]+\.js$/, route => {
-    if (!blocked) return route.continue()
-    failures++
-    return route.abort()
+test('calculator does not mount a loading status or request component code on first use', async ({ page }) => {
+  await page.goto(english)
+  await page.locator(trigger('tools')).click()
+  const downloads: string[] = []
+  page.on('request', request => {
+    if (['stylesheet', 'script'].includes(request.resourceType())) downloads.push(request.url())
   })
-  await page.goto(english, { waitUntil: 'networkidle' })
-  const calculator = page.locator('[data-tool="calculator"]')
-  const surface = page.locator('[data-widget-panel="calculator"]')
-  await page.locator(trigger('tools')).click()
-  await calculator.click()
-  await expect(surface.getByRole('alert')).toContainText('Could not load')
-  await expect(surface.getByRole('status')).toHaveCount(0)
-  expect(failures).toBeGreaterThan(0)
-  blocked = false
-  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), surface.getByRole('button', { name: 'Refresh page' }).click()])
-  await page.locator(trigger('tools')).click()
-  await calculator.click()
-  await expect(surface.getByRole('textbox', { name: 'Expression' })).toBeVisible()
+  await page.locator('[data-tool="calculator"]').click()
+  const panel = page.locator('[data-widget-panel="calculator"]')
+  await expect(panel.getByRole('textbox', { name: 'Expression' })).toBeEditable()
+  await expect(panel.getByRole('status')).toHaveCount(0)
+  expect(downloads).toEqual([])
 })
 
 test('invalid storage restores defaults and denied storage still supports widgets in memory', async ({ page, browser, baseURL }) => {

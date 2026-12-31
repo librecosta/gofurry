@@ -10,6 +10,10 @@ export type Membership = {
 }
 
 export type Profile = {
+  services?: Record<'main' | 'workspace' | 'start', 'active' | 'frozen' | 'banned'> & {
+    avatar_hidden: boolean
+    name_hidden: boolean
+  }
   membership: Membership
   uid: number
   display_name: string | null
@@ -44,4 +48,14 @@ export function displayName(profile: Profile, locale: Locale) {
 export function entryLabel(entry: AccountEntry, locale: Locale) {
   const text = accountText[locale]
   return entry.retry ? text.retry : entry.recovery ? text.account : text.login
+}
+
+export type AccountSection = 'overview' | 'profile' | 'reviews' | 'contributions' | 'tickets' | 'preferences' | 'security'
+export function accountPath(locale: Locale, section: AccountSection = 'overview', ticket?: string) {
+  const root = (locale === 'zh' ? '/zh' : '') + '/account'
+  return root + (section === 'overview' ? '' : '/' + section) + (ticket ? '/' + ticket : '')
+}
+
+export function guestTicketPath(locale: Locale, id: string) {
+  return (locale === 'zh' ? '/zh' : '') + '/support/tickets/' + id
 }

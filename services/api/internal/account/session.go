@@ -55,6 +55,7 @@ func digest(handle string) []byte {
 type loginSource struct {
 	digest         []byte
 	reauthenticate bool
+	resetContent   bool
 }
 
 func (s *Service) establish(ctx context.Context, t identity.Tokens, deadline time.Time, previous *loginSource) (string, error) {
@@ -84,11 +85,16 @@ func (s *Service) establish(ctx context.Context, t identity.Tokens, deadline tim
 			}
 		}
 		if previous != nil {
+			previous.resetContent = a.CloseAt.Valid
+		}
+		if previous != nil && previous.digest != nil {
 			old, err := q.SignOut(ctx, previous.digest)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
-			if previous.reauthenticate && (err != nil || old.UserID != id || !now.Before(old.ExpiresAt.Time) || !recent(t.AuthenticatedAt, now)) {
+			same := err == nil && old.UserID == id && now.Before(old.ExpiresAt.Time)
+			previous.resetContent = previous.resetContent || !same
+			if previous.reauthenticate && (!same || !recent(t.AuthenticatedAt, now)) {
 				return errBlocked // Roll back provisioning and sign-out together.
 			}
 		}

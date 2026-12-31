@@ -17,6 +17,7 @@ const (
 )
 
 type Uploader struct {
+	edgeBase    string
 	stats       *shareStats
 	box         cipher.AEAD
 	dev         *storage.Store
@@ -29,7 +30,7 @@ func NewUploader(cfg *platform.GalleryConfig) *Uploader {
 	if key == nil {
 		return nil
 	}
-	return &Uploader{environment: cfg.Environment, key: key}
+	return &Uploader{edgeBase: cfg.EdgeBaseURL, environment: cfg.Environment, key: key}
 }
 
 type grant struct {

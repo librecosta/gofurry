@@ -16,8 +16,9 @@ INSERT INTO inbox_state(owner,event,read_at,deleted_at)
 SELECT $1::uuid,e.id,CASE WHEN NOT $2::boolean THEN now() END,
     CASE WHEN $2 THEN now() END FROM inbox_visible($1) e
 WHERE CASE WHEN $3::bigint>0 THEN e.number<=least($3,(SELECT last_number FROM inbox_clock))
+    AND ($4::text='' OR e.id IN (SELECT m.id FROM message_index($1) m WHERE m.source=$4))
     AND NOT EXISTS(SELECT FROM inbox_state s WHERE s.owner=$1 AND s.event=e.id)
-    ELSE e.id=ANY($4::uuid[]) END
+    ELSE e.id=ANY($5::uuid[]) END
 ON CONFLICT(owner,event) DO UPDATE SET read_at=coalesce(inbox_state.read_at,excluded.read_at),
   deleted_at=coalesce(inbox_state.deleted_at,excluded.deleted_at)
 `
@@ -26,6 +27,7 @@ type ChangeInboxParams struct {
 	Owner   uuid.UUID   `json:"owner"`
 	Remove  bool        `json:"remove"`
 	Through int64       `json:"through"`
+	Source  string      `json:"source"`
 	Ids     []uuid.UUID `json:"ids"`
 }
 
@@ -34,6 +36,7 @@ func (q *Queries) ChangeInbox(ctx context.Context, arg ChangeInboxParams) (int64
 		arg.Owner,
 		arg.Remove,
 		arg.Through,
+		arg.Source,
 		arg.Ids,
 	)
 	if err != nil {
@@ -87,17 +90,19 @@ func (q *Queries) DeliveryAdmin(ctx context.Context, skipRows int32) ([]byte, er
 
 const inboxPage = `-- name: InboxPage :one
 WITH visible AS NOT MATERIALIZED (
-    SELECT e.id, e.number, e.topic, e.priority, e.entry, e.version, e.episode, e.day_number, e.owner, e.tier, e.texts, e.published_at, e.expires_at, e.withdrawn_at, e.resolved_at, e.ticket, e.ticket_event,s.read_at FROM inbox_visible($1::uuid) e
+    SELECT e.id, e.number, e.topic, e.priority, e.entry, e.version, e.episode, e.day_number, e.owner, e.tier, e.texts, e.published_at, e.expires_at, e.withdrawn_at, e.resolved_at, e.ticket, e.ticket_event, e.community_ref, e.community_key,s.read_at FROM inbox_visible($1::uuid) e
     LEFT JOIN inbox_state s ON s.owner=$1 AND s.event=e.id
 ), page AS (
-    SELECT id, number, topic, priority, entry, version, episode, day_number, owner, tier, texts, published_at, expires_at, withdrawn_at, resolved_at, ticket, ticket_event, read_at FROM visible e
+    SELECT id, number, topic, priority, entry, version, episode, day_number, owner, tier, texts, published_at, expires_at, withdrawn_at, resolved_at, ticket, ticket_event, community_ref, community_key, read_at FROM visible e
     WHERE ($3::uuid IS NULL OR e.id=$3)
         AND CASE $4::text WHEN 'unread' THEN read_at IS NULL
-            WHEN 'official' THEN topic IN ('announcement','update') WHEN 'system' THEN topic IN ('storage','ticket','governance') ELSE true END
+            WHEN 'official' THEN topic='announcement'
+            WHEN 'system' THEN e.id IN (SELECT m.id FROM message_index($1) m WHERE m.source='system')
+            ELSE true END
         AND ($5::bigint=0 OR e.number<$5)
     ORDER BY number DESC LIMIT $2::int+1
 ), items AS (
-    SELECT e.number,jsonb_build_object('id',e.id,'number',e.number,'topic',e.topic,'ticket',e.ticket,'priority',e.priority,'read',e.read_at IS NOT NULL,
+    SELECT e.number,jsonb_build_object('id',e.id,'number',e.number,'topic',e.topic,'moderation',coalesce(e.community_key LIKE 'moderation:%',false),'ticket',e.ticket,'community',e.community_ref,'priority',e.priority,'read',e.read_at IS NOT NULL,
         'published_at',e.published_at,'day',e.day_number,'resolved',e.resolved_at IS NOT NULL,
         'texts',CASE WHEN $3::uuid IS NOT NULL THEN e.texts ELSE
             coalesce((SELECT jsonb_object_agg(k,v-'html') FROM jsonb_each(e.texts) AS t(k,v)),'{}') END,
@@ -105,7 +110,9 @@ WITH visible AS NOT MATERIALIZED (
     FROM page e LEFT JOIN publications p ON p.id=e.entry ORDER BY e.number DESC LIMIT $2
 )
 SELECT jsonb_build_object('publisher',official_publisher(),'through',(SELECT last_number FROM inbox_clock),
-    'unread',EXISTS(SELECT FROM visible WHERE read_at IS NULL),
+    'unread',EXISTS(SELECT FROM message_index($1) m
+        LEFT JOIN inbox_source_preferences pref ON pref.owner=$1 AND pref.source=m.source
+        WHERE NOT m.seen AND NOT coalesce(pref.muted,false) AND m.number>coalesce(pref.hidden_through,0)),
     'announcements',NOT EXISTS(SELECT FROM inbox_preferences pref WHERE pref.owner=$1 AND announcements IS NULL),
     'updates',NOT EXISTS(SELECT FROM inbox_preferences pref WHERE pref.owner=$1 AND updates IS NULL),
     'items',coalesce(jsonb_agg(value ORDER BY number DESC),'[]'),
@@ -193,7 +200,7 @@ WITH selected AS (
         'events',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'version',e.version,'sent',e.published_at,
             'expires',e.expires_at,'withdrawn',e.withdrawn_at,'readers',coalesce(a.readers,0)+
             (SELECT count(*) FROM inbox_state s WHERE s.event=e.id AND s.read_at IS NOT NULL)) ORDER BY e.number DESC),'[]')
-            FROM (SELECT id, number, topic, priority, entry, version, episode, day_number, owner, tier, texts, published_at, expires_at, withdrawn_at, resolved_at, ticket, ticket_event FROM inbox_events t WHERE t.entry=p.id AND t.withdrawn_at IS NULL AND
+            FROM (SELECT id, number, topic, priority, entry, version, episode, day_number, owner, tier, texts, published_at, expires_at, withdrawn_at, resolved_at, ticket, ticket_event, community_ref, community_key FROM inbox_events t WHERE t.entry=p.id AND t.withdrawn_at IS NULL AND
                 (t.expires_at IS NULL OR t.expires_at>now()) ORDER BY t.number DESC LIMIT 20) e
             LEFT JOIN inbox_archive_counts a ON a.event=e.id)
     ) AS value FROM selected p ORDER BY p.updated_at DESC,p.id LIMIT 20
@@ -225,20 +232,54 @@ func (q *Queries) PublicationAdmin(ctx context.Context, arg PublicationAdminPara
 
 const setInboxPreferences = `-- name: SetInboxPreferences :exec
 INSERT INTO inbox_preferences(owner,announcements,updates)
-SELECT $1::uuid,CASE WHEN $2::boolean THEN 0 END,
-    CASE WHEN $3::boolean THEN 0 END
+VALUES($1::uuid,
+    CASE WHEN $2::text='announcements' AND NOT $3::boolean THEN NULL ELSE 0 END,
+    CASE WHEN $2::text='updates' AND NOT $3::boolean THEN NULL ELSE 0 END)
 ON CONFLICT(owner) DO UPDATE SET
-    announcements=CASE WHEN $2 THEN coalesce(inbox_preferences.announcements,(SELECT last_number FROM inbox_clock)) END,
-    updates=CASE WHEN $3 THEN coalesce(inbox_preferences.updates,(SELECT last_number FROM inbox_clock)) END
+    announcements=CASE WHEN $2::text='announcements' THEN CASE WHEN $3::boolean THEN coalesce(inbox_preferences.announcements,(SELECT last_number FROM inbox_clock)) END ELSE inbox_preferences.announcements END,
+    updates=CASE WHEN $2::text='updates' THEN CASE WHEN $3::boolean THEN coalesce(inbox_preferences.updates,(SELECT last_number FROM inbox_clock)) END ELSE inbox_preferences.updates END
 `
 
 type SetInboxPreferencesParams struct {
-	Owner         uuid.UUID `json:"owner"`
-	Announcements bool      `json:"announcements"`
-	Updates       bool      `json:"updates"`
+	Owner   uuid.UUID `json:"owner"`
+	Field   string    `json:"field"`
+	Enabled bool      `json:"enabled"`
 }
 
 func (q *Queries) SetInboxPreferences(ctx context.Context, arg SetInboxPreferencesParams) error {
-	_, err := q.db.Exec(ctx, setInboxPreferences, arg.Owner, arg.Announcements, arg.Updates)
+	_, err := q.db.Exec(ctx, setInboxPreferences, arg.Owner, arg.Field, arg.Enabled)
 	return err
+}
+
+const setMessageSource = `-- name: SetMessageSource :execrows
+INSERT INTO inbox_source_preferences(owner,source,pinned,muted,hidden_through)
+SELECT $1::uuid,$2::text,$3::text='pin',
+    $3='mute',$4::bigint
+WHERE EXISTS (SELECT FROM message_index($1) m WHERE m.source=$2)
+    AND $4<=(SELECT last_number FROM inbox_clock)
+ON CONFLICT(owner,source) DO UPDATE SET
+    pinned=CASE WHEN $3 IN ('pin','unpin') THEN excluded.pinned ELSE inbox_source_preferences.pinned END,
+    muted=CASE WHEN $3 IN ('mute','unmute') THEN excluded.muted ELSE inbox_source_preferences.muted END,
+    hidden_through=greatest(inbox_source_preferences.hidden_through,excluded.hidden_through)
+`
+
+type SetMessageSourceParams struct {
+	Owner   uuid.UUID `json:"owner"`
+	Source  string    `json:"source"`
+	Command string    `json:"command"`
+	Through int64     `json:"through"`
+}
+
+// Keep each setting independent, including concurrent updates from another device.
+func (q *Queries) SetMessageSource(ctx context.Context, arg SetMessageSourceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setMessageSource,
+		arg.Owner,
+		arg.Source,
+		arg.Command,
+		arg.Through,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

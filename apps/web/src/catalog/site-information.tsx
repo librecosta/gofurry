@@ -38,7 +38,7 @@ export function SiteOfficialLinks({ links, locale, variant = 'external' }: {
     const label = platform?.[locale] || platform?.en || link[locale] || link[locale === 'zh' ? 'en' : 'zh'] || url.hostname
     const Icon = platform?.icon ?? LinkSimpleIcon
     return <li key={`${link.url}-${index}`}>
-      <Link href={link.url} variant={variant} externalIcon target="_blank" leadingIcon={<Icon size={15} aria-hidden />}>
+      <Link href={link.url} variant={variant} externalIcon target="_blank" referrerPolicy="strict-origin" leadingIcon={<Icon size={15} aria-hidden />}>
         {label}
       </Link>
     </li>

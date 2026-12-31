@@ -305,6 +305,17 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	// The same read model serves pre-creation previews, drafts, and stored compositions.
 	compositionName := []Localization{{Locale: "en", Name: "Composition " + token}}
 	config := CollectionConfiguration{Rules: rules, Manual: []string{}, Excluded: []string{}}
+	invalid := CollectionConfiguration{Rules: []string{}, RulesExclude: rules, Manual: []string{}, Excluded: []string{}}
+	if _, err := service.ManagementCollectionMembers(ctx, "", invalid, CollectionMemberCriteria{}); err != ErrInvalid {
+		t.Fatalf("only exclusions: %v", err)
+	}
+	required := config
+	required.Rules, required.RulesAll = []string{}, rules
+	onlyAll, err := service.ManagementCollectionMembers(ctx, "", required, CollectionMemberCriteria{})
+	ok(t, err)
+	if onlyAll.Counts.Automatic != 7 {
+		t.Fatalf("all-only rule: %+v", onlyAll.Counts)
+	}
 	preview, err := service.ManagementCollectionMembers(ctx, "", config, CollectionMemberCriteria{})
 	ok(t, err)
 	if preview.Counts.SFW != 6 || preview.Counts.NSFW != 1 || preview.Counts.Automatic != 7 || preview.Counts.Effective != 7 {
@@ -315,6 +326,48 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 			Revision: revision, Localizations: compositionName, Composition: cfg,
 		})
 	}
+	t.Run("legacy OR requires explicit conversion", func(t *testing.T) {
+		old, err := save("", 0, config)
+		ok(t, err)
+		collections = append(collections, old.Target)
+		// Represent the migrated historical condition without changing any game.
+		_, err = pool.Exec(ctx, `UPDATE game_collection_taxonomy_rules SET match_kind='legacy'
+    WHERE collection_id=(SELECT id FROM game_collections WHERE public_id=$1)`, old.Target)
+		ok(t, err)
+		_, err = pool.Exec(ctx, `INSERT INTO game_collection_taxonomy_rules(collection_id,code,match_kind)
+    SELECT id,'wolf','legacy' FROM game_collections WHERE public_id=$1`, old.Target)
+		ok(t, err)
+		record, err := service.ManagementCollectionComposition(ctx, old.Target)
+		ok(t, err)
+		if !record.Legacy || len(record.Rules) != 2 {
+			t.Fatal("legacy marker missing")
+		}
+		stored, err := service.ManagementCollectionMembers(ctx, old.Target, CollectionConfiguration{}, CollectionMemberCriteria{Keyword: token})
+		ok(t, err)
+		if stored.Total != 7 {
+			t.Fatalf("legacy membership %d", stored.Total)
+		}
+		oldEditor := config
+		oldEditor.Rules = record.Rules
+		_, err = save(old.Target, record.Revision, oldEditor)
+		want(t, err, ErrInvalid)
+		grouped := oldEditor
+		grouped.RulesAll = []string{}
+		grouped.RulesExclude = []string{"cat"}
+		grouped.Manual = []string{manualA}
+		preview, err := service.ManagementCollectionMembers(ctx, "", grouped, CollectionMemberCriteria{})
+		ok(t, err)
+		if preview.Total != 1 || preview.Counts.Manual != 1 || preview.Items[0].PublicID != manualA {
+			t.Fatalf("grouped preview: %+v", preview.Counts)
+		}
+		_, err = save(old.Target, record.Revision, grouped)
+		ok(t, err)
+		after, err := service.ManagementCollectionMembers(ctx, old.Target, CollectionConfiguration{}, CollectionMemberCriteria{})
+		ok(t, err)
+		if after.Counts != preview.Counts || after.Total != 1 || after.Items[0].PublicID != manualA {
+			t.Fatal("converted membership differs from preview")
+		}
+	})
 	created, err := save("", 0, config)
 	ok(t, err)
 	collections = append(collections, created.Target)
@@ -339,13 +392,15 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	ok(t, err) // A game joining the collection did not invalidate the editor's revision.
 	page := readMembers(CollectionMemberCriteria{Source: "both"})
 	if len(page.Items) != 1 || page.Items[0].PublicID != newGame || page.Items[0].Position == nil || *page.Items[0].Position != 1 ||
-		page.Counts.Effective != 9 || page.Counts.SFW+page.Counts.NSFW != 8 {
+		page.Counts.Effective != 8 || page.Counts.Manual != 0 || page.Counts.SFW+page.Counts.NSFW != 8 {
 		t.Fatalf("counting overlapping automatic/manual and draft games failed: %+v", page)
 	}
 
 	sourceMatch := readMembers(CollectionMemberCriteria{Keyword: "itch_io:" + sourceKey})
-	if sourceMatch.Total != 1 || sourceMatch.Items[0].PublicID != hidden || sourceMatch.Items[0].Status != Draft {
-		t.Fatalf("source search lost the unpublished pin: %+v", sourceMatch)
+	pins, err := service.ManagementCollectionComposition(ctx, created.Target)
+	ok(t, err)
+	if sourceMatch.Total != 0 || len(pins.Manual) != 2 || pins.Manual[1].PublicID != hidden || pins.Manual[1].Status != Draft {
+		t.Fatalf("unpublished pin must remain editable outside the effective results: %+v", sourceMatch)
 	}
 	poster := readMembers(CollectionMemberCriteria{Keyword: adult})
 	if poster.Total != 1 || poster.Items[0].Cover == nil {

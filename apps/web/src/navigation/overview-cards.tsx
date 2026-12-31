@@ -66,7 +66,6 @@ export function OverviewSiteCard({ site, ctx, variant }: { site: Card; ctx: Card
 
 function SiteRow({ site, ctx, ranked }: { site: Card; ctx: CardContext; ranked?: boolean }) {
   return <li className={styles.siteRow} data-site-id={site.public_id} value={ranked ? site.rank : undefined}>
-    {ranked && <span className={styles.rank} aria-hidden>{site.rank}</span>}
     <SiteIdentity site={site} ctx={ctx} title="span" />
     {ranked ? <HeatScore value={site.heat_score} locale={ctx.locale} /> : <SiteVisit site={site} ctx={ctx} className={styles.visitIcon} iconOnly />}
   </li>

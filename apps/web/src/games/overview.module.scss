@@ -66,7 +66,7 @@
   gap: var(--space-8);
   li {
     display: grid;
-    grid-template-columns: clamp(64px, 25%, 86px) minmax(0, 1fr);
+    grid-template-columns: min(32%, calc(40px * 460 / 215)) minmax(0, 1fr);
     align-items: center;
     gap: var(--space-8);
   }
@@ -97,8 +97,8 @@
   .showcase { order: -5; }
   .lane[data-lane='trending'] { order: -4; }
   .lane[data-lane='released'] { order: -3; }
-  .advertisement { order: -2; }
-  .lane[data-lane='upcoming'] { order: -1; }
+  .lane[data-lane='upcoming'] { order: -2; }
+  .advertisement { order: -1; }
 }
 
 .visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

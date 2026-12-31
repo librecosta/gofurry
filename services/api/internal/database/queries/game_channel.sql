@@ -78,6 +78,7 @@ WITH settings AS NOT MATERIALIZED (
   (q.game_source_id=g.intake_display_source) DESC NULLS LAST,q.confirmed_at DESC,q.game_source_id
 ), works AS (
  SELECT g.*,0 AS position FROM game_channel_public g WHERE sqlc.arg(view_kind)::text='directory'
+ AND (sqlc.arg(rating)::text='' OR EXISTS (SELECT FROM games r WHERE r.id=g.id AND r.content_rating=sqlc.arg(rating)::text))
  UNION ALL
  SELECT g.*,coalesce(m.position,513)::integer AS position FROM game_collection_effective_members m JOIN game_channel_public g ON g.id=m.game_id
  WHERE m.collection_id=sqlc.narg(collection_id)::uuid AND sqlc.arg(view_kind)::text='members'
@@ -89,6 +90,8 @@ WITH settings AS NOT MATERIALIZED (
  WHERE (cardinality(p.stores)=0 OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.platform_code=ANY(p.stores) AND s.active AND NOT game_steam_demo(s.id) AND NOT s.delisted))
  AND (cardinality(p.systems)=0 OR p.systems && game_runtime_platforms(g.id))
  AND (cardinality(p.languages)=0 OR (g.published_information->'supported_languages') ?| p.languages)
+ AND (cardinality(sqlc.arg(tags_all)::text[])=0 OR game_taxonomy_codes(g.published_information) @> sqlc.arg(tags_all)::text[])
+ AND (cardinality(sqlc.arg(tags_exclude)::text[])=0 OR NOT game_taxonomy_codes(g.published_information) && sqlc.arg(tags_exclude)::text[])
  AND NOT EXISTS (SELECT 1 FROM taxonomy_groups t WHERE NOT (game_taxonomy_codes(g.published_information) && t.codes))
  AND (p.keyword='' OR matches.game_id IS NOT NULL)
  AND (g.first_published_at IS NULL OR g.first_published_at<=sqlc.arg(as_of)::timestamptz)
@@ -226,10 +229,8 @@ WITH settings AS (
  SELECT g.id,g.public_id,f.genres,f.systems,f.release_state,f.release_day,f.release
  FROM game_channel_public g CROSS JOIN settings p
  CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,p.country,p.egress) f(genres,systems,developers,release_state,release_day,release)
-), market_settings AS MATERIALIZED (
- SELECT * FROM settings WHERE NOT homepage
 ), markets AS MATERIALIZED (
- SELECT q.game_id,q.game_source_id,q.price,q.discount,q.confirmed_at FROM market_settings p
+ SELECT q.game_id,q.game_source_id,q.price,q.discount,q.confirmed_at FROM settings p
  CROSS JOIN LATERAL game_market_quotes(sqlc.arg(store)::text,p.currency,p.egress,CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,statement_timestamp())
  q(game_id,game_source_id,confirmed_at,price,final,discount) JOIN game_channel_public g ON g.id=q.game_id
 ), discounts AS MATERIALIZED (
@@ -240,48 +241,63 @@ WITH settings AS (
  FROM steam_display_facts d JOIN collection_bindings b ON b.id=d.binding_id
  JOIN game_sources s ON b.game_source_id=s.id AND b.game_id=s.game_id
  JOIN collection_sources c ON c.id=b.source_id AND c.provider='steam' AND c.resource_type='app' AND c.external_key=s.external_key
- WHERE NOT sqlc.arg(homepage)::boolean AND s.active AND NOT s.delisted AND s.platform_code='steam'
+ WHERE s.active AND NOT s.delisted AND s.platform_code='steam'
   AND b.effective_until IS NULL AND b.purpose='steam' AND b.effective_from<=transaction_timestamp()
   AND d.market='us' AND d.locale='en' AND d.kind='free' AND NOT game_steam_demo(s.id)
  ORDER BY s.id,d.day DESC,d.observed_at DESC,d.observation_id DESC,d.binding_id DESC
 ), free_sources AS MATERIALIZED (
- SELECT s.game_id FROM game_sources s WHERE NOT sqlc.arg(homepage)::boolean AND s.active AND NOT s.delisted AND s.free_distribution
+ SELECT s.game_id FROM game_sources s WHERE s.active AND NOT s.delisted AND s.free_distribution
  UNION
  SELECT game_id FROM steam_free WHERE value='true'::jsonb
+), featured AS MATERIALIZED (
+ SELECT g.id,w.position FROM unnest(sqlc.arg(featured_ids)::text[]) WITH ORDINALITY w(public_id,position)
+ JOIN game_channel_public g ON g.public_id=w.public_id
+), released AS MATERIALIZED (
+ SELECT id,release_day,public_id FROM facts WHERE release_state='released'
+ AND release_day BETWEEN (statement_timestamp() AT TIME ZONE 'UTC')::date-90 AND (statement_timestamp() AT TIME ZONE 'UTC')::date
+ AND id NOT IN (SELECT id FROM featured)
+ ORDER BY release_day DESC,public_id LIMIT 4
+), offers AS MATERIALIZED (
+ SELECT game_id,discount FROM discounts
+ WHERE NOT sqlc.arg(homepage)::boolean OR (
+  game_id NOT IN (SELECT id FROM featured UNION ALL SELECT id FROM released)
+  AND game_id NOT IN (SELECT game_id FROM free_sources UNION ALL SELECT game_id FROM markets WHERE price->>'state'='free'))
+ ORDER BY discount DESC,game_id LIMIT 8
 ), lanes(kind,slot,ranking,id) AS (
+ SELECT 'featured'::text,''::text,position,id FROM featured
+ UNION ALL
  SELECT 'recent','',row_number() OVER (ORDER BY x.first_published_at DESC,x.public_id),x.id FROM (
-  SELECT id,first_published_at,public_id FROM game_channel_public WHERE first_published_at IS NOT NULL
-  ORDER BY first_published_at DESC,public_id LIMIT CASE WHEN sqlc.arg(homepage)::boolean THEN 5 ELSE 8 END) x
+  SELECT id,first_published_at,public_id FROM game_channel_public WHERE NOT sqlc.arg(homepage)::boolean AND first_published_at IS NOT NULL
+  ORDER BY first_published_at DESC,public_id LIMIT 8) x
  UNION ALL
  SELECT 'upcoming','',row_number() OVER (ORDER BY x.planned_day NULLS LAST,x.public_id),x.id FROM (
   SELECT id,game_release_order(release_day,release,false) AS planned_day,public_id
   FROM facts WHERE release_state='upcoming' AND coalesce(release_day,(release->>'window_end')::date,'infinity'::date)
    >=(statement_timestamp() AT TIME ZONE 'UTC')::date
-  ORDER BY planned_day NULLS LAST,public_id LIMIT CASE WHEN sqlc.arg(homepage)::boolean THEN 4 ELSE 6 END) x
+  ORDER BY planned_day NULLS LAST,public_id LIMIT 6) x
  UNION ALL
- SELECT 'released','',row_number() OVER (ORDER BY x.release_day DESC,x.public_id),x.id FROM (
-  SELECT id,release_day,public_id FROM facts WHERE NOT sqlc.arg(homepage)::boolean AND release_state='released'
-  AND release_day BETWEEN (statement_timestamp() AT TIME ZONE 'UTC')::date-90 AND (statement_timestamp() AT TIME ZONE 'UTC')::date
-  ORDER BY release_day DESC,public_id LIMIT 4) x
+ SELECT 'released','',row_number() OVER (ORDER BY release_day DESC,public_id),id FROM released
  UNION ALL
- SELECT 'offers','',row_number() OVER (ORDER BY x.discount DESC,x.game_id),x.game_id FROM (
-  SELECT game_id,discount FROM discounts ORDER BY discount DESC,game_id LIMIT 8) x
+ SELECT 'offers','',row_number() OVER (ORDER BY discount DESC,game_id),game_id FROM offers
  UNION ALL
  SELECT 'free','',row_number() OVER (ORDER BY x.first_published_at DESC,x.public_id),x.id FROM (
-  SELECT g.id,g.first_published_at,g.public_id FROM game_channel_public g WHERE NOT sqlc.arg(homepage)::boolean AND
+  SELECT g.id,g.first_published_at,g.public_id FROM game_channel_public g
+  WHERE (NOT sqlc.arg(homepage)::boolean OR g.id NOT IN (
+   SELECT id FROM featured UNION ALL SELECT id FROM released UNION ALL SELECT game_id FROM offers)) AND
   (g.id IN (SELECT game_id FROM free_sources) OR EXISTS (SELECT 1 FROM markets q WHERE q.game_id=g.id AND q.price->>'state'='free'))
   ORDER BY first_published_at DESC NULLS LAST,public_id LIMIT 4) x
  UNION ALL
  SELECT 'trending','',row_number() OVER (ORDER BY h.score DESC,g.public_id),g.id
  FROM (SELECT h.game_id,h.score FROM game_current_heat h JOIN game_channel_public g ON g.id=h.game_id
-  ORDER BY h.score DESC,g.public_id LIMIT CASE WHEN sqlc.arg(homepage)::boolean THEN 4 ELSE 6 END) h JOIN game_channel_public g ON g.id=h.game_id
+  WHERE NOT sqlc.arg(homepage)::boolean OR round(h.score::numeric/64000000)>0
+  ORDER BY h.score DESC,g.public_id LIMIT CASE WHEN sqlc.arg(homepage)::boolean THEN 5 ELSE 6 END) h JOIN game_channel_public g ON g.id=h.game_id
 )
 SELECT l.kind,l.slot::text AS slot,l.ranking,(game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,
  p.locale,f.genres,f.systems,f.release_state,f.release,
  CASE l.kind WHEN 'offers' THEN d.price WHEN 'free' THEN free.price END)
- || jsonb_build_object('heat_score',round(h.score::numeric/64000000)::bigint)
+ || jsonb_build_object('heat_score',round(h.score::numeric/64000000)::bigint,
+  'free_distribution',g.id IN (SELECT game_id FROM free_sources) OR l.kind='free')
  || CASE WHEN p.homepage THEN '{}'::jsonb ELSE jsonb_build_object(
-  'free_distribution',g.id IN (SELECT game_id FROM free_sources) OR l.kind='free',
   'portrait',game_public_image(g.id,p.locale,'portrait'),'background',game_public_image(g.id,p.locale,'background')) END)::jsonb AS payload
 FROM lanes l JOIN game_channel_public g ON g.id=l.id CROSS JOIN settings p
 JOIN facts f ON f.id=g.id

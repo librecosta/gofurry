@@ -1,4 +1,5 @@
-import { useRef } from 'react'
+import type { OverlayControl } from './overlay-motion'
+import { useRef, type ReactElement } from 'react'
 import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
 import { FacebookLogoIcon } from '@phosphor-icons/react/dist/ssr/FacebookLogo'
 import { ShareNetworkIcon } from '@phosphor-icons/react/dist/ssr/ShareNetwork'
@@ -24,10 +25,10 @@ function BlueskyLogo() {
   </svg>
 }
 
-export function SharePopover({ label, title, url, locale }: { label: string; title: string; url: string; locale: Locale }) {
+export function SharePopover({ label, title, url, locale, trigger, control }: { trigger?: ReactElement; control?: OverlayControl; label: string; title: string; url: string; locale: Locale }) {
   const m = copy[locale]
   return <Popover title={m.title} align="end" width={360}
-    trigger={<IconButton aria-label={label}><ShareNetworkIcon size={19} /></IconButton>}>
+    control={control} trigger={trigger ?? <IconButton aria-label={label}><ShareNetworkIcon size={19} /></IconButton>}>
     <ShareActions title={title} url={url} locale={locale} />
   </Popover>
 }

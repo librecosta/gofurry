@@ -1,0 +1,143 @@
+.follow.follow {
+  flex: none;
+  border-radius: 999px;
+  min-width: 78px;
+  &[data-banner='true'] {
+    height: 38px;
+    padding-inline: 17px;
+    background: white;
+    color: #1d2430;
+    border: none;
+    &:hover {
+      background: #e8edf3;
+    }
+    &[data-active='true'] {
+      background: rgb(12 18 30 / 60%);
+      color: white;
+      &:hover {
+        background: rgb(12 18 30 / 76%);
+      }
+    }
+  }
+}
+.list {
+  contain: inline-size;
+  height: min(52dvh, 460px);
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: color-mix(in srgb, var(--text) 20%, transparent);
+  --scrollbar-thumb-hover: var(--text-secondary);
+  --scrollbar-thumb-active: var(--text);
+  --radius-full: 999px;
+  [role='region'] {
+    overscroll-behavior: contain;
+  }
+}
+.person,
+.info {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.person {
+  border-radius: 10px;
+  padding: 10px 12px 10px 8px;
+  &:hover {
+    background: var(--surface-hover);
+  }
+}
+.info {
+  flex: 1;
+  min-width: 0;
+  font-weight: 550;
+  font-size: 15px;
+  text-decoration: none;
+  color: var(--text);
+  > div:last-child {
+    min-width: 0;
+  }
+  small,
+  bdi {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  small {
+    font-weight: 400;
+    color: var(--text-secondary);
+    margin-top: 4px;
+    font-size: 13px;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+  }
+}
+.end {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  width: min(100%, 420px);
+  margin-block: 24px;
+  text-align: center;
+  &::before,
+  &::after {
+    content: '';
+    height: 1px;
+    flex: 1;
+    background: var(--divider);
+  }
+}
+.more {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+  button {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 52px;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 14px;
+    background: var(--surface-hover);
+    border: none;
+    border-radius: var(--radius-panel);
+    cursor: pointer;
+    strong {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    &:hover {
+      color: var(--link);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+    }
+  }
+}
+@media (max-width: 480px) {
+  .info,
+  .person {
+    gap: 8px;
+  }
+  .person {
+    padding-inline: 2px 8px;
+  }
+  .follow.follow {
+    min-width: 0;
+    padding-inline: 10px;
+  }
+}

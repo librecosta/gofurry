@@ -1,5 +1,6 @@
+import { announce, browserEvents } from './events'
 import { useState, useEffect, useSyncExternalStore } from 'react'
-import { accountText } from './profile'
+import { accountPath, accountText } from './profile'
 import { BellIcon, StarIcon, SquaresFourIcon, ShieldCheckIcon, SealCheckIcon } from '@phosphor-icons/react'
 import { request, write } from './client'
 
@@ -7,11 +8,13 @@ type Locale = 'zh' | 'en'
 export type Official = { id: 'gofurry'; zh: string; en: string }
 export type Copy = { title: string; summary: string; html?: string }
 export type Notice = {
+  moderation?: boolean
   id: string
   number: number
   read: boolean
   published_at: string
-  topic: 'announcement' | 'update' | 'storage' | 'ticket' | 'governance'
+  topic: 'announcement' | 'update' | 'storage' | 'ticket' | 'governance' | 'community'
+  community?: string | null
   ticket?: string | null
   priority: string
   day: number | null
@@ -48,27 +51,55 @@ export function noticeText(n: Notice, locale: Locale): Copy {
           'Review protected files or free up storage in Data management.',
       }
 }
-export const inboxPath = (l: Locale) => (l === 'zh' ? '/zh' : '') + '/notifications'
+export const inboxPath = (l: Locale) => (l === 'zh' ? '/zh' : '') + '/messages'
 export function destination(n: Notice, l: Locale) {
+  if (n.topic === 'community')
+    return accountPath(l, 'reviews') + (n.community ? '?review=' + encodeURIComponent(n.community) : '')
+  if (n.moderation) return accountPath(l, 'security')
   if (n.topic === 'governance') return '/workspace/shares/'
-  if (n.topic === 'ticket' && n.ticket) return (l === 'zh' ? '/zh' : '') + '/support/tickets/' + n.ticket
+  if (n.topic === 'ticket' && n.ticket) return accountPath(l, 'tickets', n.ticket)
   if (n.topic === 'storage') return '/workspace/settings/data/'
   if (n.slug)
     return (l === 'zh' ? '/zh' : '') + (n.kind === 'article' ? '/articles/' : '/announcements/') + n.slug
   return inboxPath(l) + '/' + n.id
 }
 
-// One page-local invalidation channel. Only explicit writes refresh mounted views.
+// Share only an invalidation hint. Fetch the authorized summary in each document.
+const subscriptions = 'gf-inbox-preferences'
+let bus: ReturnType<typeof browserEvents> | undefined
+let listeners = 0
+function invalidate() {
+  generation++
+  changes.dispatchEvent(new Event('change'))
+}
+export function useSubscriptionRefresh(refresh: () => void) {
+  useEffect(() => {
+    const subscription = browserEvents(subscriptions, refresh)
+    return () => subscription.close()
+  }, [refresh])
+}
 const changes = new EventTarget()
 const subscribe = (f: () => void) => {
+  if (listeners === 0) bus = browserEvents(subscriptions, invalidate)
+  listeners++
   changes.addEventListener('change', f)
-  return () => changes.removeEventListener('change', f)
+  return () => {
+    changes.removeEventListener('change', f)
+    listeners--
+    if (listeners === 0) {
+      bus?.close()
+      bus = undefined
+    }
+  }
 }
 let generation = 0
 export async function changeInbox(session: string, data: object) {
   await write(session, 'me/notifications', 'POST', data)
-  generation++
-  changes.dispatchEvent(new Event('change'))
+  invalidate()
+  if ('action' in data && data.action === 'preferences') {
+    if (bus) bus.post()
+    else announce(subscriptions)
+  }
 }
 const pending = new Map<string, Promise<Inbox>>()
 function load(session: string, query: string, version: number) {
@@ -96,7 +127,7 @@ export function useInbox(session: string, query: string) {
     let active = true
     setError(false)
     load(session, query, version).then(
-      data => {
+      (data) => {
         if (active) set({ session, query, data })
       },
       () => {
@@ -123,7 +154,7 @@ export function useInbox(session: string, query: string) {
   return {
     data: current?.data,
     failed: current?.failed || error,
-    refresh: () => refresh(r => r + 1),
+    refresh: () => refresh((r) => r + 1),
     writing,
     update,
   }
@@ -142,7 +173,7 @@ export function Publisher({
       {system ? (
         <>
           <ShieldCheckIcon size={18} />
-          {locale === 'zh' ? '系统通知' : 'System'}
+          {locale === 'zh' ? '系统消息' : 'System messages'}
         </>
       ) : (
         <>
@@ -158,14 +189,14 @@ export function Publisher({
 export function useAccountShortcuts(locale: Locale, session?: string) {
   const { data, refresh } = useInbox(session ?? '', 'view=summary')
   const zh = locale === 'zh'
-  const title = zh ? '通知' : 'Notifications'
+  const title = zh ? '消息' : 'Messages'
   const unread = data?.unread
   return {
     refresh,
     items: [
       {
         label: title,
-        description: unread ? (zh ? '通知，有未读消息' : 'Notifications, unread items') : undefined,
+        description: unread ? (zh ? '消息，有未读消息' : 'Messages, unread items') : undefined,
         icon: (
           <span className="gf-notice-icon" data-unread={unread || undefined}>
             <BellIcon aria-hidden size={21} />

@@ -57,11 +57,13 @@ WITH visible AS NOT MATERIALIZED (
     SELECT * FROM visible e
     WHERE (sqlc.narg(detail)::uuid IS NULL OR e.id=sqlc.narg(detail))
         AND CASE sqlc.arg(filter_by)::text WHEN 'unread' THEN read_at IS NULL
-            WHEN 'official' THEN topic IN ('announcement','update') WHEN 'system' THEN topic IN ('storage','ticket','governance') ELSE true END
+            WHEN 'official' THEN topic='announcement'
+            WHEN 'system' THEN e.id IN (SELECT m.id FROM message_index(sqlc.arg(owner)) m WHERE m.source='system')
+            ELSE true END
         AND (sqlc.arg(before_number)::bigint=0 OR e.number<sqlc.arg(before_number))
     ORDER BY number DESC LIMIT sqlc.arg(page_size)::int+1
 ), items AS (
-    SELECT e.number,jsonb_build_object('id',e.id,'number',e.number,'topic',e.topic,'ticket',e.ticket,'priority',e.priority,'read',e.read_at IS NOT NULL,
+    SELECT e.number,jsonb_build_object('id',e.id,'number',e.number,'topic',e.topic,'moderation',coalesce(e.community_key LIKE 'moderation:%',false),'ticket',e.ticket,'community',e.community_ref,'priority',e.priority,'read',e.read_at IS NOT NULL,
         'published_at',e.published_at,'day',e.day_number,'resolved',e.resolved_at IS NOT NULL,
         'texts',CASE WHEN sqlc.narg(detail)::uuid IS NOT NULL THEN e.texts ELSE
             coalesce((SELECT jsonb_object_agg(k,v-'html') FROM jsonb_each(e.texts) AS t(k,v)),'{}') END,
@@ -69,7 +71,9 @@ WITH visible AS NOT MATERIALIZED (
     FROM page e LEFT JOIN publications p ON p.id=e.entry ORDER BY e.number DESC LIMIT sqlc.arg(page_size)
 )
 SELECT jsonb_build_object('publisher',official_publisher(),'through',(SELECT last_number FROM inbox_clock),
-    'unread',EXISTS(SELECT FROM visible WHERE read_at IS NULL),
+    'unread',EXISTS(SELECT FROM message_index(sqlc.arg(owner)) m
+        LEFT JOIN inbox_source_preferences pref ON pref.owner=sqlc.arg(owner) AND pref.source=m.source
+        WHERE NOT m.seen AND NOT coalesce(pref.muted,false) AND m.number>coalesce(pref.hidden_through,0)),
     'announcements',NOT EXISTS(SELECT FROM inbox_preferences pref WHERE pref.owner=sqlc.arg(owner) AND announcements IS NULL),
     'updates',NOT EXISTS(SELECT FROM inbox_preferences pref WHERE pref.owner=sqlc.arg(owner) AND updates IS NULL),
     'items',coalesce(jsonb_agg(value ORDER BY number DESC),'[]'),
@@ -80,18 +84,32 @@ INSERT INTO inbox_state(owner,event,read_at,deleted_at)
 SELECT sqlc.arg(owner)::uuid,e.id,CASE WHEN NOT sqlc.arg(remove)::boolean THEN now() END,
     CASE WHEN sqlc.arg(remove) THEN now() END FROM inbox_visible(sqlc.arg(owner)) e
 WHERE CASE WHEN sqlc.arg(through)::bigint>0 THEN e.number<=least(sqlc.arg(through),(SELECT last_number FROM inbox_clock))
+    AND (sqlc.arg(source)::text='' OR e.id IN (SELECT m.id FROM message_index(sqlc.arg(owner)) m WHERE m.source=sqlc.arg(source)))
     AND NOT EXISTS(SELECT FROM inbox_state s WHERE s.owner=sqlc.arg(owner) AND s.event=e.id)
     ELSE e.id=ANY(sqlc.arg(ids)::uuid[]) END
 ON CONFLICT(owner,event) DO UPDATE SET read_at=coalesce(inbox_state.read_at,excluded.read_at),
   deleted_at=coalesce(inbox_state.deleted_at,excluded.deleted_at);
 
+-- name: SetMessageSource :execrows
+-- Keep each setting independent, including concurrent updates from another device.
+INSERT INTO inbox_source_preferences(owner,source,pinned,muted,hidden_through)
+SELECT sqlc.arg(owner)::uuid,sqlc.arg(source)::text,sqlc.arg(command)::text='pin',
+    sqlc.arg(command)='mute',sqlc.arg(through)::bigint
+WHERE EXISTS (SELECT FROM message_index(sqlc.arg(owner)) m WHERE m.source=sqlc.arg(source))
+    AND sqlc.arg(through)<=(SELECT last_number FROM inbox_clock)
+ON CONFLICT(owner,source) DO UPDATE SET
+    pinned=CASE WHEN sqlc.arg(command) IN ('pin','unpin') THEN excluded.pinned ELSE inbox_source_preferences.pinned END,
+    muted=CASE WHEN sqlc.arg(command) IN ('mute','unmute') THEN excluded.muted ELSE inbox_source_preferences.muted END,
+    hidden_through=greatest(inbox_source_preferences.hidden_through,excluded.hidden_through);
+
 -- name: SetInboxPreferences :exec
 INSERT INTO inbox_preferences(owner,announcements,updates)
-SELECT sqlc.arg(owner)::uuid,CASE WHEN sqlc.arg(announcements)::boolean THEN 0 END,
-    CASE WHEN sqlc.arg(updates)::boolean THEN 0 END
+VALUES(sqlc.arg(owner)::uuid,
+    CASE WHEN sqlc.arg(field)::text='announcements' AND NOT sqlc.arg(enabled)::boolean THEN NULL ELSE 0 END,
+    CASE WHEN sqlc.arg(field)::text='updates' AND NOT sqlc.arg(enabled)::boolean THEN NULL ELSE 0 END)
 ON CONFLICT(owner) DO UPDATE SET
-    announcements=CASE WHEN sqlc.arg(announcements) THEN coalesce(inbox_preferences.announcements,(SELECT last_number FROM inbox_clock)) END,
-    updates=CASE WHEN sqlc.arg(updates) THEN coalesce(inbox_preferences.updates,(SELECT last_number FROM inbox_clock)) END;
+    announcements=CASE WHEN sqlc.arg(field)::text='announcements' THEN CASE WHEN sqlc.arg(enabled)::boolean THEN coalesce(inbox_preferences.announcements,(SELECT last_number FROM inbox_clock)) END ELSE inbox_preferences.announcements END,
+    updates=CASE WHEN sqlc.arg(field)::text='updates' THEN CASE WHEN sqlc.arg(enabled)::boolean THEN coalesce(inbox_preferences.updates,(SELECT last_number FROM inbox_clock)) END ELSE inbox_preferences.updates END;
 
 -- name: DeliveryAdmin :one
 WITH entries AS (

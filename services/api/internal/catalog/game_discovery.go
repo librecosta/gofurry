@@ -120,6 +120,8 @@ func (s *Service) PlayerRankings(ctx context.Context, market ChannelMarket, f Ga
 	if err != nil {
 		return PlayerRanking{}, classify(err)
 	}
+	// Cached comparisons must not carry yesterday's UTC sample window forward.
+	maincache.LimitExpiry(ctx, at.Time.UTC().Truncate(24*time.Hour).Add(24*time.Hour))
 	out := PlayerRanking{Sort: f.Sort, WindowStart: at.Time.AddDate(0, 0, -29).Format(time.DateOnly), WindowEnd: at.Time.Format(time.DateOnly)}
 	out.Items = make([]PlayerRank, 0, min(len(rows), int(f.Limit)))
 	if len(rows) > int(f.Limit) {
@@ -140,6 +142,7 @@ func (s *Service) PlayerRankings(ctx context.Context, market ChannelMarket, f Ga
 		}
 		if at.Time.Sub(row.ObservedAt.Time) <= 48*time.Hour {
 			item.Latest = &row.Players
+			maincache.LimitExpiry(ctx, row.ObservedAt.Time.Add(48*time.Hour))
 		}
 		out.Items = append(out.Items, item)
 	}

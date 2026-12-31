@@ -1,5 +1,15 @@
 -- name: SupportView :one
-SELECT support_view(sqlc.narg(owner)::uuid,sqlc.narg(guest)::text,sqlc.arg(staff)::boolean,sqlc.arg(payload)::jsonb)::jsonb AS result;
+WITH details AS MATERIALIZED (
+ SELECT support_view(sqlc.narg(owner)::uuid,sqlc.narg(guest)::text,sqlc.arg(staff)::boolean,sqlc.arg(payload)::jsonb) AS item
+)
+SELECT (item || CASE WHEN sqlc.arg(staff)::boolean AND item->>'kind'='submission' THEN jsonb_build_object('can_reopen',
+  EXISTS(SELECT FROM support_tickets t JOIN submissions s ON s.ticket=t.id
+    WHERE t.id=item->>'id' AND t.owner IS NOT NULL AND t.status IN ('resolved','closed','cancelled') AND s.outcome<>'accepted'
+    AND (SELECT count(*) FROM support_tickets a WHERE a.owner=t.owner AND a.kind='submission'
+      AND a.status IN ('open','in_progress','waiting'))<5
+    AND NOT EXISTS(SELECT FROM submissions b JOIN support_tickets o ON o.id=b.ticket
+      WHERE o.owner=t.owner AND b.kind=s.kind AND b.outcome='pending' AND b.identifier=s.identifier)))
+ ELSE '{}'::jsonb END)::jsonb AS result FROM details;
 -- name: SupportSubmit :one
 SELECT support_submit(sqlc.narg(owner)::uuid,sqlc.narg(guest)::text,sqlc.arg(person)::text,sqlc.arg(network)::text,sqlc.arg(entry)::text,sqlc.arg(payload)::jsonb)::jsonb AS result;
 -- name: SupportOperate :one

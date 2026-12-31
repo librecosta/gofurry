@@ -11,12 +11,12 @@ import styles from './overlays.module.scss'
 type DialogProps = {
   trigger?: ReactElement
   control?: OverlayControl
-  title: string
+  title: ReactNode
   description?: string
   children?: ReactNode
   footer?: ReactNode
   closeLabel?: string
-  size?: 'wide'
+  size?: 'medium' | 'wide' | 'canvas'
   placement?: 'bottom'
   initialFocus?: BaseDialog.Popup.Props['initialFocus']
   finalFocus?: BaseDialog.Popup.Props['finalFocus']

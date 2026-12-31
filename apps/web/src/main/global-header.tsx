@@ -1,15 +1,15 @@
 import '@gofurry/account/notifications.css'
 import { cx } from '../styles/classes'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createContext, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { BrowsersIcon } from '@phosphor-icons/react/dist/ssr/Browsers'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { GearIcon } from '@phosphor-icons/react/dist/ssr/Gear'
 import { AnimatePresence } from 'motion/react'
 import { useStoreRegion } from '../preferences'
-import { regionCookie, storeRegion, marketOptions } from '../games/markets'
+import { storeRegion, marketOptions, type StoreRegion } from '../games/markets'
 import { SelectField } from './ui/picker-fields'
-import { remember, type ThemePreference } from '../appearance'
+import type { ThemePreference } from '../appearance'
 import { localizedPath, type Locale } from '../locale-path'
 import type { MainContentPreference } from '../preferences'
 export type { MainContentPreference } from '../preferences'
@@ -50,15 +50,15 @@ const languages = [
   { value: 'zh', label: <span lang="zh-Hans">简体中文</span> },
 ] as const
 
-type HeaderPreferences = {
+export type HeaderPreferences = {
   locale: Locale
   appearance: ThemePreference
   contentPreference: MainContentPreference
   onLocaleChange: (locale: Locale) => void
-  onStoreChange?: () => void
+  onStoreChange?: (value: StoreRegion) => void
   onAppearanceChange: (appearance: ThemePreference) => void
   onContentPreferenceChange: (preference: MainContentPreference) => void
-  onConfirmNSFW?: (trigger: HTMLButtonElement) => void
+  onConfirmNSFW?: (trigger: HTMLElement | null) => void
 }
 
 export function GlobalHeader({ channel, account, onLogout, signingOut, ...preferences }: HeaderPreferences & { channel?: MainChannel; account?: AccountEntry; onLogout?: () => void; signingOut?: boolean }) {
@@ -153,13 +153,6 @@ export function GlobalHeader({ channel, account, onLogout, signingOut, ...prefer
   const settings = <HeaderPreferencesPanel {...preferences} closePreferences={() => {
     setPanel(null)
     return preferencesButton.current
-  }} onContentPreferenceChange={next => {
-    if (next === 'NSFW' && preferences.onConfirmNSFW && preferences.contentPreference === 'SFW') {
-      setPanel(null)
-      if (preferencesButton.current) preferences.onConfirmNSFW(preferencesButton.current)
-    } else {
-      preferences.onContentPreferenceChange(next)
-    }
   }} />
   return <header ref={masthead} className={styles.header} lang={lang}>
     <PageContainer className={cx(styles.row, account && !account.profile && styles.withSignIn)}>
@@ -234,39 +227,52 @@ function headerPopoverOffset({ side }: { side: string }) {
   return side === 'bottom' && window.matchMedia('(max-width: 767.98px)').matches ? 6 + 8 + 40 : 6
 }
 
-function HeaderPreferencesPanel({
+export const BrowserPreferences = createContext<HeaderPreferences | null>(null)
+
+export function HeaderPreferencesPanel({
   locale, appearance, contentPreference, onLocaleChange, onAppearanceChange, onContentPreferenceChange, onStoreChange,
-  closePreferences,
-}: HeaderPreferences & { closePreferences: () => HTMLElement | null }) {
+  closePreferences, onConfirmNSFW, section,
+}: HeaderPreferences & { closePreferences: () => HTMLElement | null; section?: 'display' | 'browsing' }) {
   const links = useLinkPreference(locale)
   const region = useStoreRegion()
   const copy = messages[locale]
-  return <div className={styles.panel}>
-    <div className={styles.preference}>
-      <span>{copy.appearance}</span>
-      <SegmentedControl label={copy.appearance} choices={appearances.map(value => ({ value, label: copy[value] }))}
-        value={appearance} onChange={onAppearanceChange} />
-    </div>
-    <div className={styles.preference}>
-      <span>{copy.language}</span>
-      <SegmentedControl label={copy.language} choices={languages} value={locale} onChange={onLocaleChange} />
-    </div>
-    <div className={styles.preference}>
-      <span>{copy.content}</span>
-      <SegmentedControl label={copy.content} choices={contentModes} value={contentPreference} onChange={onContentPreferenceChange} />
-    </div>
-    <SelectField label={locale === 'zh' ? '商店区域' : 'Store region'} value={region}
-      options={[{ value: 'auto', label: locale === 'zh' ? '自动（根据语言）' : 'Automatic (Based on language)' },
-        ...marketOptions.map(({ value, currency, name }) => ({ value, label: name[locale] + ' · ' + currency }))]}
-      onValueChange={value => {
-        if (!value || storeRegion(value) === region) return
-        remember(regionCookie, storeRegion(value))
-        onStoreChange?.()
-        const url = new URL(window.location.href)
-        if (/^\/(?:zh\/)?games\//.test(url.pathname)) url.searchParams.delete('after')
-        window.location.replace(url)
-      }} />
-    {links && <Switch label={links.label} checked={links.checked}
-      onCheckedChange={enabled => links.change(enabled, enabled ? null : closePreferences())} />}
-  </div>
+  const marketLabel = section
+    ? locale === 'zh' ? 'Steam 默认价格地区' : 'Default Steam market'
+    : locale === 'zh' ? '商店区域' : 'Store region'
+  const row = section ? styles.settingRow : styles.preference
+  const fields = <>
+    {section !== 'browsing' && <>
+      <div className={row}>
+        <span>{copy.language}</span>
+        <SegmentedControl label={copy.language} choices={languages} value={locale} onChange={onLocaleChange} />
+      </div>
+      <div className={row}>
+        <span>{copy.appearance}</span>
+        <SegmentedControl label={copy.appearance} choices={appearances.map(value => ({ value, label: copy[value] }))}
+          value={appearance} onChange={onAppearanceChange} />
+      </div>
+      <div className={row}>
+        {section && <span>{marketLabel}</span>}
+        <SelectField label={marketLabel} hideLabel={!!section} value={region}
+          options={[{ value: 'auto', label: locale === 'zh' ? '自动（根据语言）' : 'Automatic (by language)' },
+            ...marketOptions.map(({ value, currency, name }) => ({ value, label: name[locale] + ' · ' + currency }))]}
+          onValueChange={value => {
+            if (value && storeRegion(value) !== region) onStoreChange?.(storeRegion(value))
+          }} />
+      </div>
+    </>}
+    {section !== 'display' && <>
+      <div className={row}>
+        <span>{copy.content}</span>
+        <SegmentedControl label={copy.content} choices={contentModes} value={contentPreference} onChange={next => {
+          if (next === 'NSFW' && onConfirmNSFW && contentPreference === 'SFW') {
+            onConfirmNSFW(closePreferences())
+          } else onContentPreferenceChange(next)
+        }} />
+      </div>
+      {links && <Switch label={links.label} checked={links.checked}
+        onCheckedChange={enabled => links.change(enabled, enabled ? null : closePreferences())} />}
+    </>}
+  </>
+  return section ? fields : <div className={styles.panel}>{fields}</div>
 }

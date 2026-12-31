@@ -12,6 +12,7 @@ export function useZoom(
   height: number,
   swipe: (forward: boolean) => void,
   close: () => void,
+  reading = false,
 ) {
   const ref = useRef<HTMLDivElement>(null)
   const [area, setArea] = useState(origin)
@@ -23,7 +24,7 @@ export function useZoom(
   const fit = Math.min(1, area.x / width, area.y / height) || 1
   const zoom = scale === undefined ? fit : Math.max(fit * 0.5, scale)
   const min = fit * 0.5
-  const max = Math.max(4, fit * 8)
+  const max = Math.max(4, fit * 8, reading ? Math.min(16, area.x / width) : 0)
   function limit(at: Point, value: number) {
     const x = Math.max(0, (width * value - area.x) / 2),
       y = Math.max(0, (height * value - area.y) / 2)
@@ -50,6 +51,19 @@ export function useZoom(
     pointers.current.clear()
     start.current = undefined
   }, [id])
+  function fitWidth() {
+    const value = Math.min(max, area.x / width)
+    setScale(value)
+    pan(limit({ x: 0, y: height * value / 2 }, value))
+  }
+  useLayoutEffect(() => {
+    if (!reading || !area.x || !area.y || !width || !height) return
+    if (height > width * 2 && height > area.y) {
+      const value = Math.min(1, area.x / width)
+      setScale(value)
+      pan(limit({ x: 0, y: height * value / 2 }, value))
+    } else reset()
+  }, [id, reading, area, width, height])
   useLayoutEffect(() => {
     const node = ref.current!
     const observer = new ResizeObserver(([{ contentRect: r }]) => setArea({ x: r.width, y: r.height }))
@@ -81,8 +95,8 @@ export function useZoom(
       const touches = pointers.current
       e.currentTarget.setPointerCapture(e.pointerId)
       touches.set(e.pointerId, here)
-      background.current = e.target === e.currentTarget
-      start.current = touches.size === 1 && !movable ? here : undefined
+      background.current = touches.size === 1 && e.target === e.currentTarget
+      start.current = touches.size === 1 && (!movable || background.current) ? here : undefined
     },
     onPointerMove(e: PointerEvent<HTMLDivElement>) {
       const touches = pointers.current,
@@ -90,6 +104,7 @@ export function useZoom(
       if (!old) return
       const here = point(e)
       touches.set(e.pointerId, here)
+      if (start.current && distance(here, start.current) >= 4) background.current = false
       if (touches.size === 2) {
         const other = [...touches.entries()].find(([key]) => key !== e.pointerId)![1]
         adjust((zoom * distance(other, here)) / distance(other, old), center(old, other), center(here, other))
@@ -108,7 +123,7 @@ export function useZoom(
         dx = end.x - start.current.x,
         dy = end.y - start.current.y
       start.current = undefined
-      if (e.pointerType === 'touch' && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) swipe(dx < 0)
+      if (!movable && e.pointerType === 'touch' && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) swipe(dx < 0)
       else if (background.current && Math.hypot(dx, dy) < 4) close()
     },
   }
@@ -119,6 +134,7 @@ export function useZoom(
     adjust,
     reset,
     movable,
+    fitWidth,
     min,
     max,
     style: {

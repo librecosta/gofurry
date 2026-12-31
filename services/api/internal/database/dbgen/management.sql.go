@@ -29,7 +29,7 @@ LEFT JOIN game_channel_features f ON f.entity_id=c.id
 CROSS JOIN LATERAL (
  SELECT count(*)::bigint AS effective,count(*) FILTER (WHERE g.content_rating='sfw')::bigint AS sfw,
   count(*) FILTER (WHERE g.content_rating='nsfw')::bigint AS nsfw
- FROM game_collection_effective_members m LEFT JOIN game_channel_published g ON g.id=m.game_id
+ FROM game_collection_effective_members m JOIN game_channel_published g ON g.id=m.game_id
  WHERE m.collection_id=c.id
 ) stats
 ORDER BY c.public_id

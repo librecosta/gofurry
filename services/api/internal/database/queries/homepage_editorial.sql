@@ -1,5 +1,5 @@
 -- name: ReadHomepageEditorial :one
-SELECT revision,featured_sites,featured_games,site_interests,game_interests
+SELECT revision,featured_sites,featured_games
 FROM homepage_editorial WHERE singleton;
 
 -- name: LockHomepageEditorial :one
@@ -7,7 +7,7 @@ SELECT revision FROM homepage_editorial WHERE singleton FOR UPDATE;
 
 -- name: SaveHomepageEditorial :one
 UPDATE homepage_editorial
-SET featured_sites=$1,featured_games=$2,site_interests=$3,game_interests=$4,revision=revision+1
+SET featured_sites=$1,featured_games=$2,revision=revision+1
 WHERE singleton RETURNING revision;
 
 -- name: ManagedHomepageEntities :many
@@ -24,13 +24,6 @@ FROM unnest(sqlc.arg(game_ids)::text[]) WITH ORDINALITY wanted(public_id,positio
 JOIN games g ON g.public_id=wanted.public_id
 ORDER BY kind,position;
 
--- name: ManagedHomepageGameInterests :many
-SELECT t.code,t.domain AS category,jsonb_build_array(jsonb_build_object('locale','zh','name',t.zh),
- jsonb_build_object('locale','en','name',t.en))::jsonb AS localizations
-FROM unnest(sqlc.arg(codes)::text[]) WITH ORDINALITY wanted(code,position)
-JOIN game_taxonomy_terms t ON t.code=wanted.code
-ORDER BY wanted.position;
-
 -- name: PublicHomepageSites :many
 SELECT jsonb_build_object('public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,
  'secondary_categories',s.secondary_categories,'tags',s.navigation_tags,'first_published_at',s.first_published_at,
@@ -41,19 +34,38 @@ FROM unnest(sqlc.arg(public_ids)::text[]) WITH ORDINALITY wanted(public_id,posit
 JOIN site_public_navigation visible ON visible.public_id=wanted.public_id AND visible.discoverable
 JOIN sites s ON s.id=visible.id
 LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
-ORDER BY wanted.position LIMIT 6;
-
--- name: PublicHomepageGames :many
-SELECT (game_public_card_summary(g.id,g.public_id,g.slug,g.first_published_at,sqlc.arg(locale)::text)
- || jsonb_build_object('genres',game_taxonomy_genres(g.published_information),
-    'systems',game_runtime_platforms(g.id),'platforms',game_channel_sources(g.id,false),
-    'free_distribution',game_free_distribution(g.id)))::jsonb AS card
-FROM unnest(sqlc.arg(public_ids)::text[]) WITH ORDINALITY wanted(public_id,position)
-JOIN game_channel_public g ON g.public_id=wanted.public_id
-ORDER BY wanted.position LIMIT 6;
-
--- name: PublicHomepageGameInterests :many
-SELECT jsonb_build_object('code',t.code,'name',CASE WHEN sqlc.arg(locale)::text='zh' THEN t.zh ELSE t.en END)::jsonb AS label
-FROM unnest(sqlc.arg(codes)::text[]) WITH ORDINALITY wanted(code,position)
-JOIN game_taxonomy_terms t ON t.code=wanted.code
 ORDER BY wanted.position;
+
+-- name: PreviewHomepageGames :many
+SELECT g.public_id FROM unnest(sqlc.arg(ids)::text[]) WITH ORDINALITY wanted(public_id,position)
+JOIN game_channel_public g ON g.public_id=wanted.public_id ORDER BY wanted.position;
+
+-- name: PreviewHomepageSites :many
+SELECT s.public_id FROM unnest(sqlc.arg(ids)::text[]) WITH ORDINALITY wanted(public_id,position)
+JOIN site_public_navigation s ON s.public_id=wanted.public_id AND s.discoverable ORDER BY wanted.position;
+
+-- name: HomepageRecent :many
+-- No source can contribute more than eight entries to the combined top eight.
+WITH candidates AS (
+ (SELECT 'sites'::text AS kind,s.id,s.public_id,s.slug,s.first_published_at
+  FROM site_public_navigation s
+  WHERE s.discoverable AND s.first_published_at <= now()
+  ORDER BY s.first_published_at DESC NULLS LAST,s.public_id LIMIT 8)
+ UNION ALL
+ (SELECT 'games'::text,g.id,g.public_id,g.slug,g.first_published_at
+  FROM game_channel_public g
+  WHERE g.first_published_at <= now()
+  ORDER BY g.first_published_at DESC NULLS LAST,g.public_id LIMIT 8)
+), picked AS (
+ SELECT * FROM candidates ORDER BY first_published_at DESC,kind DESC,public_id LIMIT 8
+)
+SELECT p.kind,p.public_id,p.slug,label.locale,label.name
+FROM picked p
+CROSS JOIN LATERAL (
+ SELECT l.locale,l.name FROM (
+  SELECT s.locale,s.name FROM site_localizations s WHERE p.kind='sites' AND s.site_id=p.id
+  UNION ALL
+  SELECT g.locale,g.name FROM game_published_localizations g WHERE p.kind='games' AND g.game_id=p.id
+ ) l ORDER BY (l.locale=sqlc.arg(locale)::text) DESC,l.locale LIMIT 1
+) label
+ORDER BY p.first_published_at DESC,p.kind DESC,p.public_id;

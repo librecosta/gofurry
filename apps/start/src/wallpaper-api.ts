@@ -21,3 +21,36 @@ export async function wallpaperRequest<T>(path: string, signal: AbortSignal): Pr
   if (Array.isArray(body.backgrounds) ? !body.backgrounds.every(valid) : !valid(body)) throw new WallpaperError('unavailable')
   return body as T
 }
+
+const pages = new Map<string, { value: WallpaperPage; at: number }>()
+let request: { key: string; abort: AbortController; promise: Promise<WallpaperPage> } | undefined
+
+export function cachedPage(page: number, query: string) {
+  const entry = pages.get(page + ':' + query)
+  return entry && Date.now() - entry.at < 30000 ? entry.value : null
+}
+
+export function cancelPage(page: number, query: string) {
+  if (request?.key === page + ':' + query) {
+    request.abort.abort()
+    request = undefined
+  }
+}
+
+export function wallpaperPage(page: number, query: string) {
+  const key = page + ':' + query
+  if (request?.key === key) return request.promise
+  const cached = cachedPage(page, query)
+  if (cached) return Promise.resolve(cached)
+  request?.abort.abort()
+  const abort = new AbortController()
+  const promise = wallpaperRequest<WallpaperPage>('?page=' + page + '&page_size=9&q=' + encodeURIComponent(query), abort.signal)
+    .then(value => {
+      abort.signal.throwIfAborted()
+      if (pages.size >= 3) pages.delete(pages.keys().next().value!)
+      pages.set(key, { value, at: Date.now() })
+      return value
+    }).finally(() => { if (request?.abort === abort) request = undefined })
+  request = { key, abort, promise }
+  return promise
+}

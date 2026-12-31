@@ -24,17 +24,18 @@ var (
 
 type avatarStore interface {
 	DeleteAvatar(context.Context, string) error
+	ReadAvatar(context.Context, string, string) ([]byte, error)
 }
 
 type avatars struct {
-	signer                avatarSigner
-	uploadURL, publicBase string
-	store                 avatarStore
+	signer                          avatarSigner
+	uploadURL, publicBase, edgeBase string
+	store                           avatarStore
 }
 
 func (s *Service) ConfigureAvatars(cfg platform.AvatarConfig, store avatarStore) {
 	key, _ := base64.RawURLEncoding.DecodeString(cfg.SigningKey) // Validated at configuration load.
-	s.avatars = &avatars{signer: avatarSigner{cfg.Environment(), key}, uploadURL: cfg.EdgeBaseURL + "/v1/uploads/avatar", publicBase: cfg.Storage.PublicBaseURL + "/", store: store}
+	s.avatars = &avatars{signer: avatarSigner{cfg.Environment(), key}, edgeBase: cfg.EdgeBaseURL, uploadURL: cfg.EdgeBaseURL + "/v1/uploads/avatar", publicBase: cfg.Storage.PublicBaseURL + "/", store: store}
 }
 
 func (a *avatars) urls(prefix pgtype.Text) any {
@@ -83,6 +84,10 @@ func (s *Service) admitAvatar(ctx context.Context, owner uuid.UUID) error {
 	return nil
 }
 
+func avatarPrefix(uid int32, id uuid.UUID) string {
+	return fmt.Sprintf("%d/avatar/%s/", uid, id)
+}
+
 func (a *avatars) change(ctx context.Context, q *dbgen.Queries, u dbgen.User, op avatarAction, now time.Time) (fiber.Map, error) {
 	if op.remove {
 		if err := retireAvatar(ctx, q, u.ID); err != nil {
@@ -97,12 +102,12 @@ func (a *avatars) change(ctx context.Context, q *dbgen.Queries, u dbgen.User, op
 		if u.AvatarChanges >= 20 && u.AvatarDay.Valid && u.AvatarDay.Time.Equal(now.UTC().Truncate(24*time.Hour)) {
 			return nil, errAvatarLimit
 		}
-		if err := q.InvalidateAvatarUploads(ctx, u.ID); err != nil {
+		if err := q.CancelAvatar(ctx, u.ID); err != nil {
 			return nil, err
 		}
 		id := uuid.NewV7()
 		token, expires, before := a.signer.upload(id, u.Uid, now)
-		prefix := fmt.Sprintf("%d/avatar/%s/", u.Uid, id)
+		prefix := avatarPrefix(u.Uid, id)
 		if err := q.StartAvatarUpload(ctx, dbgen.StartAvatarUploadParams{ID: id, UserID: u.ID, ObjectPrefix: prefix, ConfirmBefore: timestamp(before)}); err != nil {
 			return nil, err
 		}
@@ -112,8 +117,11 @@ func (a *avatars) change(ctx context.Context, q *dbgen.Queries, u dbgen.User, op
 	if !ok {
 		return nil, errAvatarProof
 	}
-	prefix := fmt.Sprintf("%d/avatar/%s/", u.Uid, op.id)
+	prefix := avatarPrefix(u.Uid, op.id)
 	if u.AvatarPrefix.Valid && u.AvatarPrefix.String == prefix {
+		if e := checkField(ctx, q, u.ID, "avatar", prefix); e != nil {
+			return nil, e
+		}
 		return fiber.Map{"avatar": a.urls(u.AvatarPrefix)}, nil
 	}
 	n, err := q.ConsumeAvatarUpload(ctx, dbgen.ConsumeAvatarUploadParams{ID: op.id, UserID: u.ID, ObjectPrefix: prefix, ConfirmBefore: timestamp(before)})
@@ -124,6 +132,9 @@ func (a *avatars) change(ctx context.Context, q *dbgen.Queries, u dbgen.User, op
 		return nil, errAvatarStale
 	}
 	if err := q.QueueAvatar(ctx, u.ID); err != nil {
+		return nil, err
+	}
+	if err = a.indexImage(ctx, q, u.ID, "avatar", prefix, true); err != nil {
 		return nil, err
 	}
 	updated, err := q.ConfirmAvatar(ctx, dbgen.ConfirmAvatarParams{ID: u.ID, AvatarPrefix: pgtype.Text{String: prefix, Valid: true}})
@@ -137,8 +148,15 @@ func (a *avatars) change(ctx context.Context, q *dbgen.Queries, u dbgen.User, op
 }
 
 func retireAvatar(ctx context.Context, q *dbgen.Queries, id uuid.UUID) error {
-	if err := q.InvalidateAvatarUploads(ctx, id); err != nil {
+	if err := q.CancelAvatar(ctx, id); err != nil {
 		return err
 	}
 	return q.QueueAvatar(ctx, id)
+}
+
+func (s *Service) AvatarBase() string {
+	if s.avatars == nil {
+		return ""
+	}
+	return s.avatars.publicBase
 }

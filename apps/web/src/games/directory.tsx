@@ -1,10 +1,11 @@
+import { SelectedConditions } from '../catalog/directory-tags'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { usePreferences } from '../preferences'
 import { useAdDelivery } from '../advertising/delivery'
 import { Placement } from '../advertising/placement'
 import { DirectoryFilterHeader } from '../catalog/directory-filter-header'
-import { useDirectoryPages, useDirectoryRefresh } from '../catalog/use-directory-pages'
+import { useDirectoryHistory, useDirectoryPages, useDirectoryRefresh } from '../catalog/use-directory-pages'
 import { Button } from '../main/ui/actions'
 import { FilterChip } from '../main/ui/choices'
 import { EmptyState, Skeleton } from '../main/ui/feedback'
@@ -74,6 +75,12 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
     submitted.current = undefined
     setPending(undefined)
   }, [criteria.q, key])
+  useDirectoryHistory(() => {
+    clearTimeout(debounce.current)
+    submitted.current = undefined
+    setPending(undefined)
+    setQuery(criteria.q ?? '')
+  })
   useEffect(() => () => clearTimeout(debounce.current), [])
 
   function commit(patch: Partial<Criteria>, keyword = query) {
@@ -145,7 +152,9 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
         </div>
       </div>
       {chips.length > 0 && <div className={styles.selected}>
-        {chips.map(chip => <FilterChip key={chip.key} label={chip.label} palette={chip.palette} removeLabel={m.remove(chip.label)} onRemove={() => commit(chip.remove)} />)}
+        <SelectedConditions locale={locale}>
+          {chips.map(chip => <FilterChip key={chip.key} label={chip.label} palette={chip.palette} removeLabel={m.remove(chip.label)} onRemove={() => commit(chip.remove)} />)}
+        </SelectedConditions>
         <Button variant="ghost" size="compact" onClick={reset}>{m.clear}</Button>
       </div>}
       <div aria-busy={listing.loading || changing || refreshing} onClickCapture={listing.rememberPosition}>

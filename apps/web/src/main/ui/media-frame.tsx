@@ -16,7 +16,7 @@ export type MediaFrameProps = Pick<ComponentPropsWithoutRef<'img'>, 'alt' | 'src
   className?: string
 }
 
-type MediaFrameMotion = { imageVariants?: Variants; onImageReady?: (src: string) => void; preferCanvasAccess?: boolean }
+type MediaFrameMotion = { imageVariants?: Variants; onImageReady?: (src: string) => void; onImageError?: () => void; preferCanvasAccess?: boolean }
 
 export function MediaFrame({
   ratio, fit = 'cover', className, src, fallbackSrc, emptyLabel = 'No image available', errorLabel = 'Image unavailable', ...image
@@ -28,7 +28,7 @@ export function MediaFrame({
   </div>
 }
 
-function MediaImage({ position, errorLabel, imageVariants, fallbackSrc, onImageReady, preferCanvasAccess, ...image }: Pick<MediaFrameProps, 'alt' | 'position' | 'loading' | 'fetchPriority'> & MediaFrameMotion & {
+function MediaImage({ position, errorLabel, imageVariants, fallbackSrc, onImageReady, onImageError, preferCanvasAccess, ...image }: Pick<MediaFrameProps, 'alt' | 'position' | 'loading' | 'fetchPriority'> & MediaFrameMotion & {
   src: string; errorLabel: string; fallbackSrc?: string
 }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
@@ -36,11 +36,12 @@ function MediaImage({ position, errorLabel, imageVariants, fallbackSrc, onImageR
   const checkCachedImage = useCallback((element: HTMLImageElement | null) => {
     if (!element?.complete) return
     if (!element.naturalWidth && cors) { setCors(false); return }
+    if (!element.naturalWidth && !fallbackSrc) onImageError?.()
     setStatus(element.naturalWidth > 0 ? 'ready' : 'failed')
     if (element.naturalWidth > 0) onImageReady?.(image.src)
-  }, [cors, image.src, onImageReady])
+  }, [cors, image.src, fallbackSrc, onImageReady, onImageError])
   if (status === 'failed') return fallbackSrc && fallbackSrc !== image.src
-    ? <MediaImage key={fallbackSrc} {...image} src={fallbackSrc} position={position} imageVariants={imageVariants} onImageReady={onImageReady}
+    ? <MediaImage key={fallbackSrc} {...image} src={fallbackSrc} position={position} imageVariants={imageVariants} onImageReady={onImageReady} onImageError={onImageError}
       preferCanvasAccess={preferCanvasAccess} errorLabel={errorLabel} />
     : <MediaFallback label={errorLabel} alt={image.alt} />
   const Image = imageVariants ? motion.img : 'img'
@@ -51,7 +52,13 @@ function MediaImage({ position, errorLabel, imageVariants, fallbackSrc, onImageR
       style={position ? { objectPosition: position } : undefined}
       ref={checkCachedImage}
       onLoad={event => checkCachedImage(event.currentTarget)}
-      onError={() => cors ? setCors(false) : setStatus('failed')}
+      onError={() => {
+        if (cors) setCors(false)
+        else {
+          setStatus('failed')
+          if (!fallbackSrc) onImageError?.()
+        }
+      }}
     />
   </>
 }

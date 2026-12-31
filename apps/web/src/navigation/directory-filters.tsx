@@ -11,12 +11,12 @@ import { tagCodes, type Criteria, type Term } from './data'
 import { categories, copy } from './messages'
 import { operatingCopy } from './site-operating'
 import { canonicalSiteLanguage, commonSiteLanguages, siteLanguageLimit, siteLanguageName } from './site-language'
-import { tagPalettes } from './palettes'
+import { DraftSummary, RatingFilter, TagFilters, roles, tagLabel } from '../catalog/directory-tags'
 import styles from './directory.module.scss'
 
-export type FilterDimension = 'category' | 'tags' | 'languages'
-export type DirectoryFilterValues = Pick<Criteria, FilterDimension | 'operating_status'>
-export const emptyDirectoryFilters: DirectoryFilterValues = { category: [], tags: [], languages: [], operating_status: undefined }
+export type FilterDimension = 'category' | typeof roles[number] | 'languages'
+export type DirectoryFilterValues = Pick<Criteria, FilterDimension | 'operating_status' | 'rating'>
+export const emptyDirectoryFilters: DirectoryFilterValues = { category: [], tags: [], tags_all: [], tags_exclude: [], rating: undefined, languages: [], operating_status: undefined }
 
 export function toggleFilter<F extends DirectoryFilterValues>(filters: F, dimension: FilterDimension, code: string): F {
   const selected = filters[dimension]
@@ -25,17 +25,19 @@ export function toggleFilter<F extends DirectoryFilterValues>(filters: F, dimens
 }
 
 export function directoryFilterCount(filters: DirectoryFilterValues) {
-  return filters.category.length + filters.tags.length + filters.languages.length + Number(Boolean(filters.operating_status))
+  return filters.category.length + roles.reduce((n, k) => n + filters[k].length, 0) + Number(!!filters.rating) + filters.languages.length + Number(Boolean(filters.operating_status))
 }
 
 type FilterProps = { filters: DirectoryFilterValues; tags: Term[]; locale: Locale }
 
-export function DirectoryFilters({ filters, tags, locale, onToggle, onOperating }: FilterProps & {
+export function DirectoryFilters({ filters, tags, locale, onToggle, onOperating, onPatch }: FilterProps & {
+  onPatch: (patch: Partial<DirectoryFilterValues>) => void
   onToggle: (dimension: FilterDimension, code: string) => void
   onOperating: (status?: OperatingFilter) => void
 }) {
   const m = copy[locale]
   return <div className={styles.filterGroups}>
+    <RatingFilter locale={locale} value={filters.rating} onChange={rating => onPatch({ rating })} />
     <div className={styles.categoryFilters}>
       <fieldset className={styles.filterGroup}>
         <legend>{m.categories}</legend>
@@ -51,11 +53,8 @@ export function DirectoryFilters({ filters, tags, locale, onToggle, onOperating 
       onValueChange={value => onOperating(operatingFilters.find(status => status !== 'available' && status === value))} />
     <fieldset className={styles.filterGroup}>
       <legend>{m.tags}</legend>
-      <div className={styles.tags}>
-        {tagCodes.map(code => <FilterChip key={code} label={tags.find(tag => tag.code === code)?.[locale] ?? code}
-          palette={tagPalettes[code]}
-          selected={filters.tags.includes(code)} onSelect={() => onToggle('tags', code)} />)}
-      </div>
+      <TagFilters locale={locale} value={filters} onChange={onPatch}
+        groups={[{ code: 'site', name: m.tags, terms: tagCodes.map(code => ({ code, name: tags.find(tag => tag.code === code)?.[locale] ?? code })) }]} />
     </fieldset>
     <LanguageFilters values={filters.languages} locale={locale} toggle={code => onToggle('languages', code)} />
   </div>
@@ -95,7 +94,14 @@ export function DirectoryFilterDialog({ filters, tags, locale, onApply }: Filter
       <DialogClose render={<Button variant="secondary" size="compact" />}>{m.cancel}</DialogClose>
       <DialogClose render={<Button size="compact" onClick={() => onApply(draft)} />}>{m.apply}</DialogClose>
     </>}>
-    <DirectoryFilters filters={draft} tags={tags} locale={locale}
+    <DraftSummary locale={locale} labels={[
+      ...draft.category.map(code => categories[code as keyof typeof categories][locale]),
+      ...roles.flatMap(role => draft[role].map(code => tagLabel(locale, role, tags.find(t => t.code === code)?.[locale] ?? code))),
+      ...draft.languages.map(code => siteLanguageName(code, locale)),
+      ...(draft.rating ? [draft.rating.toUpperCase()] : []),
+      ...(draft.operating_status ? [operatingCopy[locale][draft.operating_status]] : []),
+    ]} />
+    <DirectoryFilters onPatch={patch => setDraft(value => ({ ...value, ...patch }))} filters={draft} tags={tags} locale={locale}
       onOperating={operating_status => setDraft(value => ({ ...value, operating_status }))}
       onToggle={(dimension, code) => setDraft(value => toggleFilter(value, dimension, code))} />
   </Dialog>

@@ -48,7 +48,7 @@ func TicketImage(data []byte) (string, error) {
 		i += 8 + n + n%2
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if !frame || err != nil || format != "webp" || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 2048 || cfg.Height > 2048 {
+	if !frame || err != nil || format != "webp" || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 4096 || cfg.Height > 4096 {
 		return "", ErrAsset
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))

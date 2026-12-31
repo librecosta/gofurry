@@ -111,9 +111,6 @@ export function YearbookView({ data }: { data: Page }) {
     </header>
 
     <div className={styles.columns}>
-      <div className={styles.ad}>
-        <Placement items={ads} placement="sites.yearbook" format="compact" tablet locale={locale} />
-      </div>
       <ArchiveContents locale={locale} current={Boolean(through)} />
       <div className={styles.body}>
         <YearInReview document={d} locale={locale} current={Boolean(through)} />
@@ -126,6 +123,7 @@ export function YearbookView({ data }: { data: Page }) {
           <SectionHeader id="archive-info-heading" title={m.archive} variant="compact" />
           <dl>{info.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         </section>
+        <Placement items={ads} placement="sites.yearbook" format="compact" tablet locale={locale} />
         <section id="about-this-archive" tabIndex={-1} aria-labelledby="archive-about-heading">
           <SectionHeader id="archive-about-heading" title={m.about} variant="compact" />
           <p className={styles.note}>{m.aboutText}</p>

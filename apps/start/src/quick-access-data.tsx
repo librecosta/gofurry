@@ -1,9 +1,7 @@
+import { QuickLauncher } from './quick-launcher'
 import { useStartPreferences } from './preferences'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { applyQuickAction, readQuickData, initialData, type QuickData, type QuickAction, type QuickEntry, type QuickSite } from './quick-model'
-import { DeferredPanel } from './ui/deferred-panel'
-
-const loadLauncher = () => import('./quick-launcher')
 
 const storageKey = 'gofurry.start.quick-access.v1'
 
@@ -78,9 +76,7 @@ export function QuickAccessProvider({ children, previewData, previewIcons }: { c
   }, [preview])
   return <QuickContext value={{ data, entries, iconAttempts, preview, previewIcons, commit, launcher, openLauncher, settings }}>
     {children}
-    <DeferredPanel open={!!launcher} load={loadLauncher} close={() => openLauncher(null)}>
-      {({ QuickLauncher }) => <QuickLauncher close={() => openLauncher(null)} />}
-    </DeferredPanel>
+    <QuickLauncher close={() => openLauncher(null)} />
   </QuickContext>
 }
 

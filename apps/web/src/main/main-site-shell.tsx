@@ -1,6 +1,9 @@
+import { ReadingProvider } from './community/reading-cache'
 import { write } from '../account/client'
-import { CurrentAccount, useCurrentAccount } from '../account/current'
-import { currentStore } from './navigation-cache'
+import { browserEvents } from '@gofurry/account/events'
+import { Button } from './ui/actions'
+import { ErrorState } from './ui/feedback'
+import { CurrentAccount, useCurrentAccount, sessionBoundary } from '../account/current'
 import { useNavigationIntent } from './navigation-intent'
 import { ExternalLinks } from '../external-links'
 import { ExternalLinkDialog } from './ui/external-link-dialog'
@@ -12,7 +15,7 @@ import { defaultLocale, localizedPath, type Locale } from '../locale-path'
 import { usePreferences } from '../preferences'
 import { ChannelNavigation } from './channel-navigation'
 import { GlobalFooter } from './global-footer'
-import { GlobalHeader } from './global-header'
+import { GlobalHeader, BrowserPreferences, type HeaderPreferences } from './global-header'
 import { DocumentScrollGauge } from './ui/document-scroll-gauge'
 import { NavigationProgressBar } from './ui/navigation-progress-bar'
 import { PageContainer } from './ui/page-container'
@@ -25,6 +28,7 @@ function refreshContent() {
   const url = new URL(window.location.href)
   url.searchParams.delete('after')
   url.searchParams.delete('cursor')
+  if (/\/(?:games|sites)\/directory\/?$/.test(url.pathname)) url.searchParams.delete('rating')
   document.documentElement.style.visibility = 'hidden'
   window.location.replace(url)
 }
@@ -33,17 +37,18 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const router = useRouter()
   useNavigationIntent()
   const preferences = usePreferences()
-  const { locale, store = 'auto', contentPreference, contentExpiresAt, renewalExpiresAt } = preferences
+  const { locale, contentPreference, contentExpiresAt, renewalExpiresAt } = preferences
   const renewing = Boolean(renewalExpiresAt)
   const path = localizedPath(pathname, defaultLocale())
   const legalPage = ['/terms', '/privacy', '/legal'].includes(path)
   const section = path.split('/')[1]
+  const workspace = section === 'messages' || section === 'account' || section === 'users'
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
   const links = useMatches({ select: matches => matches[matches.length - 1]?.links })
   const navigate = useNavigate()
   const account = useCurrentAccount(() => { void navigate({ to: localizedPath('/account', locale) }) })
-  const contentChannel = useRef<BroadcastChannel | null>(null)
+  const contentChannel = useRef<ReturnType<typeof browserEvents> | null>(null)
   const toast = useToast()
   const [signingOut, setSigningOut] = useState(false)
   async function logout() {
@@ -61,7 +66,8 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       setSigningOut(false)
     }
   }
-  const changingContent = useRef(false)
+  const changingContent = useRef<AbortController | null>(null)
+  const [unverified, block] = useState(false)
 
   useEffect(() => {
     const query = new URLSearchParams(window.location.search)
@@ -72,7 +78,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     window.history.replaceState(window.history.state, '', window.location.pathname + search + window.location.hash)
   }, [])
 
-  const trigger = useRef<HTMLButtonElement>(null)
+  const trigger = useRef<HTMLElement>(null)
   const [unlock, setUnlock] = useState<{ destination?: URL; settings?: boolean }>()
   useEffect(() => setUnlock(undefined), [location.href])
   const requestUnlock: UnlockRequest = (button, destination) => {
@@ -85,8 +91,9 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     const alternate = links?.find(link => link?.rel === 'alternate' && link.hrefLang === next)
     const to = alternate?.href ? new URL(alternate.href).pathname : localizedPath(pathname, next)
     const search: Record<string, unknown> = { ...location.search }
-    delete search.after
-    void navigate({ to, search, hash: location.hash })
+    // Directory keysets are bound to the original locale. Numeric pages are portable.
+    if (/\/(?:games|sites)\/(?:directory|collections)/.test(path)) delete search.after
+    void navigate({ to, search, hash: location.hash, state: true })
   }
 
   async function changeContent(body: { mode: 'SFW' | 'NSFW' } | {
@@ -96,12 +103,14 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     // Reserve a tab during the user gesture. Do not visit the target until the server accepts the mode.
     const tab = destination ? window.open('about:blank', '_blank') : null
     if (tab) tab.opener = null
-    changingContent.current = true
+    const change = new AbortController()
+    changingContent.current = change
     if (body.mode === 'SFW' && !renewing) document.documentElement.style.visibility = 'hidden'
     try {
       const response = await fetch(mainContentEndpoint, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        method: 'POST', signal: change.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       })
+      if (change.signal.aborted) { tab?.close(); return }
       if (response.status === 400 && body.mode === 'NSFW' && !('termsID' in body)) {
         tab?.close()
         // The saved acceptance expired or was removed while this tab was open.
@@ -109,7 +118,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
         return
       }
       if (!response.ok) throw new Error('Content preference update failed')
-      contentChannel.current?.postMessage(null)
+      contentChannel.current?.post()
       if (destination && !tab?.closed) {
         const visit = (tab?.document ?? document).createElement('a')
         visit.rel = 'noreferrer'
@@ -120,7 +129,8 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       refreshContent()
     } catch (error) {
       tab?.close()
-      changingContent.current = false
+      if (change.signal.aborted) return
+      changingContent.current = null
       if (!unlock && !renewing) {
         document.documentElement.style.visibility = ''
         toast({ title: locale === 'zh' ? '无法切换内容模式，请重试。' : 'Could not switch content mode. Try again.', tone: 'danger' })
@@ -131,7 +141,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   }
 
   useEffect(() => {
-    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('gf-main-content') : null
+    const channel = browserEvents('gf-main-content', onModeChange)
     contentChannel.current = channel
     let verification: AbortController | undefined
     let confirmedUntil = contentExpiresAt
@@ -158,10 +168,6 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     }
     async function syncContent() {
       if (refreshing || changingContent.current) return
-      if (currentStore() !== store) {
-        refreshContent()
-        return
-      }
       if (needsConfirmation()) invalidate()
       else verification?.abort()
       const request = new AbortController()
@@ -180,59 +186,79 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
           refreshContent()
         } else {
           if (needsConfirmation()) document.documentElement.style.visibility = ''
+          block(false)
           confirmedUntil = expiresAt
           schedule(expiresAt ?? renewal)
         }
       } catch {
         if (request.signal.aborted || changingContent.current) return
-        if (needsConfirmation()) refreshContent()
-        else schedule(confirmedUntil ?? renewalExpiresAt)
+        if (needsConfirmation()) {
+          block(true)
+          document.documentElement.style.visibility = ''
+        } else schedule(confirmedUntil ?? renewalExpiresAt)
       }
     }
     function onModeChange() {
+      changingContent.current?.abort()
+      changingContent.current = null
+      setUnlock(undefined)
       invalidate()
       void syncContent()
     }
     function onVisible() {
-      if (document.visibilityState !== 'hidden') void syncContent()
+      if (document.hidden) return
+      if (typeof BroadcastChannel !== 'function' && !changingContent.current) invalidate()
+      void syncContent()
     }
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted) onVisible()
     }
     schedule(contentExpiresAt ?? renewalExpiresAt)
-    channel?.addEventListener('message', onModeChange)
+    window.addEventListener(sessionBoundary, onModeChange)
+    window.addEventListener('online', onVisible)
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('pageshow', onPageShow)
     window.addEventListener('pagehide', invalidate)
     return () => {
       verification?.abort()
       window.clearTimeout(timer)
-      channel?.close()
+      channel.close()
+      window.removeEventListener(sessionBoundary, onModeChange)
+      window.removeEventListener('online', onVisible)
       contentChannel.current = null
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('pageshow', onPageShow)
       window.removeEventListener('pagehide', invalidate)
     }
-  }, [contentExpiresAt, contentPreference, renewalExpiresAt, renewing, store, router])
+  }, [contentExpiresAt, contentPreference, renewalExpiresAt, renewing, router])
 
+  const controls: HeaderPreferences = {
+    locale, appearance: preferences.themePreference, contentPreference,
+    onLocaleChange: changeLanguage, onAppearanceChange: preferences.setTheme,
+    onStoreChange: preferences.setStore,
+    onContentPreferenceChange: next => { if (next !== contentPreference) void changeContent({ mode: next }) },
+    onConfirmNSFW: contentExpiresAt ? undefined : button => {
+      trigger.current = button
+      setUnlock({ settings: true })
+    },
+  }
+  if (contentPreference === 'NSFW' && (unverified || account.entry.retry)) {
+    return <ErrorState title={locale === 'zh' ? '暂时无法验证访问状态' : 'Unable to verify access'}
+      action={<Button onClick={() => { void account.refresh(); window.dispatchEvent(new Event(sessionBoundary)) }}>
+        {locale === 'zh' ? '重试' : 'Retry'}
+      </Button>} />
+  }
   return <ExternalLinks locale={locale} dialog={ExternalLinkDialog} privateReferrer={contentPreference === 'NSFW'}>
-    <div className={styles.shell}>
+    <div className={styles.shell} data-workspace={workspace || undefined}>
       <NavigationProgressBar />
-      <GlobalHeader account={account.entry} onLogout={logout} signingOut={signingOut} channel={channel} locale={locale} appearance={preferences.themePreference}
-        contentPreference={contentPreference} onLocaleChange={changeLanguage}
-        onAppearanceChange={preferences.setTheme} onStoreChange={() => contentChannel.current?.postMessage(null)}
-        onContentPreferenceChange={next => { if (next !== contentPreference) void changeContent({ mode: next }) }}
-        onConfirmNSFW={contentExpiresAt ? undefined : button => {
-          trigger.current = button
-          setUnlock({ settings: true })
-        }} />
+      <GlobalHeader account={account.entry} onLogout={logout} signingOut={signingOut} channel={channel} {...controls} />
       <ChannelNavigation pathname={pathname} locale={locale} />
       <main className={styles.content} data-channel={channel}>
-        <PageContainer><ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}>{children}</CurrentAccount.Provider></ContentAccess></PageContainer>
+        <PageContainer><ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}><ReadingProvider><BrowserPreferences value={controls}>{children}</BrowserPreferences></ReadingProvider></CurrentAccount.Provider></ContentAccess></PageContainer>
       </main>
-      <GlobalFooter locale={locale} />
+      {!workspace && <><GlobalFooter locale={locale} />
       <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
-        compactEdge={path === '/games/directory' || path === '/games/collections'} />
+        compactEdge={path === '/games/directory' || path === '/games/collections'} /></>}
     </div>
     {((renewing && !legalPage) || unlock) && <Suspense fallback={null}>
       <ContentUnlockDialog locale={locale} acceptedBefore={Boolean(contentExpiresAt)} renewal={renewing}

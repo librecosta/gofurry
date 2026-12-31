@@ -1,3 +1,9 @@
+import GameDataHub from './tools/game-data-hub'
+import AssetHub from './tools/asset-hub'
+import AiHub from './tools/ai-hub'
+import Units from './tools/units'
+import Random from './tools/random'
+import Calculator from './tools/calculator'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import type { ComponentType } from 'react'
 import { ChartBarIcon } from '@phosphor-icons/react/dist/csr/ChartBar'
@@ -10,16 +16,16 @@ import { RulerIcon } from '@phosphor-icons/react/dist/csr/Ruler'
 import type { Locale } from './i18n'
 
 export const tools = [
-  { id: 'calculator', Icon: CalculatorIcon, load: () => import('./tools/calculator') },
-  { id: 'random', Icon: DiceFiveIcon, load: () => import('./tools/random') },
-  { id: 'units', Icon: RulerIcon, load: () => import('./tools/units') },
+  { id: 'calculator', Icon: CalculatorIcon, Panel: Calculator },
+  { id: 'random', Icon: DiceFiveIcon, Panel: Random },
+  { id: 'units', Icon: RulerIcon, Panel: Units },
 ] as const
 
 export type Widget = {
   id: string
   name: Record<Locale, string>
   Icon: typeof ToolboxIcon
-} & ({ launcher: true; load?: never; tools?: never } | { load: () => Promise<{ default: ComponentType }>; tools?: never } | { tools: typeof tools; load?: never })
+} & ({ launcher: true; Panel?: never; tools?: never } | { Panel: ComponentType; tools?: never } | { tools: typeof tools; Panel?: never })
 
 export const widgetCategories = {
   utilities: { zh: '实用', en: 'Utilities' },
@@ -51,21 +57,21 @@ export const widgetCatalog = [{
   description: { zh: '打开常用 AI 平台的官方网页。', en: 'Open the official sites of popular AI platforms.' },
   category: 'navigation',
   Icon: SparkleIcon,
-  load: () => import('./tools/ai-hub'),
+  Panel: AiHub,
 }, {
   id: 'asset-hub',
   name: { zh: 'Asset Hub', en: 'Asset Hub' },
   description: { zh: '常用创作素材与资源网站。', en: 'Creative assets and resource sites.' },
   category: 'navigation',
   Icon: ImagesSquareIcon,
-  load: () => import('./tools/asset-hub'),
+  Panel: AssetHub,
 }, {
   id: 'game-data-hub',
   name: { zh: 'Game Data Hub', en: 'Game Data Hub' },
   description: { zh: '游戏销量、玩家数据与技术资料。', en: 'Game sales, player analytics and technical references.' },
   category: 'navigation',
   Icon: ChartBarIcon,
-  load: () => import('./tools/game-data-hub'),
+  Panel: GameDataHub,
 }] as const satisfies readonly CatalogEntry[]
 
 export type WidgetId = typeof widgetCatalog[number]['id']

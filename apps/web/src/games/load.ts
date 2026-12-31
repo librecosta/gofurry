@@ -1,3 +1,4 @@
+import { isMarket } from './markets'
 import { text as messages } from './messages'
 import { businessQuery, withCampaign } from '../catalog/campaign'
 import { errorHead, pageTitle, publicSummary, websiteMetadata } from '../catalog/metadata'
@@ -80,8 +81,11 @@ export async function loadGames(kind: Kind, params: { language?: string; publicI
   if (result.state === 'missing') throw notFound()
   const collection = result.state === 'ready' && 'members' in result.data ? result.data : undefined
   const path = kind === 'members' && !collection ? pathname : gamePath(kind, locale, collection)
-  if (result.state === 'ready' && criteria && (path !== pathname || criteriaQuery(criteria) !== query)) {
-    throw redirect({ href: withCampaign(path + criteriaQuery(criteria), search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+  // The ranking selector never changes the discovery cards or their regions.
+  const ranking = kind === 'home' ? new URLSearchParams(query).get('ranking_market') : null
+  const canonical = isMarket(ranking) ? '?ranking_market=' + ranking : criteriaQuery(criteria ?? {})
+  if (result.state === 'ready' && criteria && (path !== pathname || canonical !== query)) {
+    throw redirect({ href: withCampaign(path + canonical, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   }
   return { ...result, kind, locale, path, query, criteria: criteria ?? {} }
 }

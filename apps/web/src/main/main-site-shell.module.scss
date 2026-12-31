@@ -10,3 +10,26 @@
   padding-block-start: var(--page-section-gap);
   &[data-channel='home'] { padding-block-start: 0; }
 }
+
+.shell[data-workspace] {
+  --focus-indicator: var(--focus-ring);
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: color-mix(in srgb, var(--text-muted) 32%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--text-muted) 58%, transparent);
+  --scrollbar-thumb-active: var(--text-secondary);
+  min-block-size: 0;
+  block-size: var(--viewport-height);
+  block-size: 100dvh;
+  background: var(--surface-hover);
+  background: color-mix(in srgb, var(--page-background) 30%, var(--chart-grid));
+  > header {
+    flex: none;
+    z-index: 2;
+    box-shadow: 0 2px 6px rgb(18 36 55 / 12%);
+  }
+  .content {
+    min-block-size: 0;
+    padding: 0;
+    > div { height: 100%; width: min(100%, 1200px); }
+  }
+}

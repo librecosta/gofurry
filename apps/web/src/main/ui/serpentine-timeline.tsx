@@ -18,7 +18,7 @@ export function SerpentineTimeline({ children, motion = 'flow', horizontalMediaR
   const nodes = Children.toArray(children)
   return <div className={styles.container}>
     <ol className={styles.sequence} role="list" data-motion={motion}
-      style={horizontalMediaRatio ? { '--horizontal-anchor': `calc(50cqi / ${horizontalMediaRatio})` } as CSSProperties : undefined}>
+      style={horizontalMediaRatio ? { '--horizontal-anchor': `calc(var(--member-inset, 0px) + (50cqi - var(--member-inset, 0px)) / ${horizontalMediaRatio})` } as CSSProperties : undefined}>
       {nodes.map((node, index) => {
         const two = position(index, 2)
         const three = position(index, 3)

@@ -26,6 +26,25 @@ address. Enable the optional avatar block after the
 [manual Edge deployment](../docs/avatars.md#production-cutover). Keep both
 the upload key and user bucket credentials separate from editorial storage.
 
+### Community upgrades
+
+Keep catalog-only installations distinct from installations with user content.
+For full community service enable Identity, avatar and private Gallery storage,
+and both Valkey instances. Check actual object permissions and the private
+Management connection in addition to readiness. Do not use a successful
+catalog-only startup to accept the account paths.
+
+During a coordinated maintenance window drain public writes, uploads and Admin
+mutations. If `public.community_limits` exists, check for rows with
+`until_at IS NULL OR until_at > now()` before applying migration 202612310031.
+Stop for an active restriction. Preserve its original scope and expiry.
+Apply migrations and grants with writers stopped. Use matching API and Web
+images and deploy the [matching Edge staging protocol](../docs/avatars.md#production-cutover)
+before reopening uploads. Keep the user CDN public for confirmed renditions.
+Bypass shared caching for `/community-data` and private API responses. Keep
+the private bucket closed and uploads paused on incompatible rollback.
+Do not run an older moderation client against new decisions.
+
 ## Maintenance
 
 On an empty PostgreSQL 18 instance use [provision.sql](database/provision.sql) once as administrator and set independent passwords securely. Existing installations retain all roles and data. The current database is `gofurry`. Historical CN provisioning files are outside the deployment path.

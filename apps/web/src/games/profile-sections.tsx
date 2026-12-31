@@ -1,8 +1,11 @@
+import type { Delivery } from '../advertising/delivery'
+import { Placement } from '../advertising/placement'
 import { RestrictedContent } from '../main/content-access'
 import type { MouseEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { SteamLogoIcon } from '@phosphor-icons/react/dist/ssr/SteamLogo'
+import { Contributors } from '../main/community/reviews'
 import { entityPath } from '../catalog/public-path'
 import { SiteOfficialLinks } from '../catalog/site-information'
 import type { Locale } from '../locale-path'
@@ -10,14 +13,14 @@ import { ButtonLink, Link as ExternalLink } from '../main/ui/actions'
 import { Table, Tag } from '../main/ui/data-display'
 import { SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
-import { SelectField } from '../main/ui/picker-fields'
+import { MarketField, type PageMarket } from './page-market'
 import { SharePopover } from '../main/ui/share-popover'
 import { gameOutbound } from '../navigation/site-interactions'
 import { displayCopy, gamePath, stores } from './data'
 import { GameCard, GameGenres, GamePlatforms, GamePrice } from './game-card'
 import { text } from './messages'
 import { profileCopy } from './profile-copy'
-import { countries, type Country, marketOptions } from './markets'
+import { countries, type Country } from './markets'
 import { marketOffer, money, profileMediaURL, sourceURL, utcDate, type Profile } from './profile-data'
 import styles from './profile.module.scss'
 
@@ -29,7 +32,7 @@ export function releaseDate(profile: Profile, locale: Locale) {
   if (release && !['none', 'unknown', 'tba'].includes(release.precision)) return release.text || undefined
 }
 
-export function GameIdentity({ profile, locale, origin }: Context & { origin: string }) {
+export function GameIdentity({ profile, locale, origin, summary, correction }: Context & { origin: string; summary?: React.ReactNode; correction?: React.ReactNode }) {
   const zh = locale === 'zh'
   const copy = profileCopy[locale]
   const display = displayCopy(profile, locale)
@@ -52,18 +55,20 @@ export function GameIdentity({ profile, locale, origin }: Context & { origin: st
         <GamePlatforms systems={profile.runtime_platforms} locale={locale} />
       </div>
     </div>
-    {(display?.summary || statuses.length > 0) && <div className={styles.identityDetails}>
+    {(summary || display?.summary || statuses.length > 0) && <div className={styles.identityDetails}>
       {display?.summary && <p lang={display.locale}>{display.summary}</p>}
       {statuses.length > 0 && <ul>{statuses.map((item, i) => <li key={i}>{item}</li>)}</ul>}
+      {summary}
     </div>}
     <div className={styles.share}>
+      {correction}
       <SharePopover label={zh ? '分享游戏' : 'Share game'} title={title} url={url} locale={locale} />
     </div>
   </header>
 }
 
-export function DistributionChannels({ profile, locale, market, onMarketChange }: Context & {
-  market: Country; onMarketChange: (value: Country) => void
+export function DistributionChannels({ profile, locale, market, selection }: Context & {
+  market: Country; selection: PageMarket
 }) {
   const zh = locale === 'zh'
   const m = profileCopy[locale]
@@ -74,8 +79,7 @@ export function DistributionChannels({ profile, locale, market, onMarketChange }
   return <section className={styles.distribution} aria-label={m.stores}>
     <div className={styles.railHeading}>
       <SectionHeader title={m.stores} variant="compact" />
-      {steam && <SelectField label={m.market} hideLabel size="compact" options={marketOptions} value={market}
-        onValueChange={value => { const next = marketOptions.find(option => option.value === value); if (next) onMarketChange(next.value) }} />}
+      {steam && <MarketField locale={locale} label={m.market} market={market} selection={selection} />}
     </div>
     <ul className={styles.stores}>{profile.sources.map(source => {
       const code = stores.find(item => item === source.platform_code)
@@ -85,7 +89,7 @@ export function DistributionChannels({ profile, locale, market, onMarketChange }
       const main = source === primary
       const state = !source.active ? m.historical : source.delisted ? (zh ? '已停止销售' : 'Delisted') : source.details?.type === 'demo' ? (zh ? '试玩' : 'Demo') : undefined
       const record = (event: MouseEvent<HTMLAnchorElement>) => gameOutbound(profile.public_id, source.interaction_key, event)
-      const visit = { target: '_blank',
+      const visit = { target: '_blank', referrerPolicy: 'strict-origin' as const,
         'aria-label': m.visit + ' ' + label, onClick: record, onAuxClick: record }
       return <li key={source.platform_code + '/' + source.external_key} data-primary={main || undefined}>
         <div className={styles.storeHeader}>
@@ -105,7 +109,7 @@ export function DistributionChannels({ profile, locale, market, onMarketChange }
   </section>
 }
 
-export function ProfileSidebar({ profile, locale }: Context) {
+export function ProfileSidebar({ profile, locale, ads }: Context & { ads: Delivery[] }) {
   const zh = locale === 'zh'
   const tags = profile.taxonomy?.filter(term => term.role === 'tag') ?? []
   const stores = new Set(profile.sources.flatMap(source => [source.source_url?.replace(/\/$/, '')]))
@@ -113,6 +117,8 @@ export function ProfileSidebar({ profile, locale }: Context) {
   const stats = profile.statistics
   const number = new Intl.NumberFormat(locale)
   const statTitle = zh ? '访问统计' : 'Activity'
+  const ad = <Placement items={ads} placement="games.profile" format="compact" tablet locale={locale} />
+  const hasPrimary = profile.sources.length > 0 || tags.length > 0
   return <aside className={styles.sidebar}>
     {tags.length > 0 && <section>
       <SectionHeader title={zh ? '分类与标签' : 'Classification & tags'} variant="compact" />
@@ -120,6 +126,7 @@ export function ProfileSidebar({ profile, locale }: Context) {
         <Link to={gamePath('directory', locale)} search={{ tags: term.code }}><Tag>{term.name}</Tag></Link>
       </li>)}</ul>
     </section>}
+    {hasPrimary && ad}
     {!!links?.length && <section>
       <SectionHeader title={zh ? '相关链接' : 'Related links'} variant="compact" />
       <SiteOfficialLinks links={links} locale={locale} variant="footer" />
@@ -139,5 +146,7 @@ export function ProfileSidebar({ profile, locale }: Context) {
         <GameCard game={game} locale={locale} shape="row" />
       </li>)}</ul>
     </section>}
+    {!hasPrimary && ad}
+    {!profile.restricted && <Contributors kind="game" target={profile.public_id} />}
   </aside>
 }

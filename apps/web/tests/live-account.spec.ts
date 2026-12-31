@@ -11,11 +11,11 @@ const profile = {
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
 test('account metadata is private and public HTML contains no profile', async ({ request }) => {
-  for (const path of ['/account', '/zh/account']) {
+  for (const path of ['/account', '/zh/account/profile', '/account/reviews', '/account/tickets']) {
     const response = await request.get(path)
     expect(response.status()).toBe(200)
     expect(response.headers()['cache-control']).toContain('private, no-store')
-    expect(response.headers()['x-robots-tag']).toBeUndefined()
+    expect(response.headers()['x-robots-tag']).toBe('noindex')
     const html = await response.text()
     expect(html).toContain('name="robots" content="noindex, follow"')
     expect(html).not.toMatch(/session_tag|Faolan Grey|data-gallery-section/)
@@ -40,6 +40,10 @@ test('signed-in account navigation clears public metadata and restores it on Bac
 })
 
 test('one foreground read serves the menu and account route, including retries and revocation', async ({ page }) => {
+  // Keep all session-tagged reads on the same simulated authority.
+  await page.route('**/api/v1/me/notifications*', r => r.fulfill({ json: { unread: false, items: [] } }))
+  await page.route('**/api/v1/gallery/storage', route => route.fulfill({ json: { used_bytes: 0, limit_bytes: 2e9 } }))
+  await page.route('**/community-data', route => route.fulfill({ status: 503, json: {} }))
   let reads = 0
   await page.route(me, route => {
     reads++
@@ -60,10 +64,11 @@ test('one foreground read serves the menu and account route, including retries a
   const resume = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
   await resume()
   await expect.poll(() => reads).toBe(3)
-  await expect(button(page, 'Change avatar')).toBeVisible()
+  await expect(page.getByText('LibreCosta sign-in is temporarily unavailable')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Edit profile' })).toHaveCount(0)
   await resume()
   await expect(page.getByText('Your session has expired.')).toBeVisible()
-  await expect(button(page, 'Change avatar')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Edit profile' })).toHaveCount(0)
 })
 
 test('stale edits refresh the profile and reauthentication never replays closure', async ({ page }) => {
@@ -83,23 +88,25 @@ test('stale edits refresh the profile and reauthentication never replays closure
     expect(route.request().postDataJSON()).toEqual({ action: 'request', confirm: true })
     return route.fulfill({ status: 401, json: { error: { message: 'reauthentication_required' } } })
   })
-  const path = '/account?from=main#profile'
+  const path = '/account/security'
   await page.route('**/api/v1/auth/login?*', route => {
     const query = new URL(route.request().url()).searchParams
     expect(query.get('return_to')).toBe(path)
     expect(query.get('reauthenticate')).toBe('1')
     return route.fulfill({ status: 303, headers: { location: path } })
   })
-  await page.goto(path)
+  await page.goto('/account/profile')
+  await button(page, 'Got it').click()
   await button(page, 'Edit display name').click()
   const field = page.getByRole('textbox', { name: 'Display name' })
   await field.fill('Aspen')
   await field.press('Enter')
   await expect(page.getByText('Pine')).toBeVisible()
+  await page.getByRole('link', { name: 'Account management' }).click()
   await button(page, 'Close GoFurry account').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Close GoFurry account' }).click()
   await Promise.all([page.waitForEvent('domcontentloaded'), button(page, 'Verify with LibreCosta').click()])
-  await expect(button(page, 'Change avatar')).toBeVisible()
+  await expect(button(page, 'Close GoFurry account')).toBeVisible()
   expect(attempts).toBe(1)
 })
 
@@ -115,7 +122,8 @@ test('Main invalidates Start on rename and logout without sharing a profile', as
     signed = false
     return route.fulfill({ status: 204 })
   })
-  await page.goto('/account')
+  await page.goto('/account/profile')
+  await button(page, 'Got it').click()
   const start = await context.newPage()
   await start.goto('/start')
   await expect(button(start, 'User menu')).toBeVisible()
@@ -134,7 +142,8 @@ test('Main invalidates Start on rename and logout without sharing a profile', as
   await button(start, 'User menu').press('Enter')
   await expect(start.getByText('Maple')).toBeVisible()
   await page.bringToFront()
-  await button(page, 'Sign out').click()
+  await page.getByRole('link', { name: 'Account management' }).click()
+  await button(page, 'Sign out of GoFurry').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('heading', { name: 'My account' })).toHaveCount(0)
   await start.bringToFront()
@@ -187,7 +196,7 @@ test('avatar failures preserve the crop, and a lost receipt response only retrie
     return route.fulfill({ json: { avatar: { small: '/64.webp', medium: '/256.webp', large: '/512.webp' } } })
   })
   await page.route(/\/(64|256|512)\.webp$/, route => route.abort())
-  await page.goto('/account')
+  await page.goto('/account/profile')
   await button(page, 'Change avatar').waitFor()
   const image = await page.evaluate(async () => {
     const canvas = document.createElement('canvas')
@@ -211,4 +220,63 @@ test('avatar failures preserve the crop, and a lost receipt response only retrie
   await expect(page.getByRole('dialog', { name: 'Crop avatar' })).toHaveCount(0)
   expect(sends).toBe(4)
   expect(events).toEqual(['read', 'confirm', 'read', 'confirm'])
+})
+
+test('overview reads only counts and capacity and drops both on a session switch', async ({ page }) => {
+  let switched = false
+  await page.route(me, r => r.fulfill({ json: switched ? {
+    ...profile, uid: 86730462, display_name: 'Willow', session_tag: 'next',
+  } : profile }))
+  const commands = new Set<string>()
+  await page.route('**/community-data', r => {
+    const action = r.request().postDataJSON().action
+    commands.add(action)
+    if (action === 'settings') return r.fulfill({ json: { profile: !switched } })
+    if (switched) return r.fulfill({ status: 503, json: {} })
+    return r.fulfill({ json: {
+      reviews: { total: 9, recommended: 6 }, contributions: { total: 7, sites: 3 },
+      tickets: { total: 18, active: 3, waiting: 2 },
+    } })
+  })
+  await page.route('**/api/v1/gallery/storage', r => r.fulfill({
+    json: { used_bytes: switched ? 0 : 1400000000, limit_bytes: switched ? 0 : 100000000 },
+  }))
+  await page.goto('/account')
+  const main = page.getByRole('main')
+  await expect(main.getByText('2 awaiting your reply')).toBeVisible()
+  await expect(main.getByText('1.3 GB over quota')).toBeVisible()
+  await expect(main.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
+  await expect(main.getByRole('link', { name: 'View profile' })).toHaveAttribute('href', '/users/85730461')
+  expect(commands).toEqual(new Set(['settings', 'overview']))
+  switched = true
+  await page.evaluate(() => {
+    const channel = new BroadcastChannel('gf-account')
+    channel.postMessage('session')
+    channel.close()
+  })
+  await expect(main.getByText('Willow')).toBeVisible()
+  await expect(main.getByText('Storage usage unavailable')).toBeVisible()
+  await expect(main.getByText('Could not load community statistics')).toBeVisible()
+  await expect(main.getByText('1.3 GB over quota')).toHaveCount(0)
+  await expect(main.getByText('2 awaiting your reply')).toHaveCount(0)
+  await expect(main.getByRole('link', { name: 'View profile' })).toHaveCount(0)
+})
+
+test('visitor preview uses one public profile request without the owner session header', async ({ page }) => {
+  await page.route(me, r => r.fulfill({ json: profile }))
+  const commands: string[] = []
+  await page.route('**/community-data', r => {
+    const action = r.request().postDataJSON().action
+    commands.push(action)
+    expect(r.request().headers()['x-gofurry-session']).toBeUndefined()
+    return r.fulfill({json:{
+      author:{name:'Cedar',uid:profile.uid,tier:null,profile:true},
+      joined:'2026-12',tab:'reviews',reviews:0,items:[],total:0,
+    }})
+  })
+  await page.goto('/users/85730461?preview=visitor')
+  await expect(page.getByRole('heading',{name:'Cedar'})).toBeVisible()
+  await expect(page.getByText('No public reviews yet')).toBeVisible()
+  await expect(page.getByRole('tab',{name:'Contributions'})).toHaveCount(0)
+  expect(commands).toEqual(['profile'])
 })

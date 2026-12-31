@@ -24,7 +24,7 @@ Use [Start UI](../apps/start/src/ui/) for buttons, acrylic fields, selection con
 
 Use the shared combobox for filtered options. Weather owns city queries, composition and cancellation. The main search box owns provider suggestions. Reuse sortable handles and keyboard actions. Keep the [wallpaper library](../docs/wallpapers.md) separate from the fullscreen renderer. Close Settings before opening the library and restore focus on return.
 
-Load settings, the launcher, wallpaper management and city selection through [DeferredPanel](../apps/start/src/ui/deferred-panel.tsx) on first use. Keep the opening state and trigger outside the chunk so cancellation and retry work without remounting search. Offer explicit reload when a retired chunk cannot be fetched again. Queue visible Liquid bindings by surface across frames and preserve the original optics and widget settling delay.
+Ship settings, quick access, city selection, local tools and Hub interfaces with Start. Mount their contents on interaction. Use system CJK fallback. Keep wallpaper management behind [DeferredPanel](../apps/start/src/ui/deferred-panel.tsx). Settings may warm its code, but only explicit library entry may request its list. Keep image processing and Liquid enhancements conditional. Queue visible Liquid bindings by surface across frames and preserve the original optics and widget settling delay.
 
 ## Review
 

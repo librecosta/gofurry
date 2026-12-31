@@ -1,5 +1,5 @@
 import { withRequestSignal } from '../request-signal'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { useRouterState } from '@tanstack/react-router'
 
 type PageError = 'stale' | 'unavailable'
@@ -164,4 +164,14 @@ export function useDirectoryPages<Item extends { public_id: string }>({ data, sc
   }
 
   return { results, next, loading, showSkeleton, issue, sentinel, loadMore, cancel, rememberPosition }
+}
+
+// A history traversal can cancel navigation before the loader changes the applied key.
+export function useDirectoryHistory(reset: () => void) {
+  const restore = useEffectEvent(reset)
+  useEffect(() => {
+    const onPop = () => restore()
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
 }

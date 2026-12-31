@@ -219,7 +219,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	if accounts != nil {
 		accounts.Support = tickets
 	}
-	routers.RegisterAccounts(s.App, accounts, cfg.Gallery)
+	routers.RegisterAccounts(s.App, accounts, cfg.Gallery, cfg.Server.WebReadToken, objects.PublicBase(), state, logger)
 	var guest *gallery.Uploader
 	if cfg.Gallery != nil && galleryStore != nil && cfg.Server.WebReadToken != "" {
 		if u := gallery.NewUploader(cfg.Gallery); u != nil {
@@ -240,6 +240,10 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		}
 		if s.initErr == nil {
 			ops := &management.Operations{Content: content, Tickets: tickets, Pool: pool, Catalog: directory, Assets: objects, Harvest: collector, Showcase: gameShowcase}
+			if accounts != nil && cfg.Avatars != nil {
+				ops.Accounts = accounts
+				ops.AvatarBase = accounts.AvatarBase()
+			}
 			s.Management = management.New(logger, cfg, s.Wallpapers, ops)
 			s.managementAddress = cfg.Management.Address
 		}

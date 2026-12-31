@@ -191,3 +191,12 @@
     margin-inline-start: var(--space-20);
   }
 }
+
+.settingRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  > div:last-child:not([role]) { max-inline-size: 100%; }
+}

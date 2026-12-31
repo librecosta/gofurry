@@ -12,18 +12,19 @@ import (
 )
 
 const addGameTaxonomyCollectionRule = `-- name: AddGameTaxonomyCollectionRule :one
-INSERT INTO game_collection_taxonomy_rules (collection_id,code)
-SELECT $1::uuid,t.code FROM game_taxonomy_terms t WHERE t.code=$2::text
+INSERT INTO game_collection_taxonomy_rules (collection_id,code,match_kind)
+SELECT $1::uuid,t.code,$2::text FROM game_taxonomy_terms t WHERE t.code=$3::text
 RETURNING code
 `
 
 type AddGameTaxonomyCollectionRuleParams struct {
 	CollectionID uuid.UUID `json:"collection_id"`
+	MatchKind    string    `json:"match_kind"`
 	Code         string    `json:"code"`
 }
 
 func (q *Queries) AddGameTaxonomyCollectionRule(ctx context.Context, arg AddGameTaxonomyCollectionRuleParams) (string, error) {
-	row := q.db.QueryRow(ctx, addGameTaxonomyCollectionRule, arg.CollectionID, arg.Code)
+	row := q.db.QueryRow(ctx, addGameTaxonomyCollectionRule, arg.CollectionID, arg.MatchKind, arg.Code)
 	var code string
 	err := row.Scan(&code)
 	return code, err
@@ -172,24 +173,29 @@ func (q *Queries) ManagementCollectionExclusions(ctx context.Context, collection
 }
 
 const managementCollectionTags = `-- name: ManagementCollectionTags :many
-SELECT t.code
+SELECT t.code,r.match_kind
 FROM game_collection_taxonomy_rules r JOIN game_taxonomy_terms t ON t.code=r.code
 WHERE r.collection_id=$1 ORDER BY t.domain,t.position
 `
 
-func (q *Queries) ManagementCollectionTags(ctx context.Context, collectionID uuid.UUID) ([]string, error) {
+type ManagementCollectionTagsRow struct {
+	Code      string `json:"code"`
+	MatchKind string `json:"match_kind"`
+}
+
+func (q *Queries) ManagementCollectionTags(ctx context.Context, collectionID uuid.UUID) ([]ManagementCollectionTagsRow, error) {
 	rows, err := q.db.Query(ctx, managementCollectionTags, collectionID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []string{}
+	items := []ManagementCollectionTagsRow{}
 	for rows.Next() {
-		var code string
-		if err := rows.Scan(&code); err != nil {
+		var i ManagementCollectionTagsRow
+		if err := rows.Scan(&i.Code, &i.MatchKind); err != nil {
 			return nil, err
 		}
-		items = append(items, code)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

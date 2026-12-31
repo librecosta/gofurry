@@ -2,6 +2,8 @@ package account
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	json "encoding/json/v2"
 	"errors"
 	"net/url"
@@ -17,8 +19,9 @@ import (
 )
 
 const (
-	bindingCookie = "gf_login"
-	sessionCookie = "gf_session"
+	bindingCookie      = "gf_login"
+	sessionCookie      = "gf_session"
+	contentScopeCookie = "gf_content_scope"
 )
 
 func (s *Service) cookie(c fiber.Ctx, name, value string, expires time.Time) {
@@ -43,6 +46,26 @@ func (s *Service) read(c fiber.Ctx, name string) string {
 		return ""
 	}
 	return value
+}
+
+// A non-identifying generation, never an access credential. Web alone verifies
+// acceptance. Changing the generation invalidates even an in-flight mode response.
+func (s *Service) contentScope(c fiber.Ctx, signedIn, reset bool) {
+	old := s.read(c, contentScopeCookie)
+	scope := strings.Repeat("0", 42)
+	if old != "" {
+		scope = old[1:]
+	}
+	if reset {
+		var b [32]byte
+		rand.Read(b[:])
+		scope = base64.RawURLEncoding.EncodeToString(b[:])[:42]
+	}
+	state := "g"
+	if signedIn {
+		state = "u"
+	}
+	s.cookie(c, contentScopeCookie, state+scope, time.Now().Add(400*24*time.Hour))
 }
 
 type attempt struct {
@@ -166,11 +189,12 @@ func (s *Service) Callback(c fiber.Ctx) error {
 	if errors.Is(err, identity.ErrCancelled) {
 		return redirect(c, a.ReturnTo)
 	}
-	var previous *loginSource
+	previous := &loginSource{}
 	if old := s.read(c, sessionCookie); old != "" {
-		previous = &loginSource{digest: digest(old), reauthenticate: a.ForSession != ""}
+		previous.digest = digest(old)
+		previous.reauthenticate = a.ForSession != ""
 	}
-	if a.ForSession != "" && (previous == nil || sessionTag(previous.digest) != a.ForSession) {
+	if a.ForSession != "" && (previous.digest == nil || sessionTag(previous.digest) != a.ForSession) {
 		return redirect(c, "/?login_error=session_changed")
 	}
 	client := s.client
@@ -191,6 +215,10 @@ func (s *Service) Callback(c fiber.Ctx) error {
 		}
 		return redirect(c, "/?login_error=unavailable")
 	}
+	// A guest login carries forward a valid browser choice. An expired
+	// browser session (marker but no handle) is not a first login.
+	reset := previous.resetContent || previous.digest == nil && strings.HasPrefix(s.read(c, contentScopeCookie), "u")
+	s.contentScope(c, true, reset)
 	s.cookie(c, sessionCookie, handle, tokens.RefreshExpiresAt)
 	return redirect(c, a.ReturnTo)
 }

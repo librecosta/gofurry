@@ -300,7 +300,8 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	if index < 0 {
 		t.Fatal("published non-Steam game missing from directory")
 	}
-	featured, err := s.ReadHomepageGames(ctx, dbgen.New(pool), []string{game.PublicID}, "en", market)
+	discovery, err := s.ReadDiscovery(ctx, dbgen.New(pool), market, "en", []string{game.PublicID})
+	featured := discovery.Featured
 	ok(t, err)
 	if len(featured) != 1 {
 		t.Fatal("published game missing from homepage")
@@ -334,7 +335,7 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
 	saved, err := service.ManagementHomepageEditorial(ctx)
 	ok(t, err)
 	var ids []string
-	for i := range 12 {
+	for i := range 25 {
 		g, err := service.CreateGame(ctx, GameInput{Editorial: Editorial{Slug: "pick-" + uuid.NewV7().String(), Localizations: []Localization{{Locale: "en", Name: fmt.Sprintf("Candidate %d", i)}}}})
 		ok(t, err)
 		if i != 9 {
@@ -348,7 +349,7 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
 		ids = append(ids, g.PublicID)
 	}
 
-	sites := make([]string, 12)
+	sites := make([]string, 26)
 	for i := range sites {
 		slug := "site-" + uuid.NewV7().String()
 		id := NewPublicID()
@@ -370,7 +371,7 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
 	if !slices.Equal(sitePreview.SFW, []string{sites[0], sites[2], sites[4], sites[5]}) || !slices.Equal(sitePreview.NSFW, sites[:4]) {
 		t.Fatal(sitePreview)
 	}
-	edit := HomepageEditorialEdit{Revision: saved.Revision, FeaturedGames: ids[:6], FeaturedSites: sites, SiteInterests: []string{}, GameInterests: []string{}}
+	edit := HomepageEditorialEdit{Revision: saved.Revision, FeaturedGames: ids[:6], FeaturedSites: sites}
 	result, err := service.SaveHomepageEditorial(ctx, edit)
 	ok(t, err)
 	if _, err = service.SaveHomepageEditorial(ctx, edit); err != ErrConflict {
@@ -385,7 +386,7 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
 	}
 	preview, err := service.PreviewEditorial(ctx, "games", ids)
 	ok(t, err)
-	if !slices.Equal(preview.SFW, []string{ids[0], ids[2], ids[4], ids[6], ids[7], ids[8]}) || !slices.Equal(preview.NSFW, ids[:6]) {
+	if !slices.Equal(preview.SFW, append([]string{ids[0], ids[2], ids[4], ids[6], ids[7], ids[8]}, ids[10:]...)) || !slices.Equal(preview.NSFW, append(slices.Clone(ids[:9]), ids[10:]...)) {
 		t.Fatal(preview)
 	}
 	short, err := service.PreviewEditorial(ctx, "games", ids[9:])
@@ -393,13 +394,19 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
 	if !slices.Equal(short.NSFW, ids[10:]) || !slices.Equal(short.SFW, ids[10:]) {
 		t.Fatal(short)
 	}
+	allSites, err := service.PreviewEditorial(ctx, "sites", sites)
+	ok(t, err)
+	if len(allSites.SFW) != 24 || !slices.Equal(allSites.NSFW, sites) {
+		t.Fatal("homepage site picks truncated")
+	}
 	edit.FeaturedGames = ids
 	result, err = service.SaveHomepageEditorial(ctx, edit)
 	ok(t, err)
 	for _, locale := range []string{"en", "zh"} {
-		cards, e := service.ReadHomepageGames(ctx, dbgen.New(pool), ids, locale, ChannelMarket{})
+		discovery, e := service.ReadDiscovery(ctx, dbgen.New(pool), ChannelMarket{}, locale, ids)
+		cards := discovery.Featured
 		ok(t, e)
-		if len(cards) != 6 {
+		if len(cards) != 21 {
 			t.Fatal(len(cards))
 		}
 		for i, card := range cards {
@@ -416,4 +423,9 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
 	edit.FeaturedSites = []string{}
 	_, err = service.SaveHomepageEditorial(ctx, edit)
 	ok(t, err)
+	cleared, err := service.ManagementHomepageEditorial(ctx)
+	ok(t, err)
+	if len(cleared.FeaturedSites)+len(cleared.FeaturedGames) != 0 {
+		t.Fatal("featured items retained after clear")
+	}
 }
