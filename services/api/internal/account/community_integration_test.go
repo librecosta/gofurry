@@ -218,9 +218,16 @@ func TestCommunityLifecycle(t *testing.T) {
 	reject(like, "support_missing", b)
 	run(manage, b, "publish", 2)
 	check(count + "=1")
-	run(manage, b, "limit", 0)
+	const product = `SELECT community_manage('92000001',$1,'product',jsonb_build_object(
+ 'product','main','state',$2::text,'revision',$3::bigint,'reason','Reason','note','','code',$4::text))`
+	var decision int64
+	if err := tx.QueryRow(ctx, product, b, "frozen", 0, "safety").Scan(&decision); err != nil || decision == 0 {
+		t.Fatal("freeze", err)
+	}
 	reject(like, "support_limited", a)
-	run(manage, b, "restore", 1)
+	check(count + "=1")
+	run(product, b, "active", decision, "restore")
+	check("service_status($1,'main')='active'", a)
 	update := strings.NewReplacer(`"id":""`, `"id":"f300000000000001"`, `"revision":0`, `"revision":3`, "Great", "").Replace(review)
 	reject(update, "support_conflict", b)
 	run(update, a)
