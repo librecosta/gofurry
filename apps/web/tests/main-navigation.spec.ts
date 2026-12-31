@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { setContentMode } from './content-confirmation'
+import { guestAccount, setContentMode } from './content-confirmation'
 
 const web = process.env.CATALOG_PREVIEW_WEB!
 const directory = '/games/directory'
@@ -94,6 +94,7 @@ test('a stale directory stays visible while refreshing, then a new market discar
 })
 
 test('saving data suppresses speculation and restricted visits always revalidate', async ({ page, context }) => {
+  await guestAccount(context, web)
   await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }))
   const { reads } = await start(page)
   await link(page, game).hover()

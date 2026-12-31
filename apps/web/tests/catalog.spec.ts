@@ -1,6 +1,6 @@
 import { metadata, publicHead } from './metadata'
 import { expect, test } from '@playwright/test'
-import { setContentMode } from './content-confirmation'
+import { guestAccount, setContentMode } from './content-confirmation'
 
 const sfw = process.env.CATALOG_SFW_WEB!
 const preview = process.env.CATALOG_PREVIEW_WEB!
@@ -180,6 +180,7 @@ test('content mode changes refresh a published restricted game in an already ope
   try {
     const current = await context.newPage()
     const detail = await context.newPage()
+    await guestAccount(context, preview)
     const path = '/games/000000000000000k/restricted-fixture'
     const title = 'Restricted browser fixture'
     expect((await detail.goto(preview + path))?.status()).toBe(200)
@@ -191,7 +192,8 @@ test('content mode changes refresh a published restricted game in an already ope
     async function change(mode: 'NSFW' | 'SFW') {
       await current.bringToFront()
       await current.getByRole('button', { name: 'Preferences', exact: true }).click()
-      const selector = current.getByRole('radio', { name: mode, exact: true })
+      const selector = current.getByRole('radiogroup', { name: 'Content preference', exact: true })
+        .getByRole('radio', { name: mode, exact: true })
       let action = selector
       if (mode === 'NSFW') {
         await selector.click()
