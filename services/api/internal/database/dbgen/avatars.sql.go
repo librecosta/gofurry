@@ -212,3 +212,18 @@ func (q *Queries) StartAvatarUpload(ctx context.Context, arg StartAvatarUploadPa
 	)
 	return err
 }
+
+const visibleAvatar = `-- name: VisibleAvatar :one
+SELECT EXISTS (
+ SELECT FROM users u JOIN account_lifecycle a ON a.id=u.id
+ WHERE u.avatar_prefix=$1::text AND a.state='active' AND a.close_at IS NULL
+ AND NOT field_blocked(u.id,'avatar',u.avatar_prefix)
+)
+`
+
+func (q *Queries) VisibleAvatar(ctx context.Context, prefix string) (bool, error) {
+	row := q.db.QueryRow(ctx, visibleAvatar, prefix)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}

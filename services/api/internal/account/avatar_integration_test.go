@@ -5,6 +5,7 @@ package account
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +23,10 @@ type testObjects struct {
 	mu      sync.Mutex
 	fail    bool
 	removed map[string]int
+}
+
+func (o *testObjects) ReadAvatar(_ context.Context, _, _ string) ([]byte, error) {
+	return os.ReadFile("../storage/testdata/site-logo.webp")
 }
 
 func (o *testObjects) DeleteAvatar(_ context.Context, prefix string) error {
@@ -134,6 +139,9 @@ func TestAvatarDisposition(t *testing.T) {
 	if first.MembershipTier != "pro" || first.AvatarChanges != 1 || !first.AvatarPrefix.Valid {
 		t.Fatal("duplicate debit")
 	}
+	if ok, err := q.VisibleAvatar(ctx, first.AvatarPrefix.String); err != nil || !ok {
+		t.Fatal("current rendition not available", err)
+	}
 	// A cleanup claim cannot take a referenced prefix or an unexpired grant.
 	if err := q.QueueAvatar(ctx, id); err != nil {
 		t.Fatal(err)
@@ -148,6 +156,9 @@ func TestAvatarDisposition(t *testing.T) {
 	check(replacement, nil)
 	check(replacement, nil)
 	check(current, errAvatarStale)
+	if ok, err := q.VisibleAvatar(ctx, first.AvatarPrefix.String); err != nil || ok {
+		t.Fatal("retired rendition still available", err)
+	}
 	if user().AvatarChanges != 20 {
 		t.Fatal("success quota")
 	}

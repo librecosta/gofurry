@@ -73,7 +73,7 @@ For native verification use a disposable migrated loopback database ending in `_
 
 English uses unprefixed paths. Simplified Chinese uses `/zh`. Direct requests retain their language. Missing translations follow the actual fallback language and index rules. Generate title, description, canonical URL, real alternate languages, sharing fields and JSON-LD from the same eligible SSR data. Check client navigation for stale head entries.
 
-- Index the localized home, Start, information and legal pages, channel overviews, default directories, game calendar and collections, published profiles and publicly readable yearbooks. The sitemap uses the same routes and actual published translations. The yearless channel shortcuts redirect to the current year. Rankings, calendar drawers and game announcements have no separate document URL.
+- Index the localized home, Start, information and legal pages, channel overviews, default directories, game calendar and collections, published game and site profiles and publicly readable yearbooks. The sitemap uses the same routes and actual published translations. The yearless channel shortcuts redirect to the current year. Rankings, calendar drawers and game announcements have no separate document URL.
 - Use the same public head for signed-in and anonymous visits. Keep SFW discovery as the default. Both reviewed ratings have public detail pages. The API returns the stored `content_rating` alongside the access-dependent `restricted` flag. Share only eligible SFW covers, logos and website destinations. Use the brand preview for restricted resources even after unlocking. A site archive behind the confirmation boundary has no public head or sitemap entry. Never infer explicit page content from the preference or broad rating.
 - Keep campaigns in the browser. Canonicalize equivalent sorts and views to the clean URL. Keep search, filters, cursor states, missing translations, accounts and development pages out of the index. Serve actual HTTP errors without structured data. HTML uses a single robots meta tag. API and server function responses use `X-Robots-Tag`.
 - The homepage links LibreCosta to the GoFurry website. Third-party entities retain their own identities. Use [the metadata helper](../apps/web/src/catalog/metadata.ts) and [signed content mode](main-content-confirmation.md) without changing private cache boundaries.
@@ -82,4 +82,40 @@ English uses unprefixed paths. Simplified Chinese uses `/zh`. Direct requests re
 
 Use the shared ExternalLink and rich-text link handling. Keep real HTTP(S) anchors and safe new tabs. Match exact [product hosts](../apps/web/src/external-url.ts). Shares and special actions keep their own flow. Ordinary third-party visits prompt by default. Disabling prompts requires separate consent in Preferences and persists in local storage until reset. Native browser menu actions can bypass the prompt and cannot reliably be counted.
 
-Record an applicable business click once on navigation. Cancellation and opening a prompt do not count. Use `noopener` for new tabs, `nofollow` for unverified collected links and `sponsored nofollow` for paid placements. Keep ordinary editorial links and the private referrer policy intact.
+Classify each placement by editorial control and compensation. Apply the same
+policy in every channel, in server-rendered HTML and after hydration.
+
+| Destination | Required treatment |
+| --- | --- |
+| Paid placement, affiliate or sponsored recommendation | `sponsored nofollow noopener`, even for a catalog entry or internal destination |
+| User website or other unreviewed UGC destination | Server-validated HTTP(S), `target="_blank"` and `ugc nofollow noopener noreferrer`. Keep biographies and review text plain. |
+| Editorial site address, game homepage or release channel | Use `noopener` for a new tab. A verified submission incorporated into the catalog becomes editorial. |
+| Internal navigation, profile byline or collection | Real navigable links. Preserve discovery and keyboard access. |
+| Unverified third-party links inside imported descriptions | Keep the importer’s restrictive sanitizer and referrer policy. |
+
+`noopener` prevents the destination from controlling the opening window.
+`noreferrer` also suppresses the Referer header. Keep the document's existing
+`no-referrer` policy and stricter private-page rules. An editorial link does
+not override the document policy to force attribution. Reuse [Main constants](../apps/web/src/external-links.tsx),
+[ExternalLink](../packages/browser/external-links.tsx), [commercial media](../apps/web/src/main/ui/linked-media.tsx)
+and [Showcase](../apps/web/src/games/game-showcase.tsx). Carry the same attributes
+through confirmation. Count a business click once on navigation. Cancellation
+and opening a prompt do not count.
+
+### Community indexing
+
+Only the anonymous SFW projection of a canonical open personal profile may be
+indexed. Require a visible published written review or a credited accepted
+contribution with a visible target. Never qualify on a rating without text,
+a biography, a website, membership or a lock. Use the existing profile counts
+in the [profile route](../apps/web/src/routes/%7B-%24language%7D.users.%24uid.tsx).
+Emit `noindex` on empty, unavailable, closed, banned, visitor-preview, parameterized
+and unresolved profiles. Keep these responses private and outside the sitemap.
+Allow crawlers to read the robots meta tag. Account pages, support, messages and
+private Workspace pages also stay out of the index.
+
+Canonical URLs use the local language path and public resource identifier.
+Drop tab, filters, sort, paging, preview and review focus parameters. Never use
+a user's website as a canonical. Preserve catalog translations and hreflang.
+For new channels verify metadata, real anchor attributes and click handling
+before enabling discovery.

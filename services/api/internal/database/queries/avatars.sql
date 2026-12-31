@@ -50,3 +50,10 @@ WHERE id IN (
 -- name: FinishAvatar :exec
 DELETE FROM avatar_uploads WHERE id = $1 AND next_attempt = $2 AND NOT pending
 AND confirm_before + interval '5 minutes' <= now();
+
+-- name: VisibleAvatar :one
+SELECT EXISTS (
+ SELECT FROM users u JOIN account_lifecycle a ON a.id=u.id
+ WHERE u.avatar_prefix=sqlc.arg(prefix)::text AND a.state='active' AND a.close_at IS NULL
+ AND NOT field_blocked(u.id,'avatar',u.avatar_prefix)
+);

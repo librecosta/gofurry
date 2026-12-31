@@ -1,3 +1,4 @@
+import { ReadingProvider } from './community/reading-cache'
 import { write } from '../account/client'
 import { browserEvents } from '@gofurry/account/events'
 import { Button } from './ui/actions'
@@ -253,7 +254,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       <GlobalHeader account={account.entry} onLogout={logout} signingOut={signingOut} channel={channel} {...controls} />
       <ChannelNavigation pathname={pathname} locale={locale} />
       <main className={styles.content} data-channel={channel}>
-        <PageContainer><ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}><BrowserPreferences value={controls}>{children}</BrowserPreferences></CurrentAccount.Provider></ContentAccess></PageContainer>
+        <PageContainer><ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}><ReadingProvider><BrowserPreferences value={controls}>{children}</BrowserPreferences></ReadingProvider></CurrentAccount.Provider></ContentAccess></PageContainer>
       </main>
       {!workspace && <><GlobalFooter locale={locale} />
       <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}

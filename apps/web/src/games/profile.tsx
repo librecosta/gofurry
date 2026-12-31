@@ -9,7 +9,7 @@ import { Button, InternalLink, Link as MainLink } from '../main/ui/actions'
 import { SectionHeader } from '../main/ui/editorial'
 import { EmptyState, ErrorState } from '../main/ui/feedback'
 import { MediaFrame } from '../main/ui/media-frame'
-import { useDetailReviews } from '../main/community/detail-reviews'
+import { useDetailReviews, useReviewTab } from '../main/community/detail-reviews'
 import { Tabs } from '../main/ui/navigation'
 import { InteractionDwell } from '../navigation/site-interactions'
 import { displayCopy, gamePath } from './data'
@@ -98,6 +98,7 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
 
 function PublishedProfile({ page }: { page: ReadyProfile }) {
   const { locale, id } = page
+  const reviewSearch = useReviewTab(id)
   const ads = useAdDelivery(locale, 'games.profile')
   const navigate = useNavigate()
   const location = useLocation()
@@ -112,7 +113,7 @@ function PublishedProfile({ page }: { page: ReadyProfile }) {
     onTabChange={next => {
       if (tab !== next) void navigate({ to: '.', search: {
         ...location.search, market: market.selected, tab: next === 'overview' ? undefined : next,
-        article: undefined, attitude: undefined, sort: undefined, review: undefined,
+        article: undefined, ...reviewSearch(next),
       }, hash: '', resetScroll: false })
     }} />
 }

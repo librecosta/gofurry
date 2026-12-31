@@ -2,7 +2,7 @@ import { useContext, useState } from 'react'
 import { LinkIcon } from '@phosphor-icons/react/dist/ssr/Link'
 import { CalendarBlankIcon } from '@phosphor-icons/react/dist/ssr/CalendarBlank'
 import { externalURL } from '../../external-url'
-import { ExternalLink } from '../../external-links'
+import { ExternalLink, ugcRel } from '../../external-links'
 import { FollowButton, Relations, useFollowSync, type Relationship } from './relations'
 import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
 import { Avatar } from '../../account/avatar'
@@ -170,7 +170,7 @@ export function ProfileHeader({
           {bio && <p dir="auto">{bio}</p>}
           <div className={s.meta}>
             {website && (
-              <ExternalLink href={website.href} target="_blank" rel="noopener noreferrer nofollow ugc">
+              <ExternalLink href={website.href} target="_blank" rel={ugcRel}>
                 <LinkIcon />
                 <span dir="ltr">
                   {website.host}

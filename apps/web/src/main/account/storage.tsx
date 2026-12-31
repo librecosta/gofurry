@@ -20,20 +20,28 @@ export function StoragePanel() {
   useEffect(() => {
     if (!session) return
     const op = new AbortController()
-    void request<Storage>('gallery/storage', { headers: { 'X-GoFurry-Session': session }, signal: op.signal })
-      .then(value => {
-        if (op.signal.aborted) return
-        const { used_bytes: used, limit_bytes: limit } = value
-        set(
-          Number.isSafeInteger(used) && used >= 0 && Number.isSafeInteger(limit) && limit > 0 ? value : null,
-        )
+    queueMicrotask(() => {
+      if (op.signal.aborted) return
+      void request<Storage>('gallery/storage', {
+        headers: { 'X-GoFurry-Session': session },
+        signal: op.signal,
       })
-      .catch(error => {
-        if (op.signal.aborted) return
-        if (error instanceof AccountError && (error.status === 401 || error.message === 'session_changed'))
-          void refresh()
-        set(null)
-      })
+        .then(value => {
+          if (op.signal.aborted) return
+          const { used_bytes: used, limit_bytes: limit } = value
+          set(
+            Number.isSafeInteger(used) && used >= 0 && Number.isSafeInteger(limit) && limit > 0
+              ? value
+              : null,
+          )
+        })
+        .catch(error => {
+          if (op.signal.aborted) return
+          if (error instanceof AccountError && (error.status === 401 || error.message === 'session_changed'))
+            void refresh()
+          set(null)
+        })
+    })
     return () => op.abort()
   }, [session, refresh, retry])
   const title = t('存储空间', 'Storage')

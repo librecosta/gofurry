@@ -113,41 +113,44 @@ export function Feed({ session, source, active, chat, focus, changes, write }: P
     if (!active || !direction || failed) return
     const controller = new AbortController()
     const edge = direction === 'initial' ? undefined : page?.items.at(direction === 'older' ? 0 : -1)
-    void send<Page>(
-      locale,
-      session,
-      {
-        action: 'messages',
-        source,
-        ...(edge ? { direction, cursor: edge.number, stamp: edge.published_at } : { message: focus }),
-      },
-      controller.signal,
-    ).then(
-      data => {
-        if (controller.signal.aborted) return
-        if (!page || !edge || direction === 'initial') set(data)
-        else {
-          const node = list.current!
-          if (chat === (direction === 'older')) {
-            const first = node.querySelector<HTMLElement>('[data-number]')
-            if (first)
-              anchor.current = {
-                number: Number(first.dataset.number),
-                offset: first.getBoundingClientRect().top,
-              }
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return
+      void send<Page>(
+        locale,
+        session,
+        {
+          action: 'messages',
+          source,
+          ...(edge ? { direction, cursor: edge.number, stamp: edge.published_at } : { message: focus }),
+        },
+        controller.signal,
+      ).then(
+        data => {
+          if (controller.signal.aborted) return
+          if (!page || !edge || direction === 'initial') set(data)
+          else {
+            const node = list.current!
+            if (chat === (direction === 'older')) {
+              const first = node.querySelector<HTMLElement>('[data-number]')
+              if (first)
+                anchor.current = {
+                  number: Number(first.dataset.number),
+                  offset: first.getBoundingClientRect().top,
+                }
+            }
+            set({
+              ...page,
+              [direction]: data[direction],
+              items: direction === 'older' ? [...data.items, ...page.items] : [...page.items, ...data.items],
+            })
           }
-          set({
-            ...page,
-            [direction]: data[direction],
-            items: direction === 'older' ? [...data.items, ...page.items] : [...page.items, ...data.items],
-          })
-        }
-        load(null)
-      },
-      () => {
-        if (!controller.signal.aborted) fail(true)
-      },
-    )
+          load(null)
+        },
+        () => {
+          if (!controller.signal.aborted) fail(true)
+        },
+      )
+    })
     return () => controller.abort()
   }, [active, session, source, locale, focus, page, direction, failed])
 

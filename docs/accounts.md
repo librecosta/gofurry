@@ -247,8 +247,53 @@ Main freezes pause new interactions. Main bans also suspend public profiles,
 bylines and ratings. The text list can include non-interactive lock rows.
 Use the list's `more` or `total` for loading and the eligible rating counts
 for statistics. Workspace protects reads and withdrawals independently of Main.
-See the [implementation notes](community-p3-e3-bc-implementation.md) for scope,
-evidence retention, migration prerequisites and signed URL windows.
+
+`product_status` points to one `moderation_events` revision per user and product.
+An absent row means active. `effective_products` and `service_status` apply expiry
+at statement time. Freezes require manual release. Validate the target version,
+operator role, current revision and any originating ticket together. Persist the
+receipt and service notification with the decision. Keep internal notes out of
+user responses. An appeal targets one current decision and permits one open
+conversation. Closing a ticket never changes the underlying restriction.
+
+- Start keeps its local features. Its use of gallery objects follows Workspace
+  authorization. Workspace restrictions deny new upload grants and completion,
+  pause public shares and preserve legitimate reads, downloads and withdrawal.
+  Recheck independent share restrictions on release. Gallery PUT grants last
+  15 minutes, confirmation 30 minutes, display links 10 minutes, originals
+  5 minutes and shared resources up to 90 seconds. Issued links can outlive a change.
+- A profile restriction matches a field version. Identical restricted values
+  stay blocked after resaving. A new value does not restore the old one on release.
+  Use the [checked avatar and cover paths](avatars.md) for public media. Review
+  locks take precedence over author locks. Never send a locked body or vote to
+  the public list. Keep withdrawal and support paths available to restricted users.
+- A report binds to the server's current visible version. The service stores
+  a profile text snapshot or a limited preview (256 avatar or rendered desktop
+  crop from the 640 cover). `gofurry.report_retention` defaults to 90 days.
+  Access ends at the deadline even before the support worker erases the payload
+  in locked batches of 100. Preserve the ticket, review-report history, decisions
+  and receipts under their own lifecycles.
+- Before migration `202612310031` review outstanding `community_limits`. The
+  migration stops on active or indefinite limits. Resolve them within their
+  original scope or await expiry. Keep `archived_community_limits` for history.
+  Apply `031` through `034` in order with writers quiesced, refresh grants and
+  update API, Web and then Admin. Do not downgrade by discarding decisions.
+
+### Reading and invalidation
+
+Use `summary` on an introduction and `reviews` when the review tab opens.
+Request `append: true` only on subsequent pages for just `items` and `more`.
+Apply counts returned by `like` to that row. Contributors are grouped by owner
+and paged after visibility filtering. Review links use `review` for targeted
+first-page positioning. Keep filters and sorting out of canonical URLs.
+
+`ReadingProvider` bounds Main reading snapshots to 12 entries in one browser
+shell. Keep at most five detail batches per snapshot. Review data stays fresh
+for five minutes, contributors for ten and profile and relationship reads for
+two. Never extend freshness on hits or appends. Scope by account, service state,
+locale, access mode, subject and request. Invalidate on relevant writes, identity
+events and page restoration. No polling, offline storage or shared HTML cache
+for these projections. See [link and indexing policy](catalog.md#external-visits).
 
 ### Profile presentation
 

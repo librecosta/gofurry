@@ -1,3 +1,4 @@
+import { ReadingCache } from './reading-cache'
 import { Link } from '@tanstack/react-router'
 import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { checkSessionFailure } from '../../account/client'
@@ -92,36 +93,90 @@ export async function send<T>(
   }
   return res.json()
 }
-export function useRead<T>(request: object | null, publicOnly = false, refreshKey = 0) {
-  const { locale, session, mode, checking } = useCommunity()
+// Only explicitly opted-in public surfaces keep a short-lived snapshot.
+// Reusing a page or recording a later batch never extends its original lifetime.
+export function useRead<T>(
+  request: object | null,
+  publicOnly = false,
+  refreshKey = 0,
+  minutes = 0,
+  seed?: T,
+) {
+  const { locale, session, mode, main, checking } = useCommunity()
+  const memory = useContext(ReadingCache)
   const tag = publicOnly ? undefined : session
   const [version, refresh] = useState(0)
   const payload = JSON.stringify(request)
-  const scope = JSON.stringify([mode, tag, locale])
-  const key = JSON.stringify([payload, scope, version, refreshKey])
-  const [result, set] = useState<{ key: string; scope: string; data?: T; status?: number; error?: string }>()
+  const subject =
+    request && 'target' in request ? request.target : request && 'uid' in request ? request.uid : null
+  const scope = JSON.stringify([
+    mode,
+    tag,
+    locale,
+    publicOnly,
+    minutes && !publicOnly ? main : null,
+    minutes ? subject : null,
+  ])
+  const cacheKey = JSON.stringify([payload, scope, refreshKey])
+  const key = JSON.stringify([cacheKey, version])
+  type Result = { key: string; scope: string; data?: T; status?: number; error?: string; expires: number }
+  const [result, set] = useState<Result | undefined>(() =>
+    seed && !session ? { key, scope, data: seed, expires: Date.now() + minutes * 60000 } : undefined,
+  )
   const enabled = !!request && (publicOnly || !checking)
+  const match = result?.key === key ? result : undefined
+  const cached = minutes && enabled && !match ? memory?.get(cacheKey) : undefined
+  const current =
+    match ??
+    (cached ? ({ key, scope, data: cached.value as T, expires: cached.expires } as Result) : undefined)
+  const [renewal, renew] = useState(0)
+  function revalidate() {
+    if (current?.data && current.expires <= Date.now()) renew(x => x + 1)
+  }
   useEffect(() => {
     if (!enabled) return
+    const hit = minutes ? memory?.get(cacheKey) : undefined
+    if (hit) {
+      set({ key, scope, data: hit.value as T, expires: hit.expires })
+      return
+    }
+    if (minutes && match?.data && match.expires > Date.now()) {
+      memory?.put(cacheKey, match.data, match.expires, !!tag)
+      return
+    }
     const controller = new AbortController()
-    // A navigation or StrictMode remount can dispose this read before it starts.
     queueMicrotask(() => {
       if (controller.signal.aborted) return
       void send<T>(locale, tag, JSON.parse(payload), controller.signal).then(
-        (data) => {
-          if (!controller.signal.aborted) set({ key, scope, data })
+        data => {
+          if (controller.signal.aborted) return
+          const expires = Date.now() + minutes * 60000
+          if (minutes) memory?.put(cacheKey, data, expires, !!tag)
+          set({ key, scope, data, expires })
         },
-        (e) => {
-          if (!controller.signal.aborted) set({ key, scope, status: e.status, error: e.message })
+        e => {
+          if (!controller.signal.aborted) set({ key, scope, status: e.status, error: e.message, expires: 0 })
         },
       )
     })
     return () => controller.abort()
-  }, [enabled, key, locale, tag, payload, scope])
+  }, [enabled, key, locale, tag, payload, scope, cacheKey, minutes, renewal])
   return {
-    ...(enabled && result?.key === key ? result : {}),
+    ...(enabled || (seed && !session && !version) ? current : undefined),
     previous: enabled && result?.scope === scope && result.key !== key ? result.data : undefined,
-    reload: () => refresh((v) => v + 1),
+    revalidate,
+    remember: (data: T) => {
+      if (!current) return
+      if (memory?.get(cacheKey)?.expires === current.expires)
+        memory.put(cacheKey, data, current.expires, !!tag)
+      set(previous =>
+        previous?.key === key && previous.expires === current.expires ? { ...previous, data } : previous,
+      )
+    },
+    reload: () => {
+      if (minutes) memory?.remove(cacheKey)
+      refresh(v => v + 1)
+    },
   }
 }
 export function useWrite() {
@@ -152,7 +207,7 @@ export function useWrite() {
     ) : null,
   }
 }
-export function AuthorLabel({ user, onVisit }: { user: Author; onVisit?: () => void }) {
+export function AuthorLabel({ user, onVisit, children, className }: { user: Author; onVisit?: () => void; children?: ReactNode; className?: string }) {
   const { locale } = useCommunity()
   const label = (
     <span className={styles.identity}>
@@ -160,7 +215,9 @@ export function AuthorLabel({ user, onVisit }: { user: Author; onVisit?: () => v
       {user.name}
     </span>
   )
-  return user.profile ? <Link to={publicPath(locale, user.uid)} onClick={onVisit}>{label}</Link> : label
+  return user.profile ? (
+    <Link className={className} to={publicPath(locale, user.uid)} onClick={onVisit}>{label}{children}</Link>
+  ) : children ? <div className={className}>{label}{children}</div> : label
 }
 export const kinds = {
   site: ['推荐网站', 'Submit a site'],

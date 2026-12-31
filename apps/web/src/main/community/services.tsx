@@ -1,4 +1,4 @@
-import { Composer } from '../support'
+import { lazy, Suspense } from 'react'
 import { usePublicRefresh } from './visibility'
 import { useState, useEffect } from 'react'
 import { accountPath } from '@gofurry/account/profile'
@@ -11,6 +11,8 @@ import { SelectField } from '../ui/picker-fields'
 import { LoadingRegion } from '../ui/feedback'
 import { useToast } from '../ui/toast'
 import { s, useCommunity, useRead, useWrite, choices } from './client'
+
+const Composer = lazy(() => import('../support').then(m => ({ default: m.Composer })))
 
 type Product = 'main' | 'start' | 'workspace'
 const products: Record<Product, string> = {
@@ -211,7 +213,9 @@ function RestrictionRow({ item, label }: { item: Restriction; label: string }) {
             },
           }}
         >
-          <Composer auth={{ session }} appeal={Number(item.decision)} onBusy={setBusy} />
+          <Suspense fallback={<LoadingRegion label={t('加载中', 'Loading')} />}>
+            <Composer auth={{ session }} appeal={Number(item.decision)} onBusy={setBusy} />
+          </Suspense>
         </Dialog>
       )}
     </div>

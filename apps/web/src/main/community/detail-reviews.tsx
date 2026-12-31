@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
@@ -20,12 +20,14 @@ import { EmptyState, ErrorState, LoadingRegion } from '../ui/feedback'
 import { LoadMore, useAppend } from '../profile/append'
 import { AuthorLabel, useCommunity, useRead, type Target, type Page } from './client'
 import { Attitude, DeleteReview, ReviewActions, ReviewText, type Review, type Summary } from './reviews'
-import { ReviewDialog } from './quick-review'
 import { ReviewLock } from './services'
-import { reviewChanged, useReviewRefresh, usePublicRefresh } from './visibility'
+import { reviewChanged, useReviewRefresh, usePublicRefresh, useProfileRefresh } from './visibility'
 import s from './detail-reviews.module.scss'
 
-type Feed = Summary & Page<Review> & { text_yes: number; own: Review | null }
+const ReviewDialog = lazy(() => import('./quick-review').then(m => ({ default: m.ReviewDialog })))
+
+type Row = Review & { expanded?: boolean; revealed?: boolean }
+type Feed = Summary & Page<Row> & { page?: number; text_yes: number; own: Review | null }
 type Filters = { attitude: string; sort: string; focus: string }
 
 function score({ yes, no }: Summary) {
@@ -88,6 +90,36 @@ function SummaryButton({ value, activate }: { value: Summary; activate: () => vo
   )
 }
 
+// Keep controls off unrelated tab URLs. Restore only an explicit return to this entity.
+export function useReviewTab(id: string | undefined) {
+  const { session, mode, locale } = useCommunity()
+  const scope = [id, session, mode, locale].join('/')
+  const location = useLocation()
+  const saved = useRef<{ scope: string; attitude?: string; sort?: string; y: number }>(undefined)
+  const returning = useRef(false)
+  useEffect(() => {
+    if (!returning.current || saved.current?.scope !== scope) return
+    returning.current = false
+    const y = saved.current.y
+    const frame = requestAnimationFrame(() => window.scrollTo(0, y))
+    return () => cancelAnimationFrame(frame)
+  }, [location.searchStr, scope])
+  return (to: string) => {
+    const params = new URLSearchParams(location.searchStr)
+    if (params.get('tab') === 'reviews') {
+      saved.current = {
+        scope,
+        attitude: params.get('attitude') ?? undefined,
+        sort: params.get('sort') ?? undefined,
+        y: window.scrollY,
+      }
+    }
+    const previous = to === 'reviews' && saved.current?.scope === scope ? saved.current : undefined
+    returning.current = !!previous
+    return { attitude: previous?.attitude, sort: previous?.sort, review: undefined }
+  }
+}
+
 function query(item: Target, f: Filters, page: number) {
   return {
     action: 'reviews',
@@ -95,6 +127,7 @@ function query(item: Target, f: Filters, page: number) {
     target: item.id,
     sort: f.sort,
     page,
+    append: page > 0 || undefined,
     id: f.focus,
     positive: f.attitude ? f.attitude === 'yes' : undefined,
   }
@@ -112,25 +145,32 @@ export function useDetailReviews(item: Target | undefined, open: boolean, activa
     sort: sort === 'oldest' || sort === 'popular' ? sort : '',
     focus: isPublicID(review) ? review : '',
   }
-  const read = useRead<Feed | Summary>(
-    !item ? null : open ? query(item, f, 0) : { action: 'summary', kind: item.kind, target: item.id },
-    !open,
-  )
   const scope = [item?.kind, item?.id, locale, mode, session].join('/')
-  const cached = useRef<{ scope: string; score: Summary } | undefined>(undefined)
+  // When leaving Reviews the active feed already contains the summary.
+  const [last, setLast] = useState<{ scope: string; filters: Filters }>()
+  const active = open ? f : last?.scope === scope ? last.filters : undefined
+  const read = useRead<Feed | Summary>(
+    !item ? null : active ? query(item, active, 0) : { action: 'summary', kind: item.kind, target: item.id },
+    !active,
+    0,
+    5,
+  )
+  useEffect(() => {
+    if (open) setLast({ scope, filters: f })
+    if (open) read.revalidate()
+  }, [open, scope, f.sort, f.attitude, f.focus])
+  const [recent, setRecent] = useState<{ scope: string; value: Summary }>()
   useEffect(() => {
     if (read.data) {
       const { yes, no, texts } = read.data
-      cached.current = { scope, score: { yes, no, texts } }
-    } else if (read.error || cached.current?.scope !== scope) cached.current = undefined
-  }, [scope, read.data, read.error])
-  usePublicRefresh(() => {
-    if (item) read.reload()
-  })
+      setRecent({ scope, value: { yes, no, texts } })
+    } else if (read.error) setRecent(undefined)
+  }, [scope, read.data?.yes, read.data?.no, read.data?.texts, read.error])
+  usePublicRefresh(read.revalidate)
   useReviewRefresh(item?.id, read.reload)
+  useProfileRefresh(read.reload)
   if (!item) return {}
-  const summary =
-    read.data ?? (!read.error && cached.current?.scope === scope ? cached.current.score : undefined)
+  const summary = read.data ?? (recent?.scope === scope && !read.error ? recent.value : undefined)
   const correction = t('资料纠错', 'Suggest a correction')
   return {
     correction: (
@@ -150,13 +190,19 @@ export function useDetailReviews(item: Target | undefined, open: boolean, activa
     summary: summary ? (
       <SummaryButton value={summary} activate={activate} />
     ) : read.error && !open ? (
-      <Button size="compact" variant="ghost" onClick={read.reload}>{t('重新加载评价', 'Retry reviews')}</Button>
-    ) : <span className={s.reserve} />,
+      <Button size="compact" variant="ghost" onClick={read.reload}>
+        {t('重新加载评价', 'Retry reviews')}
+      </Button>
+    ) : (
+      <span className={s.reserve} />
+    ),
     panel: open && (
       <Panel
         key={scope}
         item={item}
         filters={f}
+        remember={read.remember}
+        stamp={read.expires}
         data={read.data && 'items' in read.data ? read.data : undefined}
         error={read.error}
         reload={read.reload}
@@ -325,8 +371,10 @@ function Card({
   open,
   own,
   remember,
+  patch,
 }: {
-  row: Review
+  patch: (value: Partial<Row>) => void
+  row: Row
   item: Target
   open: Open
   own: Review | null
@@ -357,9 +405,10 @@ function Card({
         <ReviewLock kind={r.lock} />
       ) : (
         <>
-          <ReviewText review={r} collapsible />
+          <ReviewText review={r} collapsible view={r} update={patch} />
           <ReviewActions
             review={r}
+            onLiked={patch}
             item={item}
             edit={mine && main === 'active' ? () => open('edit') : undefined}
             remove={mine ? () => open('delete') : undefined}
@@ -370,18 +419,19 @@ function Card({
   )
 }
 
-// Retain only the last reading position, never rating bodies or author data.
-// Refetch at most three additional pages when returning from an author.
+// If the snapshot expired, restore at most three additional batches.
 let position: { key: string; page: number; y: number } | undefined
 
 function Stream({
   first,
+  remember,
   filters,
   item,
   open,
   reload,
 }: {
   first: Feed
+  remember: (data: Feed) => void
   filters: Filters
   item: Target
   open: Open
@@ -401,20 +451,25 @@ function Stream({
     filters.focus,
   ].join('/')
   const restore = useRef(position?.key === key ? position : undefined)
-  const [batch, set] = useState({ rows: first.items, more: first.more, page: 0 })
+  const [batch, set] = useState({ rows: first.items, more: first.more, page: first.page ?? 0 })
+  const latest = useRef(batch)
+  function commit(rows: Row[], more: boolean, page: number) {
+    latest.current = { rows, more, page }
+    set(latest.current)
+    // Bound inactive snapshots, including long reviews. Active scrolling stays continuous.
+    remember(
+      page < 5
+        ? { ...first, items: rows, more, page }
+        : { ...first, items: rows.slice(0, 60), more: true, page: 4 },
+    )
+  }
   const { rows, more, page } = batch
-  const { state, load } = useAppend<Feed>(
+  const { state, load } = useAppend<Page<Review>>(
     next => {
-      if (
-        next.yes !== first.yes ||
-        next.no !== first.no ||
-        next.texts !== first.texts ||
-        next.text_yes !== first.text_yes
-      )
-        return reload()
+      const { rows, page } = latest.current
       const ids = new Set(rows.map(x => x.id))
       const fresh = next.items.filter(x => !ids.has(x.id))
-      set({ rows: rows.concat(fresh), more: next.more && fresh.length > 0, page: page + 1 })
+      commit(rows.concat(fresh), next.more && fresh.length > 0, page + 1)
     },
     false,
     reload,
@@ -453,6 +508,14 @@ function Stream({
             <Card
               key={row.id}
               row={row}
+              patch={value => {
+                const current = latest.current
+                commit(
+                  current.rows.map(r => (r.id === row.id ? { ...r, ...value } : r)),
+                  current.more,
+                  current.page,
+                )
+              }}
               item={item}
               open={open}
               own={first.own}
@@ -480,12 +543,16 @@ function Stream({
 
 function Panel({
   data,
+  remember,
+  stamp,
   filters,
   item,
   error,
   reload,
 }: {
   data?: Feed
+  stamp?: number
+  remember: (data: Feed) => void
   filters: Filters
   item: Target
   error?: string
@@ -511,7 +578,8 @@ function Panel({
           <Overview value={data} edit={() => open('edit')} />
           {data.texts > 0 && <Toolbar data={data} filters={filters} />}
           <Stream
-            key={JSON.stringify(filters)}
+            key={JSON.stringify([filters, stamp])}
+            remember={remember}
             first={data}
             item={item}
             filters={filters}
@@ -544,12 +612,14 @@ function Panel({
             }}
           />
         ) : (
-          <ReviewDialog
-            fixed={{ item, own: dialog.own }}
-            initialKind={item.kind}
-            saved={saved}
-            close={close}
-          />
+          <Suspense fallback={<LoadingRegion label={t('加载中', 'Loading')} />}>
+            <ReviewDialog
+              fixed={{ item, own: dialog.own }}
+              initialKind={item.kind}
+              saved={saved}
+              close={close}
+            />
+          </Suspense>
         ))}
     </div>
   )

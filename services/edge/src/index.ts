@@ -123,7 +123,7 @@ export default {
         const timeout = AbortSignal.timeout(deadline - Date.now())
         const put = env.AVATARS.put(upload.prefix + size + '.webp', bytes, {
           onlyIf: new Headers({ 'If-None-Match': '*' }),
-          httpMetadata: { contentType: 'image/webp', cacheControl: 'public, max-age=3600, s-maxage=86400' },
+          httpMetadata: { contentType: 'image/webp', cacheControl: 'private, no-store' },
         })
         const result = await Promise.race([
           put,

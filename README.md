@@ -25,4 +25,4 @@ The Web app uses React, TanStack Start and SCSS Modules. The independent [Start]
 
 ## License
 
-Code is available under the [BSD 3-Clause License](LICENSE). [Brand assets](apps/web/public/brand/README.md), [weather icons](apps/web/public/weather/README.md) and other third-party materials retain their own terms.
+Code is available under the [BSD 3-Clause License](LICENSE). [Brand assets](apps/web/public/brand/README.md), [weather icons](apps/start/public/weather/README.md) and other third-party materials retain their own terms.

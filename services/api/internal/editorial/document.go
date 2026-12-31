@@ -237,7 +237,7 @@ func (r *renderer) write(n Node, depth int) bool {
 				if !attrs(mark.Attrs, "href", "target", "rel", "class", "title") || !bounded(href, 2048) || err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") || strings.Contains(href, "\\") {
 					return false
 				}
-				open += `<a target="_blank" rel="noopener noreferrer" href="` + html.EscapeString(href) + `">`
+				open += `<a target="_blank" rel="noopener" href="` + html.EscapeString(href) + `">`
 				close = "</a>" + close
 			default:
 				return false

@@ -1,7 +1,8 @@
 import { ServiceLink } from './services'
 import { signIn } from '../../account/current'
 import { accountPath } from '@gofurry/account/profile'
-import { useEffect, useState, useRef } from 'react'
+import { ReadingCache } from './reading-cache'
+import { useContext, useEffect, useState, useRef } from 'react'
 import { Dialog } from '../ui/dialogs'
 import { DropdownMenu, MenuItem } from '../ui/overlays'
 import { SharePopover } from '../ui/share-popover'
@@ -16,7 +17,7 @@ import { FlagIcon } from '@phosphor-icons/react/dist/ssr/Flag'
 import { ShareNetworkIcon } from '@phosphor-icons/react/dist/ssr/ShareNetwork'
 import { Link } from '@tanstack/react-router'
 import { Button, IconButton } from '../ui/actions'
-import { reviewChanged, usePublicRefresh } from './visibility'
+import { reviewChanged, usePublicRefresh, useProfileRefresh } from './visibility'
 import { TargetImage } from './target'
 import { ThumbsUpIcon } from '@phosphor-icons/react/dist/ssr/ThumbsUp'
 import { ThumbsDownIcon } from '@phosphor-icons/react/dist/ssr/ThumbsDown'
@@ -62,40 +63,73 @@ export type Review = {
   status: keyof typeof statuses
   reason?: string
 }
-export function Contributors({ kind, target }: Detail) {
+type CreditAuthor = Author & { recommended: boolean; corrected: boolean }
+
+export function Contributors(detail: Detail) {
+  return <ContributorPage key={detail.kind + detail.target} {...detail} />
+}
+
+function ContributorPage({ kind, target }: Detail) {
   const { t } = useCommunity()
-  const { data, reload } = useRead<Page<Author & { recommended: boolean; corrected: boolean }>>(
-    { action: 'contributors', kind, target },
-    true,
-  )
-  usePublicRefresh(reload)
-  const [all, expand] = useState(false)
-  if (!data?.items.length) return null
+  const [limit, show] = useState(5)
+  const [page, next] = useState(0)
+  const read = useRead<Page<CreditAuthor>>({ action: 'contributors', kind, target, page }, true, 0, 10)
+  const [extra, append] = useState<CreditAuthor[]>([])
+  function reset() {
+    append([])
+    next(0)
+    show(5)
+    read.reload()
+  }
+  useProfileRefresh(reset)
+  usePublicRefresh(() => {
+    if (read.expires && Date.now() >= read.expires) reset()
+  })
+  const data = read.data
+  const authors = [...new Map([...extra, ...(data?.items ?? [])].map(a => [a.uid, a])).values()]
+  if (!authors.length) return null
+  const more = limit > 5 && data?.more
   return (
     <section className={s.stack}>
       <h3>{t('贡献者', 'Contributors')}</h3>
-      {data.items.slice(0, all ? undefined : 5).map(a => (
-        <div key={a.uid} className={s.spread}>
-          <AuthorLabel user={a} />
+      {authors.slice(0, limit).map(a => (
+        <AuthorLabel key={a.uid} user={a} className={s.contributor}>
           <small>
             {[a.recommended && t('推荐收录', 'Discovery'), a.corrected && t('资料修正', 'Correction')]
               .filter(Boolean)
               .join(' · ')}
           </small>
-        </div>
+        </AuthorLabel>
       ))}
-      {data.items.length > 5 && (
-        <Button variant="ghost" aria-expanded={all} onClick={() => expand(!all)}>
-          {all ? t('收起', 'Show less') : t('查看更多', 'Show more')}
+      {authors.length > 5 && (
+        <Button
+          variant="ghost"
+          aria-expanded={limit > 5}
+          disabled={!data && !read.error}
+          onClick={() => {
+            if (read.error) read.reload()
+            else if (more) {
+              append(authors)
+              next(page + 1)
+            } else show(limit > 5 ? 5 : Infinity)
+          }}
+        >
+          {read.error
+            ? t('重试', 'Retry')
+            : limit > 5 && !more
+              ? t('收起', 'Show less')
+              : t('查看更多', 'Show more')}
         </Button>
       )}
     </section>
   )
 }
-function LongText({ body }: { body: string }) {
+type TextView = { revealed?: boolean; expanded?: boolean }
+type ViewProps = { view?: TextView; update?: (state: TextView) => void }
+function LongText({ body, view, update }: { body: string } & ViewProps) {
   const { t } = useCommunity()
   const ref = useRef<HTMLParagraphElement>(null)
-  const [expanded, expand] = useState(false)
+  const [expanded, expand] = useState(!!view?.expanded)
   const [long, mark] = useState(false)
   useEffect(() => {
     const el = ref.current!
@@ -111,7 +145,15 @@ function LongText({ body }: { body: string }) {
         {body}
       </p>
       {long && (
-        <Button size="compact" variant="ghost" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+        <Button
+          size="compact"
+          variant="ghost"
+          aria-expanded={expanded}
+          onClick={() => {
+            expand(!expanded)
+            update?.({ expanded: !expanded })
+          }}
+        >
           {expanded ? t('收起', 'Show less') : t('展开全文', 'Read more')}
         </Button>
       )}
@@ -121,12 +163,14 @@ function LongText({ body }: { body: string }) {
 export function ReviewText({
   review: r,
   collapsible,
-}: {
+  view,
+  update,
+}: ViewProps & {
   review: Pick<Review, 'body' | 'spoiler'>
   collapsible?: boolean
 }) {
   const { t } = useCommunity()
-  const [open, show] = useState(false)
+  const [open, show] = useState(!!view?.revealed)
   if (!r.body) return null
   return (
     <>
@@ -134,13 +178,25 @@ export function ReviewText({
         <div className={s.spoiler} data-open={open}>
           <EyeSlashIcon size={20} aria-hidden />
           <small>{t('此评价包含剧透', 'This review contains spoilers')}</small>
-          <Button variant="secondary" size="compact" aria-expanded={open} onClick={() => show(!open)}>
+          <Button
+            variant="secondary"
+            size="compact"
+            aria-expanded={open}
+            onClick={() => {
+              show(!open)
+              update?.({ revealed: !open })
+            }}
+          >
             {open ? t('收起内容', 'Hide content') : t('显示内容', 'Show content')}
           </Button>
         </div>
       )}
       {(!r.spoiler || open) &&
-        (collapsible ? <LongText body={r.body} /> : <p className={s.body}>{r.body}</p>)}
+        (collapsible ? (
+          <LongText body={r.body} view={view} update={update} />
+        ) : (
+          <p className={s.body}>{r.body}</p>
+        ))}
     </>
   )
 }
@@ -215,11 +271,13 @@ function Report({ id, cancel }: { id: string; cancel: () => void }) {
 
 export function ReviewActions({
   review: r,
+  onLiked,
   item,
   preview = false,
   edit,
   remove,
 }: {
+  onLiked?: (value: Pick<Review, 'id' | 'likes' | 'liked'>) => void
   review: Pick<Review, 'id' | 'liked' | 'mine' | 'likes'>
   item: Target
   preview?: boolean
@@ -227,11 +285,12 @@ export function ReviewActions({
   remove?: () => void
 }) {
   const { t, session, locale, main } = useCommunity()
+  const memory = useContext(ReadingCache)
   const [report, show] = useState(false)
   const [sharing, share] = useState(false)
-  const [choice, set] = useState<boolean>()
-  const liked = choice ?? r.liked
-  const count = r.likes + Number(liked) - Number(r.liked)
+  const [choice, set] = useState<{ liked: boolean; likes: number }>()
+  const liked = choice?.liked ?? r.liked
+  const count = choice?.likes ?? r.likes
   const { busy, error, run } = useWrite()
   const shareText = t('分享评价', 'Share review')
   const trigger = (
@@ -261,9 +320,14 @@ export function ReviewActions({
             disabled={busy}
             onClick={() =>
               session
-                ? void run(
+                ? void run<Pick<Review, 'id' | 'likes' | 'liked'>>(
                     { action: 'like', kind: item.kind, target: item.id, id: r.id, liked: !liked },
-                    () => set(!liked),
+                    value => {
+                      if (typeof value.likes !== 'number') return
+                      memory?.like(value)
+                      if (onLiked) onLiked(value)
+                      else set(value)
+                    },
                   )
                 : signIn()
             }

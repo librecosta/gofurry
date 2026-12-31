@@ -24,7 +24,7 @@ type Written = Pick<
   'lock' | 'id' | 'created' | 'spoiler' | 'body' | 'positive' | 'liked' | 'mine' | 'likes'
 > & { target: Target }
 type Credit = { id: string; kind: keyof typeof kinds; accepted_at: string; targets: Target[] }
-type Feed = Identity & { banned?: boolean; base: string } & (
+export type Feed = Identity & { banned?: boolean; base: string } & (
     | { tab: 'reviews'; total: number; items: Written[] }
     | { tab: 'contributions'; total: number; items: Credit[] }
     | { tab: null }
@@ -105,11 +105,12 @@ function Records({ data, preview }: { data: Feed; preview: boolean }) {
 // Retain only scroll coordinates across route unmounts. Rows live inside the
 // current viewer/mode/profile and are invalidated on visibility changes.
 const offsets = new Map<string, number>()
-type Batch = { page: number; feed: Feed; more: boolean }
+type Batch = { page: number; feed: Feed; more: boolean; expires: number }
 type Memory = { sort: string; filter: string; y: number; batch: Batch }
 type StreamProps = {
   sort: string
   first: Feed
+  expires: number
   kind: string
   preview: boolean
   viewport: RefObject<HTMLDivElement | null>
@@ -120,12 +121,13 @@ type StreamProps = {
 function combine<T extends { id: unknown }>(before: T[], after: T[]) {
   return [...new Map([...before, ...after].map((item) => [item.id, item])).values()]
 }
-function Stream({ first, kind, sort, preview, viewport, memory, restore, reload }: StreamProps) {
+function Stream({ first, expires, kind, sort, preview, viewport, memory, restore, reload }: StreamProps) {
   const [batch, set] = useState<Batch>(() => {
     const saved = first.tab && memory.get(first.tab)
     const old = saved && saved.batch.feed
     if (
       saved &&
+      saved.batch.expires > Date.now() &&
       saved.filter === kind &&
       saved.sort === sort &&
       first.tab &&
@@ -145,14 +147,14 @@ function Stream({ first, kind, sort, preview, viewport, memory, restore, reload 
           feed: { ...first, items: combine(first.items, old.items.slice(first.items.length)) },
         }
     }
-    return { feed: first, page: 0, more: !!first.tab && first.total > first.items.length }
+    return { feed: first, expires, page: 0, more: !!first.tab && first.total > first.items.length }
   })
   const firstSize = first.tab ? first.items.length : 0
   const { feed, page, more } = batch
   const { state, load } = useAppend<Feed>(
     (next) => {
       if (!next.tab || !feed.tab || next.total !== feed.total) return reload()
-      const meta = { page: page + 1, more: next.items.length > 0 && (page + 2) * firstSize < next.total }
+      const meta = { expires: batch.expires, page: page + 1, more: next.items.length > 0 && (page + 2) * firstSize < next.total }
       if (next.tab === 'reviews' && feed.tab === 'reviews') {
         set({ ...meta, feed: { ...next, items: combine(feed.items, next.items) } })
       } else if (next.tab === 'contributions' && feed.tab === 'contributions') {
@@ -167,7 +169,8 @@ function Stream({ first, kind, sort, preview, viewport, memory, restore, reload 
     if (!feed.tab || !viewport.current) return
     const node = viewport.current
     const snapshot = { sort, filter: kind, y: node.scrollTop, batch }
-    memory.set(feed.tab, snapshot)
+    if (page < 5) memory.set(feed.tab, snapshot)
+    else memory.delete(feed.tab)
     if (target.current > 0) {
       node.scrollTop = target.current
       if (node.scrollTop >= target.current - 1 || !more) target.current = 0
@@ -224,30 +227,36 @@ function useProfileLocation() {
   })
 }
 
-export function PersonalPage({ uid }: { uid: number }) {
-  const { mode, session, locale } = useCommunity()
+export function PersonalPage({ uid, initial }: { uid: number; initial?: Feed }) {
+  const { mode, session, locale, checking } = useCommunity()
   const location = useProfileLocation()
   const { preview } = query(location.searchStr)
   return (
     <Profile
       key={[uid, preview ? '' : session, mode, locale, preview].join('/')}
       uid={uid}
+      initial={checking ? initial : undefined}
       location={location}
     />
   )
 }
 
-function Profile({ uid, location }: { uid: number; location: ReturnType<typeof useProfileLocation> }) {
+function Profile({ uid, location, initial }: { initial?: Feed; uid: number; location: ReturnType<typeof useProfileLocation> }) {
   const { t, session, mode, locale, root } = useCommunity()
   const navigate = useNavigate()
   const { preview, tab, kind, sort } = query(location.searchStr)
-  const read = useRead<Feed>({ action: 'profile', uid, tab, kind, sort, page: 0 }, preview)
+  const read = useRead<Feed>({ action: 'profile', uid, tab, kind, sort, page: 0 }, preview, 0, 2, !location.searchStr ? initial : undefined)
   const [memory] = useState(() => new Map<Tab, Memory>())
   function invalidate() {
     memory.clear()
     read.reload()
   }
-  usePublicRefresh(invalidate)
+  usePublicRefresh(() => {
+    if (read.expires && Date.now() >= read.expires) {
+      memory.clear()
+      read.revalidate()
+    }
+  })
   useProfileRefresh(invalidate)
   useReviewStatsRefresh(invalidate)
   const data = read.data ?? read.previous
@@ -441,8 +450,9 @@ function Profile({ uid, location }: { uid: number; location: ReturnType<typeof u
                     </div>
                     {read.data ? (
                       <Stream
-                        key={entry}
+                        key={entry + read.expires}
                         first={read.data}
+                        expires={read.expires ?? 0}
                         {...{ kind, sort, preview, viewport, memory }}
                         reload={invalidate}
                         restore={scrollToContent.current ?? offsets.get(entry) ?? 0}

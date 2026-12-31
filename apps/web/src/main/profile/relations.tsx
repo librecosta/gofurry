@@ -9,6 +9,7 @@ import { ArrowsLeftRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowsLeftRi
 import { ScrollArea } from '../../../../workspace/src/ui/components/ScrollArea'
 import { Avatar } from '../../account/avatar'
 import { CurrentAccount, signIn } from '../../account/current'
+import { ReadingCache } from '../community/reading-cache'
 import { send, useCommunity, useRead, type Page } from '../community/client'
 import { publicPath, useProfileRefresh } from '../community/visibility'
 import { Button } from '../ui/actions'
@@ -66,6 +67,7 @@ export function FollowButton({
   const [busy, wait] = useState(false)
   const pending = useRef<AbortController | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+  const memory = useContext(ReadingCache)
   useEffect(() => () => pending.current?.abort(), [])
   if (checking || uid === me || (session && !edge.can_follow && !edge.following)) return null
   const mutual = edge.following && edge.follows_you
@@ -82,7 +84,7 @@ export function FollowButton({
         { action: edge.following ? 'unfollow' : 'follow', uid },
         controller.signal,
       )
-      if (!controller.signal.aborted) changed(uid, result)
+      if (!controller.signal.aborted) { memory?.clear(); changed(uid, result) }
     } catch (e) {
       if (!controller.signal.aborted)
         toast({
@@ -138,7 +140,7 @@ function People({ uid, preview, direction, changed }: ListProps) {
   const { locale, t } = useCommunity()
   const own = useContext(CurrentAccount)?.entry.profile?.uid === uid || !uid
   const payload = uid ? { action: 'relations', uid, direction } : { action: 'my_relations', direction }
-  const { data, error, reload } = useRead<PeoplePage>(payload)
+  const { data, error, reload } = useRead<PeoplePage>(payload, false, 0, 2)
   const [rest, set] = useState<PeoplePage>()
   const [changes, update] = useState<Record<number, Relationship>>({})
   const root = useRef<HTMLDivElement>(null)

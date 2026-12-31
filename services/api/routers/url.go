@@ -46,6 +46,7 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	app.Patch(cover, private, s.WithUser(s.CoverChange))
 	app.Delete(cover+"/:asset/:revision", private, s.WithUser(s.CoverChange))
 	app.Get(cover+"/:uid/:asset/:size", private, s.WithRead(account.OwnCover))
+	app.Get("/api/v1/profile-avatar/:owner/avatar/:asset/:file", private, s.PublicAvatar)
 	app.Get("/api/v1/profile-cover/:uid/:asset/:size", private, s.PublicCover)
 
 	var uploader *gallery.Uploader

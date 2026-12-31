@@ -110,7 +110,7 @@ test('shared Go proof, static alpha, immutable R2 metadata and replay', async ()
   for (const [i, size] of [64, 256, 512].entries()) {
     const obj = await bucket.get(vector.uid + '/avatar/' + vector.id + '/' + size + '.webp')
     assert.equal(obj.httpMetadata.contentType, 'image/webp')
-    assert.equal(obj.httpMetadata.cacheControl, 'public, max-age=3600, s-maxage=86400')
+    assert.equal(obj.httpMetadata.cacheControl, 'private, no-store')
     assert.deepEqual(Buffer.from(await obj.arrayBuffer()), sample('alpha', i))
   }
 })

@@ -2,7 +2,7 @@ import { MediaFrame } from '../main/ui/media-frame'
 import { RestrictedContent } from '../main/content-access'
 import { RestrictedActions } from '../main/content-context'
 import { useRef, useState, type MouseEventHandler, type ReactNode } from 'react'
-import { useDetailReviews } from '../main/community/detail-reviews'
+import { useDetailReviews, useReviewTab } from '../main/community/detail-reviews'
 import { Contributors } from '../main/community/reviews'
 import { Tabs } from '../main/ui/navigation'
 import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
@@ -42,9 +42,13 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
   const tabs = useRef<HTMLDivElement>(null)
   const site = data.state === 'unavailable' ? undefined : data.detail
   const current = site?.localizations.find(item => item.locale === locale) ?? site?.localizations[0]
-  const changeTab = (tab: string) => void navigate({ to: '.', search: previous => ({
-    ...previous, tab: tab === 'reviews' ? 'reviews' : undefined, review: undefined, attitude: undefined, sort: undefined,
-  }), hash: '', resetScroll: false })
+  const reviewSearch = useReviewTab(site?.public_id)
+  const changeTab = (tab: string) => {
+    const saved = reviewSearch(tab)
+    void navigate({ to: '.', search: previous => ({
+      ...previous, tab: tab === 'reviews' ? 'reviews' : undefined, ...saved,
+    }), hash: '', resetScroll: false })
+  }
   const community = useDetailReviews(site && !site.restricted ? {
     kind: 'site', id: site.public_id, name: current?.name ?? site.public_id, slug: site.slug, image: site.logo,
   } : undefined, reviews, () => {

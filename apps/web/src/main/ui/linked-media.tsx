@@ -1,3 +1,4 @@
+import { sponsoredRel } from '../../external-links'
 import { ExternalLink } from '../../external-links'
 import { externalURL, isLocalPath } from '../../external-url'
 import { useCallback, useId, useState, type ComponentPropsWithoutRef, type CSSProperties } from 'react'
@@ -103,7 +104,7 @@ function ImagePlacement({ href, width, height, adLabel, errorLabel, fit, source,
     'data-advertisement': Boolean(adLabel) || undefined,
     'data-responsive-ad': responsiveAd || undefined,
     'data-fit': fit,
-    rel: sponsored || delivery ? 'sponsored nofollow' : undefined,
+    rel: sponsored || delivery ? sponsoredRel : undefined,
     ref: setElement,
     onClick: (event: React.MouseEvent) => adClick(delivery, event.button),
     onAuxClick: (event: React.MouseEvent) => adClick(delivery, event.button),

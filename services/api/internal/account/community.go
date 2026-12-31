@@ -20,6 +20,7 @@ import (
 )
 
 type communityRequest struct {
+	Append     bool        `json:"append,omitempty"`
 	Files      []uuid.UUID `json:"files,omitempty"`
 	Source     string      `json:"source"`
 	Message    *uuid.UUID  `json:"message"`

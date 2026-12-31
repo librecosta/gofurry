@@ -8,9 +8,7 @@ import (
 	json "encoding/json/v2"
 	"image"
 	"image/jpeg"
-	"io"
 	"math"
-	"net/http"
 	"uuid"
 
 	"github.com/gofiber/fiber/v3"
@@ -46,20 +44,8 @@ func (a *avatars) rendition(ctx context.Context, field, prefix string) ([]byte, 
 	if field != "avatar" {
 		return nil, errAvatarProof
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", a.publicBase+prefix+"256.webp", nil)
+	b, err := a.store.ReadAvatar(ctx, prefix, "256.webp")
 	if err != nil {
-		return nil, err
-	}
-	res, err := coverClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return nil, errAvatarUnavailable
-	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	if err != nil || len(b) >= 1<<20 {
 		return nil, errAvatarUnavailable
 	}
 	if _, err = webp.DecodeConfig(bytes.NewReader(b)); err != nil {

@@ -24,6 +24,7 @@ var (
 
 type avatarStore interface {
 	DeleteAvatar(context.Context, string) error
+	ReadAvatar(context.Context, string, string) ([]byte, error)
 }
 
 type avatars struct {
@@ -34,7 +35,7 @@ type avatars struct {
 
 func (s *Service) ConfigureAvatars(cfg platform.AvatarConfig, store avatarStore) {
 	key, _ := base64.RawURLEncoding.DecodeString(cfg.SigningKey) // Validated at configuration load.
-	s.avatars = &avatars{signer: avatarSigner{cfg.Environment(), key}, edgeBase: cfg.EdgeBaseURL, uploadURL: cfg.EdgeBaseURL + "/v1/uploads/avatar", publicBase: cfg.Storage.PublicBaseURL + "/", store: store}
+	s.avatars = &avatars{signer: avatarSigner{cfg.Environment(), key}, edgeBase: cfg.EdgeBaseURL, uploadURL: cfg.EdgeBaseURL + "/v1/uploads/avatar", publicBase: s.AvatarBase(), store: store}
 }
 
 func (a *avatars) urls(prefix pgtype.Text) any {
@@ -147,4 +148,43 @@ func retireAvatar(ctx context.Context, q *dbgen.Queries, id uuid.UUID) error {
 		return err
 	}
 	return q.QueueAvatar(ctx, id)
+}
+
+func (s *Service) AvatarBase() string { return s.origin + "/api/v1/profile-avatar/" }
+
+// The path contains the original upload UID, which can differ from a renumbered
+// user's current UID. Authorize the exact immutable prefix, even for a 304.
+func (s *Service) PublicAvatar(c fiber.Ctx) error {
+	file := c.Params("file")
+	if s.avatars == nil || (file != "64.webp" && file != "256.webp" && file != "512.webp") {
+		return fiber.ErrNotFound
+	}
+	asset, err := uuid.Parse(c.Params("asset"))
+	if err != nil {
+		return fiber.ErrNotFound
+	}
+	prefix := c.Params("owner") + "/avatar/" + asset.String() + "/"
+	ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
+	defer cancel()
+	visible, err := dbgen.New(s.pool).VisibleAvatar(ctx, prefix)
+	if err != nil {
+		return fiber.ErrServiceUnavailable
+	}
+	if !visible {
+		return fiber.ErrNotFound
+	}
+	etag := `"` + asset.String() + "-" + file + `"`
+	c.Set("X-Content-Type-Options", "nosniff")
+	c.Set("ETag", etag)
+	c.Set("Cache-Control", "private, no-cache, must-revalidate")
+	if c.Get("If-None-Match") == etag {
+		return c.SendStatus(304)
+	}
+	img, err := s.avatars.store.ReadAvatar(ctx, prefix, file)
+	if err != nil {
+		c.Set("Cache-Control", "private, no-store")
+		return fiber.ErrServiceUnavailable
+	}
+	c.Set("Content-Type", "image/webp")
+	return c.Send(img)
 }
