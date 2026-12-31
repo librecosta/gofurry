@@ -55,10 +55,7 @@ func (q *Queries) CommunityMode(ctx context.Context) error {
 }
 
 const communityRead = `-- name: CommunityRead :one
-SELECT (community_read($1::uuid,$2::text,$3::jsonb)::jsonb ||
-  CASE WHEN $3::jsonb->>'action'='profile'
-       THEN coalesce((SELECT presentation FROM profile_presentation WHERE uid=($3::jsonb->>'uid')::integer AND profile),'{}'::jsonb)
-       ELSE '{}'::jsonb END)::jsonb AS result
+SELECT community_read($1::uuid,$2::text,$3::jsonb)::jsonb AS result
 `
 
 type CommunityReadParams struct {
@@ -163,6 +160,87 @@ func (q *Queries) ContributionCredit(ctx context.Context, arg ContributionCredit
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const publicProfile = `-- name: PublicProfile :one
+WITH person AS MATERIALIZED (
+ SELECT a.id,a.history,coalesce(p.show_contribution_history,true) AS credits,
+        (d.presentation-'joined') || jsonb_build_object('joined',left(d.presentation->>'joined',7)) AS details
+ FROM community_authors a JOIN profile_presentation d ON d.id=a.id
+ LEFT JOIN community_preferences p ON p.owner=a.id
+ WHERE a.uid=$5 AND a.profile
+), written AS MATERIALIZED (
+ SELECT r.id,r.created_at,t.kind,t.public_id
+ FROM person p JOIN community_reviews r ON r.author=p.id
+ JOIN community_targets t ON t.public_id=coalesce(r.site,r.game) AND (t.kind='site')=(r.site IS NOT NULL)
+ WHERE p.history AND r.status='published' AND r.body<>''
+), credited AS MATERIALIZED (
+ SELECT s.ticket,s.kind,s.accepted_at,array_agg(x ORDER BY x.public_id) AS targets
+ FROM person p JOIN support_tickets t ON t.owner=p.id JOIN submissions s ON s.ticket=t.id
+ JOIN contribution_links l ON l.ticket=t.id
+ JOIN community_targets x ON x.public_id=coalesce(l.site,l.game) AND (x.kind='site')=(l.site IS NOT NULL)
+ WHERE p.credits AND s.outcome='accepted' AND s.credit GROUP BY s.ticket
+), counts AS (
+ SELECT p.id, p.history, p.credits, p.details, (SELECT count(*) FROM written) AS reviews, (SELECT count(*) FROM credited) AS contributions
+ FROM person p
+), selected AS (
+ SELECT c.id, c.history, c.credits, c.details, c.reviews, c.contributions, CASE
+   WHEN c.history AND $6::text='reviews' THEN 'reviews'
+   WHEN c.credits AND $6::text='contributions' THEN 'contributions'
+   WHEN c.history AND (c.reviews>0 OR NOT c.credits OR c.contributions=0) THEN 'reviews'
+   WHEN c.credits THEN 'contributions' END AS active
+ FROM counts c
+), filtered_reviews AS (
+ SELECT id, created_at, kind, public_id FROM written w WHERE $7::text='' OR w.kind=$7::text
+), filtered_credits AS (
+ SELECT ticket, kind, accepted_at, targets FROM credited f WHERE $7::text='' OR f.kind IN ($7::text,$7::text||'_fix')
+)
+SELECT (s.details || jsonb_build_object('author',community_identity(author,$1::text),'tab',s.active)
+  || CASE WHEN s.history THEN jsonb_build_object('reviews',s.reviews) ELSE '{}'::jsonb END
+  || CASE WHEN s.credits THEN jsonb_build_object('contributions',s.contributions) ELSE '{}'::jsonb END
+  || CASE s.active
+    WHEN 'reviews' THEN jsonb_build_object('total',(SELECT count(*) FROM filtered_reviews),'items',coalesce((
+      SELECT jsonb_agg((community_review_item(r,$2::uuid,$1::text)
+         -ARRAY['author','reason','status','revision']) ||
+         jsonb_build_object('target',community_label(t,$3::text,true))
+         ORDER BY r.created_at DESC,r.id DESC)
+      FROM (SELECT id, created_at, kind, public_id FROM filtered_reviews ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET $4::int) b
+      JOIN community_reviews r ON r.id=b.id JOIN community_targets t ON t.public_id=b.public_id AND t.kind=b.kind
+     ),'[]'))
+    WHEN 'contributions' THEN jsonb_build_object('total',(SELECT count(*) FROM filtered_credits),'items',coalesce((
+      SELECT jsonb_agg(jsonb_build_object('kind',b.kind,'accepted_at',b.accepted_at,'targets',
+        (SELECT jsonb_agg(community_label(x,$3::text,true) ORDER BY x.public_id) FROM unnest(b.targets) x))
+        ORDER BY b.accepted_at DESC,b.ticket)
+      FROM (SELECT ticket, kind, accepted_at, targets FROM filtered_credits ORDER BY accepted_at DESC,ticket LIMIT 20 OFFSET $4::int) b
+     ),'[]'))
+    ELSE '{}'::jsonb END)::jsonb AS result
+FROM selected s JOIN community_authors author ON author.id=s.id
+`
+
+type PublicProfileParams struct {
+	AvatarBase string     `json:"avatar_base"`
+	Viewer     *uuid.UUID `json:"viewer"`
+	Lang       string     `json:"lang"`
+	SkipRows   int32      `json:"skip_rows"`
+	Uid        int32      `json:"uid"`
+	Tab        string     `json:"tab"`
+	Kind       string     `json:"kind"`
+}
+
+// One visibility snapshot. Only the selected page needs text, media and like data.
+func (q *Queries) PublicProfile(ctx context.Context, arg PublicProfileParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, publicProfile,
+		arg.AvatarBase,
+		arg.Viewer,
+		arg.Lang,
+		arg.SkipRows,
+		arg.Uid,
+		arg.Tab,
+		arg.Kind,
+	)
+	var result []byte
+	err := row.Scan(&result)
+	return result, err
 }
 
 const reprocessContribution = `-- name: ReprocessContribution :execrows

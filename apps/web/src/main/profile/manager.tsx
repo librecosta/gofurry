@@ -1,8 +1,11 @@
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import { PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr/PencilSimple'
+import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/ssr/DotsThree'
 import { CropIcon } from '@phosphor-icons/react/dist/ssr/Crop'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
-import { displayName, type Profile } from '../../account/profile'
+import { accountPath, displayName, type Profile } from '../../account/profile'
 import { write } from '../../account/client'
 import { useCommunity } from '../community/client'
 import { Button, IconButton } from '../ui/actions'
@@ -19,7 +22,8 @@ import s from './profile.module.scss'
 
 const Editor = lazy(() => import('./editor').then((m) => ({ default: m.CoverEditor })))
 
-export function CoverManager({ profile }: { profile: Profile }) {
+export function CoverManager({ profile, onChanged }: { profile: Profile; onChanged?: () => void }) {
+  const navigate = useNavigate()
   const { locale, t } = useCommunity()
   const focus = useRef<HTMLButtonElement>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -28,6 +32,11 @@ export function CoverManager({ profile }: { profile: Profile }) {
   const [preparing, wait] = useState(false)
   const { data, busy, save, error, clear, failed, reload } = useDetails()
   const toast = useToast()
+  const compact = !!onChanged
+  const notify = useEffectEvent((title: string) => toast({ tone: 'danger', title }))
+  useEffect(() => {
+    if (compact && error && !edit) notify(error)
+  }, [compact, error, edit])
   const label = t('个人封面', 'Profile cover')
   const adjust = t('调整封面', 'Adjust cover')
   const removeLabel = t('移除封面', 'Remove cover')
@@ -38,10 +47,11 @@ export function CoverManager({ profile }: { profile: Profile }) {
     requestAnimationFrame(() => focus.current?.focus())
   }
   const locked = busy || preparing
+  const upload = data?.cover ? t('更换封面', 'Replace cover') : t('上传封面', 'Upload cover')
   return (
-    <section className={s.manage}>
+    <section className={onChanged ? undefined : s.manage}>
       <div className={s.toolbar}>
-        <h2>{label}</h2>
+        {!onChanged && <h2>{label}</h2>}
         {data && (
           <div className={s.actions}>
             <input
@@ -68,43 +78,70 @@ export function CoverManager({ profile }: { profile: Profile }) {
                 }
               }}
             />
-            <Button
-              ref={focus}
-              variant="secondary"
-              size="compact"
-              loading={preparing}
-              disabled={locked}
-              onClick={() => file.current?.click()}
-            >
-              {data.cover ? t('更换封面', 'Replace cover') : t('上传封面', 'Upload cover')}
-            </Button>
-            {data.cover && (
+            {!onChanged && (
+              <Button
+                ref={focus}
+                variant="secondary"
+                size="compact"
+                loading={preparing}
+                disabled={locked}
+                onClick={() => file.current?.click()}
+              >
+                {upload}
+              </Button>
+            )}
+            {(onChanged || data.cover) && (
               <DropdownMenu
                 align="end"
                 trigger={
-                  <IconButton aria-label={t('更多封面操作', 'More cover actions')} disabled={locked}>
+                  <IconButton
+                    ref={onChanged ? focus : undefined}
+                    aria-label={
+                      onChanged ? t('更多操作', 'More actions') : t('更多封面操作', 'More cover actions')
+                    }
+                    disabled={locked}
+                  >
                     <DotsThreeIcon />
                   </IconButton>
                 }
               >
-                <MenuItem
-                  icon={<CropIcon />}
-                  onClick={() => {
-                    clear()
-                    open({ base: data })
-                  }}
-                >
-                  {adjust}
-                </MenuItem>
-                <MenuItem tone="danger" icon={<TrashIcon />} onClick={() => confirm(data)}>
-                  {removeLabel}
-                </MenuItem>
+                {onChanged && (
+                  <>
+                    <MenuItem
+                      icon={<PencilSimpleIcon />}
+                      onClick={() => void navigate({ to: accountPath(locale, 'profile') })}
+                    >
+                      {t('编辑个人资料', 'Edit profile')}
+                    </MenuItem>
+                    <MenuItem icon={<ImageIcon />} onClick={() => file.current?.click()}>
+                      {upload}
+                    </MenuItem>
+                  </>
+                )}
+                {data.cover && (
+                  <>
+                    <MenuItem
+                      icon={<CropIcon />}
+                      onClick={() => {
+                        clear()
+                        open({ base: data })
+                      }}
+                    >
+                      {adjust}
+                    </MenuItem>
+                    <MenuItem tone="danger" icon={<TrashIcon />} onClick={() => confirm(data)}>
+                      {removeLabel}
+                    </MenuItem>
+                  </>
+                )}
               </DropdownMenu>
             )}
           </div>
         )}
       </div>
-      {data ? (
+      {compact ? (
+        failed && <Button size="compact" variant="secondary" onClick={reload}>{t('重试','Retry')}</Button>
+      ) : data ? (
         <Banner privateView uid={profile.uid} avatar={profile.avatar?.medium} cover={data.cover} />
       ) : failed ? (
         <ErrorState
@@ -128,13 +165,14 @@ export function CoverManager({ profile }: { profile: Profile }) {
             save={async (framing) => {
               if (await save((tag, signal) => saveCover(tag, signal, edit.base, framing, edit.image))) {
                 close()
+                onChanged?.()
                 toast({ title: t('封面已保存', 'Cover saved'), tone: 'success' })
               }
             }}
           />
         </Suspense>
       ) : (
-        error && (
+        !compact && error && (
           <p role="alert" className={s.error}>
             {error}
           </p>
@@ -165,8 +203,10 @@ export function CoverManager({ profile }: { profile: Profile }) {
                   signal,
                 ),
               )
-            )
+            ) {
+              onChanged?.()
               toast({ title: t('封面已移除', 'Cover removed'), tone: 'success' })
+            }
           }}
         />
       )}

@@ -20,9 +20,7 @@
 }
 .actions,
 .toolbar,
-.zoom,
-.name,
-.meta {
+.zoom {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -44,21 +42,6 @@
     margin: 0;
   }
 }
-.publicPage.publicPage {
-  width: 100%;
-  max-width: 1200px;
-  > :not(.hero) {
-    width: 100%;
-    max-width: 780px;
-    margin-inline: auto;
-  }
-  > :first-child {
-    max-width: none;
-  }
-  > .bio {
-    margin-block: 0;
-  }
-}
 .banner,
 .canvas {
   position: relative;
@@ -67,6 +50,20 @@
   isolation: isolate;
   border-radius: var(--radius-panel);
   background: linear-gradient(130deg, #396774, #7491ae);
+  &[data-public] {
+    border-radius: 0;
+    flex: none;
+    min-height: 320px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: end;
+    @media (max-width: 960px) {
+      min-height: 300px;
+    }
+    @media (max-width: 680px) {
+      min-height: 280px;
+    }
+  }
   &[data-palette='1'] {
     background: linear-gradient(120deg, #3b547f, #8e7e9d);
   }
@@ -112,56 +109,20 @@
     background: linear-gradient(rgba(8, 15, 30, 0.18), rgba(8, 15, 30, 0.76));
   }
 }
-.identity,
+[data-public] .shade {
+  background:
+    linear-gradient(90deg, rgba(8, 14, 24, 0.67), rgba(8, 14, 24, 0.45) 40%, transparent 85%),
+    linear-gradient(transparent, rgba(6, 10, 21, 0.26) 38%, rgba(6, 10, 21, 0.72));
+}
+[data-public][data-device='mobile'] .shade {
+  background: linear-gradient(rgba(6, 12, 20, 0.25), rgba(6, 12, 20, 0.55) 28%, rgba(6, 12, 20, 0.78));
+}
 .guide {
-  position: absolute;
-  inset: auto 4% 12%;
-  color: #fff;
+  inset: auto 4% 14%;
   display: flex;
-  gap: 20px;
   align-items: center;
+  color: white;
   text-shadow: 0 1px 4px rgb(0 0 0 / 52%);
-  > div {
-    min-width: 0;
-  }
-  > span {
-    flex: none;
-    box-shadow: 0 0 0 2px #fffc;
-  }
-  [data-device='mobile'] & {
-    gap: 12px;
-    inset: auto 6% 9%;
-  }
-}
-.name {
-  font-size: clamp(20px, 2vw, 28px);
-  line-height: 1.32;
-}
-.name strong {
-  overflow-wrap: anywhere;
-  font-weight: 600;
-}
-.meta {
-  margin-top: 6px;
-  color: #fff;
-  font-size: 14px;
-  column-gap: 16px;
-}
-.publicPage .identity .meta time {
-  color: rgb(255 255 255 / 92%);
-  font-size: inherit;
-}
-@media (max-width: 680px) {
-  .name {
-    font-size: clamp(16px, 5vw, 20px);
-  }
-  .identity > span {
-    --avatar-size: 58px !important;
-  }
-  .meta {
-    font-size: 12px;
-    gap: 2px 10px;
-  }
 }
 .editor {
   display: grid;
@@ -194,7 +155,7 @@
     width: 8%;
     aspect-ratio: 1;
     border: 2px solid #fff9;
-    border-radius: 22%;
+    border-radius: 50%;
     background: #ffffff38;
   }
   b {

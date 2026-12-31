@@ -262,20 +262,21 @@ test('overview reads only counts and capacity and drops both on a session switch
   await expect(main.getByRole('link', { name: 'View profile' })).toHaveCount(0)
 })
 
-test('visitor preview never sends the owner session header for profile or history', async ({ page }) => {
+test('visitor preview uses one public profile request without the owner session header', async ({ page }) => {
   await page.route(me, r => r.fulfill({ json: profile }))
-  const commands = new Set<string>()
+  const commands: string[] = []
   await page.route('**/community-data', r => {
     const action = r.request().postDataJSON().action
-    commands.add(action)
+    commands.push(action)
     expect(r.request().headers()['x-gofurry-session']).toBeUndefined()
-    return r.fulfill({ json: action === 'profile'
-      ? { author: { name: 'Cedar', uid: profile.uid, tier: null, profile: true }, contributions_hidden: true, history: true }
-      : { items: [], total: 0, more: false } })
+    return r.fulfill({json:{
+      author:{name:'Cedar',uid:profile.uid,tier:null,profile:true},
+      joined:'2026-12',tab:'reviews',reviews:0,items:[],total:0,
+    }})
   })
   await page.goto('/users/85730461?preview=visitor')
-  await expect(page.getByText('Viewing as a visitor')).toBeVisible()
-  await expect(page.getByText('No visible reviews')).toBeVisible()
-  await expect(page.getByText('Public contributions')).toHaveCount(0)
-  expect(commands).toEqual(new Set(['profile', 'history']))
+  await expect(page.getByRole('heading',{name:'Cedar'})).toBeVisible()
+  await expect(page.getByText('No public reviews yet')).toBeVisible()
+  await expect(page.getByRole('tab',{name:'Contributions'})).toHaveCount(0)
+  expect(commands).toEqual(['profile'])
 })

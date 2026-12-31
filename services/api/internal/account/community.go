@@ -26,6 +26,7 @@ type communityRequest struct {
 	Cursor     int64      `json:"cursor"`
 	Stamp      *time.Time `json:"stamp"`
 	Action     string     `json:"action"`
+	Tab        string     `json:"tab"`
 	Locale     string     `json:"locale"`
 	Kind       string     `json:"kind"`
 	ID         string     `json:"id"`
@@ -78,7 +79,7 @@ func (r *communityRequest) valid() bool {
 	case "mine", "contributions":
 		return r.Kind == "" || entity
 	case "profile", "history":
-		return r.UID > 0
+		return r.UID > 0 && (entity || r.Kind == "") && slices.Contains([]string{"", "reviews", "contributions"}, r.Tab)
 	case "search":
 		return entity && (r.Q != "" || r.Target != "")
 	case "summary", "reviews", "contributors":
@@ -162,11 +163,24 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 			base = s.avatars.publicBase
 		}
 		read := func(ctx context.Context, q *dbgen.Queries, id *uuid.UUID) (any, error) {
-			value, e := q.CommunityRead(ctx, dbgen.CommunityReadParams{Viewer: id, AvatarBase: base, Payload: data})
+			var value []byte
+			var e error
+			if r.Action == "profile" {
+				value, e = q.PublicProfile(ctx, dbgen.PublicProfileParams{Viewer: id, AvatarBase: base, Uid: r.UID, Tab: r.Tab, Kind: r.Kind, Lang: r.Locale, SkipRows: int32(r.Page * 20)})
+				if e == pgx.ErrNoRows {
+					return nil, fiber.ErrNotFound
+				}
+			} else {
+				// Legacy written-history reads must never include author-only moderation fields.
+				if r.Action == "history" {
+					id = nil
+				}
+				value, e = q.CommunityRead(ctx, dbgen.CommunityReadParams{Viewer: id, AvatarBase: base, Payload: data})
+			}
 			if r.Action == "search" && e == nil {
 				return fiber.Map{"base": assets, "results": jsontext.Value(value)}, nil
 			}
-			if slices.Contains([]string{"contributions", "mine", "history", "messages"}, r.Action) && e == nil {
+			if slices.Contains([]string{"contributions", "mine", "history", "profile", "messages"}, r.Action) && e == nil {
 				var page map[string]jsontext.Value
 				if err := json.Unmarshal(value, &page); err != nil {
 					return nil, err

@@ -17,13 +17,14 @@ import { Tooltip } from './overlays'
 import s from './image-viewer.module.scss'
 
 type Props = {
+  alt?: string
   src: string
   index: number
   count: number
   onSelect: (index: number) => void
   onClose: () => void
-  saving: boolean
-  save: () => void
+  saving?: boolean
+  save?: () => void
   error: boolean
   retry: () => void
   onError: () => void
@@ -57,7 +58,7 @@ export function ImageViewer(props: Props) {
   )
 }
 
-function Canvas({ src, index, count, onSelect, onClose, error, retry, onError, saving, save }: Props) {
+function Canvas({ alt, src, index, count, onSelect, onClose, error, retry, onError, saving, save }: Props) {
   const zh = usePreferences().locale === 'zh'
   const [image, loaded] = useState<{ src: string; w: number; h: number }>()
   const ready = !!src && image?.src === src && !error
@@ -128,7 +129,7 @@ function Canvas({ src, index, count, onSelect, onClose, error, retry, onError, s
           {tool(zh ? '适应窗口' : 'Fit to window', <CornersOutIcon />, () => z.reset())}
           {tool(zh ? '适应宽度' : 'Fit width', <ArrowsOutLineHorizontalIcon />, z.fitWidth)}
           {tool(zh ? '原始尺寸' : 'Actual size', <NumberSquareOneIcon />, () => z.reset(true))}
-          {tool(zh ? '下载' : 'Download', <DownloadSimpleIcon />, save, !ready || saving)}
+          {save && tool(zh ? '下载' : 'Download', <DownloadSimpleIcon />, save, !ready || saving)}
           {tool(zh ? '关闭' : 'Close', <XIcon />, onClose, false)}
         </div>
       </div>
@@ -146,7 +147,7 @@ function Canvas({ src, index, count, onSelect, onClose, error, retry, onError, s
                 src={src}
                 draggable={false}
                 referrerPolicy="no-referrer"
-                alt={zh ? '附件预览' : 'Attachment preview'}
+                alt={alt ?? (zh ? '附件预览' : 'Attachment preview')}
                 style={{
                   width: w,
                   height: h,

@@ -237,7 +237,7 @@ and operation. A State failure denies the write.
 
 `GET /api/v1/me/profile` returns the current user's bio, join date, [cover and framing](avatars.md#profile-covers) and cover revision. `PATCH /api/v1/me/profile` accepts only `bio` as a string. Normalize CRLF and CR to LF, trim outer whitespace and store empty text as null. Count Unicode code points including line breaks, at most 200 across five logical lines. Render plain text without linkification. The private editor remains available while the profile is closed, subject to active-account and community restrictions.
 
-The public profile projection adds these display fields only for an open, active profile. It excludes the revision and all upload credentials. Keep bio and cover out of author summaries and `/me`. Public identity content must be suitable for general audiences in either browsing mode. Valid changes take effect directly. Technical validation does not review content.
+The public profile projection includes the join month, bio and current cover only for an open, active profile. The community `profile` read accepts optional `tab` (reviews or contributions), `kind` (site or game) and a zero-based page. It returns one page of up to 20 items and its filtered total. Unfiltered counts cover only visible published written reviews and credited accepted tickets with visible targets. Hidden sections omit their counts. Browser page numbers start at 1 and shared links omit view state. It excludes the revision and all upload credentials. Keep bio and cover out of author summaries and `/me`. Public identity content must be suitable for general audiences in either browsing mode. Valid changes take effect directly. Technical validation does not review content.
 
 ## Membership
 

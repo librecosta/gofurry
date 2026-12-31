@@ -27,3 +27,15 @@ test('normalized framing survives serialization, independent resets and DPR chan
   expect(variant(source, 'mobile', draft.mobile, 390, 2)).toBe(2560)
   expect(variant(source, 'desktop', centered(), 600, 1)).toBe(640)
 })
+
+test('taller bios preserve source proportions and fill the actual profile bounds', () => {
+  const source = {width:1920,height:1080}
+  for(const [device, aspect] of [['mobile',390/420],['desktop',960/340]] as const) {
+    const {w,h} = bounds(source,device,1,aspect)
+    expect(w).toBeGreaterThanOrEqual(1)
+    expect(h*aspect).toBeGreaterThanOrEqual(1-1e-10)
+    expect(Math.min(w,h*aspect)).toBeCloseTo(1)
+    const css = cropStyle(source,device,centered(),aspect)
+    expect(parseFloat(css.width)*aspect/parseFloat(css.height)).toBeCloseTo(1920/1080)
+  }
+})

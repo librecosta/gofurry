@@ -10,8 +10,8 @@ export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.mi
 
 // All lengths below are relative to the viewport width. x/y describe the
 // amount of available overflow above/left of the frame, independent of DPI.
-export function bounds(source: Size, device: Device, zoom: number) {
-  const height = 1 / ratio[device]
+export function bounds(source: Size, device: Device, zoom: number, aspect = ratio[device]) {
+  const height = 1 / aspect
   const scale = Math.max(1 / source.width, height / source.height) * zoom
   const w = source.width * scale,
     h = source.height * scale
@@ -39,17 +39,24 @@ export function move(
   }
 }
 
-export function cropStyle(source: Size, device: Device, frame: Placement) {
-  const { w, h, dx, dy } = bounds(source, device, frame.zoom)
+export function cropStyle(source: Size, device: Device, frame: Placement, aspect = ratio[device]) {
+  const { w, h, dx, dy } = bounds(source, device, frame.zoom, aspect)
   return {
     width: w * 100 + '%',
-    height: h * ratio[device] * 100 + '%',
+    height: h * aspect * 100 + '%',
     transform: 'translate(' + (-100 * dx * frame.x) / w + '%, ' + (-100 * dy * frame.y) / h + '%)',
   }
 }
 
-export function variant(source: Size, device: Device, frame: Placement, width: number, dpr: number) {
-  const { w, h } = bounds(source, device, frame.zoom)
+export function variant(
+  source: Size,
+  device: Device,
+  frame: Placement,
+  width: number,
+  dpr: number,
+  aspect = ratio[device],
+) {
+  const { w, h } = bounds(source, device, frame.zoom, aspect)
   const side = Math.max(w, h) * width * dpr
   return side <= 640 ? 640 : side <= 1280 ? 1280 : 2560
 }

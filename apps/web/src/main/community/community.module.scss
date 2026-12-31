@@ -79,6 +79,7 @@
     background: var(--surface-hover);
   }
 }
+.body[data-clamp] { display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; }
 .body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -274,7 +275,7 @@
   inline-size: 56px;
   flex: none;
 }
-.record {
+.record, .publicEntity {
   .siteLogo {
     inline-size: 40px;
     block-size: 40px;

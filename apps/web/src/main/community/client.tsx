@@ -96,19 +96,23 @@ export function useRead<T>(request: object | null, publicOnly = false, refreshKe
   const payload = JSON.stringify(request)
   const scope = JSON.stringify([mode, tag, locale])
   const key = JSON.stringify([payload, scope, version, refreshKey])
-  const [result, set] = useState<{ key: string; scope: string; data?: T; error?: string }>()
+  const [result, set] = useState<{ key: string; scope: string; data?: T; status?: number; error?: string }>()
   const enabled = !!request && (publicOnly || !checking)
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
-    void send<T>(locale, tag, JSON.parse(payload), controller.signal).then(
-      (data) => {
-        if (!controller.signal.aborted) set({ key, scope, data })
-      },
-      (e) => {
-        if (!controller.signal.aborted) set({ key, scope, error: e.message })
-      },
-    )
+    // A navigation or StrictMode remount can dispose this read before it starts.
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return
+      void send<T>(locale, tag, JSON.parse(payload), controller.signal).then(
+        (data) => {
+          if (!controller.signal.aborted) set({ key, scope, data })
+        },
+        (e) => {
+          if (!controller.signal.aborted) set({ key, scope, status: e.status, error: e.message })
+        },
+      )
+    })
     return () => controller.abort()
   }, [enabled, key, locale, tag, payload, scope])
   return {

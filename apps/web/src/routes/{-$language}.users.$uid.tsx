@@ -1,6 +1,6 @@
 import { excludedHead, pageTitle } from '../catalog/metadata'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
-import { PersonalPage } from '../main/community/personal'
+import { PersonalPage } from '../main/profile/public-page'
 export const Route = createFileRoute('/{-$language}/users/$uid')({
   beforeLoad: ({ params, location }) => {
     if (params.language !== undefined && params.language !== 'zh' && params.language !== 'en')
@@ -10,6 +10,6 @@ export const Route = createFileRoute('/{-$language}/users/$uid')({
     if (!/^[1-9][0-9]{0,8}$/.test(params.uid)) throw notFound()
   },
   headers: () => ({ 'Cache-Control': 'private, no-store' }),
-  head: () => excludedHead(pageTitle('Profile')),
+  head: ({params}) => excludedHead(pageTitle(params.language==='zh'?'个人主页':'Profile')),
   component: () => <PersonalPage uid={Number(Route.useParams().uid)} />,
 })

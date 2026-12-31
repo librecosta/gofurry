@@ -1,5 +1,6 @@
+import { signIn } from '../../account/current'
 import { accountPath } from '@gofurry/account/profile'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { LoadingRegion, EmptyState, Spinner } from '../ui/feedback'
 import { Link, useLocation } from '@tanstack/react-router'
 import { Button } from '../ui/actions'
@@ -119,7 +120,39 @@ export function Contributors({ kind, target }: Detail) {
     </section>
   )
 }
-export function ReviewText({ review: r }: { review: Review }) {
+function LongText({ body }: { body: string }) {
+  const { t } = useCommunity()
+  const ref = useRef<HTMLParagraphElement>(null)
+  const [expanded, expand] = useState(false)
+  const [long, mark] = useState(false)
+  useEffect(() => {
+    const el = ref.current!
+    const observer = new ResizeObserver(() =>
+      mark(el.scrollHeight > parseFloat(getComputedStyle(el).lineHeight) * 6 + 1),
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [body])
+  return (
+    <>
+      <p ref={ref} className={s.body} data-clamp={!expanded || undefined}>
+        {body}
+      </p>
+      {long && (
+        <Button size="compact" variant="ghost" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+          {expanded ? t('收起', 'Show less') : t('展开', 'Read more')}
+        </Button>
+      )}
+    </>
+  )
+}
+export function ReviewText({
+  review: r,
+  collapsible,
+}: {
+  review: Pick<Review, 'body' | 'spoiler'>
+  collapsible?: boolean
+}) {
   const { t } = useCommunity()
   const [open, show] = useState(false)
   if (!r.body) return null
@@ -133,7 +166,8 @@ export function ReviewText({ review: r }: { review: Review }) {
           </Button>
         </div>
       )}
-      {(!r.spoiler || open) && <p className={s.body}>{r.body}</p>}
+      {(!r.spoiler || open) &&
+        (collapsible ? <LongText body={r.body} /> : <p className={s.body}>{r.body}</p>)}
     </>
   )
 }
@@ -197,10 +231,7 @@ function Report({ id, cancel }: { id: string; cancel: () => void }) {
 }
 
 function ReviewRow({ review: r, detail }: { review: Review; detail: Detail }) {
-  const { t, session, locale } = useCommunity()
-  const [report, show] = useState(false)
-  const [liked, set] = useState(r.liked)
-  const { busy, error, run } = useWrite()
+  const { t, locale } = useCommunity()
   return (
     <article id={'review-' + r.id} className={s.entry}>
       <div className={s.spread}>
@@ -212,8 +243,39 @@ function ReviewRow({ review: r, detail }: { review: Review; detail: Detail }) {
         {r.edited && new Date(r.edited).toLocaleDateString(locale)}
       </time>
       <ReviewText review={r} />
+      <ReviewActions review={r} detail={detail} link />
+    </article>
+  )
+}
+
+export function ReviewActions({
+  review: r,
+  detail,
+  link = false,
+  preview = false,
+}: {
+  review: Pick<Review, 'id' | 'liked' | 'mine' | 'likes'>
+  detail: Detail
+  link?: boolean
+  preview?: boolean
+}) {
+  const { t, session } = useCommunity()
+  const [report, show] = useState(false)
+  const [liked, set] = useState(r.liked)
+  const { busy, error, run } = useWrite()
+  return (
+    <>
       <div className={s.line}>
-        {session && !r.mine ? (
+        {!session && !preview && !link ? (
+          <>
+            <Button size="compact" variant="secondary" onClick={() => signIn()}>
+              {t('点赞', 'Like')} · {r.likes}
+            </Button>
+            <Button size="compact" variant="ghost" onClick={() => signIn()}>
+              {t('举报', 'Report')}
+            </Button>
+          </>
+        ) : session && !preview && !r.mine ? (
           <>
             <Button
               size="compact"
@@ -236,15 +298,15 @@ function ReviewRow({ review: r, detail }: { review: Review; detail: Detail }) {
             {t('点赞', 'Likes')} {r.likes}
           </small>
         )}
-        <a href={'?tab=reviews&review=' + r.id + '#review-' + r.id}>{t('链接', 'Link')}</a>
+        {link && <a href={'?tab=reviews&review=' + r.id + '#review-' + r.id}>{t('链接', 'Link')}</a>}
       </div>
       {error}
       {report && <Report id={r.id} cancel={() => show(false)} />}
-    </article>
+    </>
   )
 }
 
-function Attitude({ positive }: { positive: boolean }) {
+export function Attitude({ positive }: { positive: boolean }) {
   const { t } = useCommunity()
   const Icon = positive ? ThumbsUpIcon : ThumbsDownIcon
   return (
@@ -601,32 +663,29 @@ function Feed({ detail, focus }: { detail: Detail; focus: string }) {
 export function PersonalReview({
   item,
   done,
-  history,
   base,
 }: {
   item: Review & { target: Target }
   done: () => void
-  history: boolean
   base: string
 }) {
   const { locale } = useCommunity()
   return (
     <article className={s.record} id={'review-' + item.id}>
-      <Link className={s.entity} to={targetURL(item.target, locale)} search={{tab:'reviews',review:item.id}}>
+      <Link
+        className={s.entity}
+        to={targetURL(item.target, locale)}
+        search={{ tab: 'reviews', review: item.id }}
+      >
         <TargetImage item={item.target} base={base} />
         {item.target.name}
       </Link>
-      {history ? (
-        <>
-          <time>{new Date(item.created).toLocaleDateString(locale)}</time>
-          <div className={s.recordBody}>
-            <Attitude positive={item.positive} />
-            <ReviewText review={item} />
-          </div>
-        </>
-      ) : (
-        <Editor personal own={item} detail={{ kind: item.target.kind, target: item.target.id }} done={done} />
-      )}
+      <Editor
+        personal
+        own={item}
+        detail={{ kind: item.target.kind, target: item.target.id }}
+        done={done}
+      />
     </article>
   )
 }
