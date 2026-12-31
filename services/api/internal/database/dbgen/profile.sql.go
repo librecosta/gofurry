@@ -76,7 +76,8 @@ func (q *Queries) ProfileRestricted(ctx context.Context, person uuid.UUID) (bool
 }
 
 const readPresentation = `-- name: ReadPresentation :one
-SELECT (presentation || jsonb_build_object('revision',revision))::jsonb AS details FROM profile_presentation WHERE id=$1
+SELECT (p.presentation || jsonb_build_object('website',d.website,'revision',p.revision))::jsonb AS details
+FROM profile_presentation p LEFT JOIN profile_details d ON d.owner=p.id WHERE p.id=$1
 `
 
 func (q *Queries) ReadPresentation(ctx context.Context, id uuid.UUID) ([]byte, error) {
@@ -150,6 +151,21 @@ type SaveBioParams struct {
 
 func (q *Queries) SaveBio(ctx context.Context, arg SaveBioParams) error {
 	_, err := q.db.Exec(ctx, saveBio, arg.Owner, arg.Body)
+	return err
+}
+
+const saveWebsite = `-- name: SaveWebsite :exec
+INSERT INTO profile_details(owner,website) VALUES ($1,nullif($2::text,''))
+ ON CONFLICT (owner) DO UPDATE SET website=excluded.website,updated_at=clock_timestamp()
+`
+
+type SaveWebsiteParams struct {
+	Owner   uuid.UUID `json:"owner"`
+	Address string    `json:"address"`
+}
+
+func (q *Queries) SaveWebsite(ctx context.Context, arg SaveWebsiteParams) error {
+	_, err := q.db.Exec(ctx, saveWebsite, arg.Owner, arg.Address)
 	return err
 }
 

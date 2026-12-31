@@ -8,7 +8,13 @@ import { errors } from '../ui/avatar/copy'
 import { withRequestSignal } from '../../request-signal'
 import type { Locale } from '../../locale-path'
 
-export type Presentation = { bio: string | null; joined: string; cover: Cover | null; revision: number }
+export type Presentation = {
+  website: string | null
+  bio: string | null
+  joined: string
+  cover: Cover | null
+  revision: number
+}
 
 export function useDetails() {
   const { session, t } = useCommunity()
@@ -53,15 +59,17 @@ export function useDetails() {
       if (controller.signal.aborted) return false
       const status = e instanceof AccountError ? e.status : 0
       fail(
-        status === 409
-          ? t('封面已在其他位置更新，请重新载入。', 'Cover changed elsewhere. Reload to continue.')
-          : status === 429
-            ? t('操作过于频繁，请稍后再试。', 'Upload limit reached. Try later.')
-            : status === 403
-              ? t('当前无法修改资料。', 'Profile editing is restricted.')
-              : status === 422
-                ? t('图片处理失败，请尝试其他图片。', 'Image processing failed. Try another image.')
-                : t('资料更新失败，请重试。', 'Could not update profile. Try again.'),
+        status === 400
+          ? t('请检查个人资料格式。', 'Check the profile format.')
+          : status === 409
+            ? t('封面已在其他位置更新，请重新载入。', 'Cover changed elsewhere. Reload to continue.')
+            : status === 429
+              ? t('操作过于频繁，请稍后再试。', 'Upload limit reached. Try later.')
+              : status === 403
+                ? t('当前无法修改资料。', 'Profile editing is restricted.')
+                : status === 422
+                  ? t('图片处理失败，请尝试其他图片。', 'Image processing failed. Try another image.')
+                  : t('资料更新失败，请重试。', 'Could not update profile. Try again.'),
       )
       if (status === 409) reload()
       return false

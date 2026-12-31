@@ -16,6 +16,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -82,23 +83,33 @@ func editable(ctx context.Context, q *dbgen.Queries, id uuid.UUID) error {
 	return nil
 }
 
-func SaveBio(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, id uuid.UUID) (any, error) {
+func SaveProfile(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, id uuid.UUID) (any, error) {
 	var req struct {
-		Bio *string `json:"bio"`
+		Bio     *string `json:"bio"`
+		Website *string `json:"website"`
 	}
-	invalid := fiber.NewError(400, "invalid_bio")
-	if !decode(c, &req) || req.Bio == nil {
-		return nil, invalid
-	}
-	text, ok := normalizeBio(*req.Bio)
-	if !ok {
-		return nil, invalid
+	if !decode(c, &req) || (req.Bio == nil) == (req.Website == nil) {
+		return nil, fiber.NewError(400, "invalid_profile")
 	}
 	if err := editable(ctx, q, id); err != nil {
 		return nil, err
 	}
-	if err := q.SaveBio(ctx, dbgen.SaveBioParams{Owner: id, Body: text}); err != nil {
-		return nil, err
+	if req.Website != nil {
+		value, err := catalog.ProfileWebsite(*req.Website)
+		if err != nil {
+			return nil, fiber.NewError(400, "invalid_website")
+		}
+		if err = q.SaveWebsite(ctx, dbgen.SaveWebsiteParams{Owner: id, Address: value}); err != nil {
+			return nil, err
+		}
+	} else {
+		text, ok := normalizeBio(*req.Bio)
+		if !ok {
+			return nil, fiber.NewError(400, "invalid_bio")
+		}
+		if err := q.SaveBio(ctx, dbgen.SaveBioParams{Owner: id, Body: text}); err != nil {
+			return nil, err
+		}
 	}
 	return Presentation(c, ctx, q, id)
 }

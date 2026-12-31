@@ -39,7 +39,7 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	app.Post("/api/v1/me/avatar/uploads/:upload_id/complete", private, s.Avatar)
 	app.Delete("/api/v1/me/avatar", private, s.Avatar)
 	app.Get("/api/v1/me/profile", private, s.WithRead(account.Presentation))
-	app.Patch("/api/v1/me/profile", private, s.WithUser(account.SaveBio))
+	app.Patch("/api/v1/me/profile", private, s.WithUser(account.SaveProfile))
 	const cover = "/api/v1/me/cover"
 	app.Post(cover+"/uploads", private, s.WithUser(s.CoverChange))
 	app.Post(cover+"/uploads/:upload_id/complete", private, s.WithUser(s.CoverChange))

@@ -5,7 +5,12 @@ UPDATE avatar_uploads SET pending=false WHERE user_id=$1 AND pending AND split_p
 UPDATE avatar_uploads SET pending=false WHERE user_id=$1 AND pending AND split_part(object_prefix,'/',2)='cover';
 
 -- name: ReadPresentation :one
-SELECT (presentation || jsonb_build_object('revision',revision))::jsonb AS details FROM profile_presentation WHERE id=$1;
+SELECT (p.presentation || jsonb_build_object('website',d.website,'revision',p.revision))::jsonb AS details
+FROM profile_presentation p LEFT JOIN profile_details d ON d.owner=p.id WHERE p.id=$1;
+
+-- name: SaveWebsite :exec
+INSERT INTO profile_details(owner,website) VALUES ($1,nullif(sqlc.arg(address)::text,''))
+ ON CONFLICT (owner) DO UPDATE SET website=excluded.website,updated_at=clock_timestamp();
 
 -- name: VisibleCover :one
 SELECT d.cover_prefix FROM profile_details d JOIN community_authors a ON a.id=d.owner

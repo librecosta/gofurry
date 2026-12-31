@@ -1,7 +1,11 @@
 -- name: CommunityMode :exec
 SELECT set_config('gofurry.content_mode','NSFW',true);
 -- name: CommunityRead :one
-SELECT community_read(sqlc.narg(viewer)::uuid,sqlc.arg(avatar_base)::text,sqlc.arg(payload)::jsonb)::jsonb AS result;
+SELECT (community_read(sqlc.narg(viewer)::uuid,sqlc.arg(avatar_base)::text,sqlc.arg(payload)::jsonb)::jsonb
+ || CASE WHEN sqlc.arg(payload)::jsonb->>'action'='overview' THEN jsonb_build_object(
+   'following_count',(SELECT count(*) FROM profile_follows WHERE follower_id=sqlc.narg(viewer)),
+   'follower_count',(SELECT count(*) FROM profile_follows WHERE following_id=sqlc.narg(viewer)))
+ ELSE '{}'::jsonb END)::jsonb AS result;
 -- name: CommunitySubmit :one
 -- Candidacy uses exactly the catalog's scheme and root equivalence. Replay a
 -- committed receipt before checking whether the catalog has changed since.
@@ -56,8 +60,9 @@ UPDATE submissions SET outcome='pending' WHERE outcome='revoked' AND ticket=(
 -- One visibility snapshot. Only the selected page needs text, media and like data.
 WITH person AS MATERIALIZED (
  SELECT a.id,a.history,coalesce(p.show_contribution_history,true) AS credits,
-        (d.presentation-'joined') || jsonb_build_object('joined',left(d.presentation->>'joined',7)) AS details
+        (d.presentation-'joined') || jsonb_build_object('website',details.website,'joined',left(d.presentation->>'joined',7)) AS details
  FROM community_authors a JOIN profile_presentation d ON d.id=a.id
+ LEFT JOIN profile_details details ON details.owner=a.id
  LEFT JOIN community_preferences p ON p.owner=a.id
  WHERE a.uid=sqlc.arg(uid) AND a.profile
 ), written AS MATERIALIZED (
@@ -86,7 +91,7 @@ WITH person AS MATERIALIZED (
 ), filtered_credits AS (
  SELECT * FROM credited f WHERE sqlc.arg(kind)::text='' OR f.kind IN (sqlc.arg(kind)::text,sqlc.arg(kind)::text||'_fix')
 )
-SELECT (s.details || jsonb_build_object('author',community_identity(author,sqlc.arg(avatar_base)::text),'tab',s.active)
+SELECT (s.details || coalesce(profile_relationship(s.id,sqlc.narg(viewer)::uuid),'{}'::jsonb) || jsonb_build_object('author',community_identity(author,sqlc.arg(avatar_base)::text),'tab',s.active)
   || CASE WHEN s.history THEN jsonb_build_object('reviews',s.reviews) ELSE '{}'::jsonb END
   || CASE WHEN s.credits THEN jsonb_build_object('contributions',s.contributions) ELSE '{}'::jsonb END
   || CASE s.active
@@ -95,14 +100,15 @@ SELECT (s.details || jsonb_build_object('author',community_identity(author,sqlc.
          -ARRAY['author','reason','status','revision']) ||
          jsonb_build_object('target',community_label(t,sqlc.arg(lang)::text,true))
          ORDER BY r.created_at DESC,r.id DESC)
-      FROM (SELECT * FROM filtered_reviews ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET sqlc.arg(skip_rows)::int) b
+      FROM (SELECT * FROM filtered_reviews ORDER BY created_at DESC,id DESC LIMIT 12 OFFSET sqlc.arg(skip_rows)::int) b
       JOIN community_reviews r ON r.id=b.id JOIN community_targets t ON t.public_id=b.public_id AND t.kind=b.kind
      ),'[]'))
     WHEN 'contributions' THEN jsonb_build_object('total',(SELECT count(*) FROM filtered_credits),'items',coalesce((
-      SELECT jsonb_agg(jsonb_build_object('kind',b.kind,'accepted_at',b.accepted_at,'targets',
+      SELECT jsonb_agg(jsonb_build_object('id',encode(sha256(convert_to('profile-credit:'||b.ticket,'UTF8')),'hex'),
+        'kind',b.kind,'accepted_at',b.accepted_at,'targets',
         (SELECT jsonb_agg(community_label(x,sqlc.arg(lang)::text,true) ORDER BY x.public_id) FROM unnest(b.targets) x))
         ORDER BY b.accepted_at DESC,b.ticket)
-      FROM (SELECT * FROM filtered_credits ORDER BY accepted_at DESC,ticket LIMIT 20 OFFSET sqlc.arg(skip_rows)::int) b
+      FROM (SELECT * FROM filtered_credits ORDER BY accepted_at DESC,ticket LIMIT 12 OFFSET sqlc.arg(skip_rows)::int) b
      ),'[]'))
     ELSE '{}'::jsonb END)::jsonb AS result
 FROM selected s JOIN community_authors author ON author.id=s.id;

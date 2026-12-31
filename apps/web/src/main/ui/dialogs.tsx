@@ -11,7 +11,7 @@ import styles from './overlays.module.scss'
 type DialogProps = {
   trigger?: ReactElement
   control?: OverlayControl
-  title: string
+  title: ReactNode
   description?: string
   children?: ReactNode
   footer?: ReactNode

@@ -1021,6 +1021,13 @@ type ProfileDetail struct {
 	CoverDay      pgtype.Date        `json:"cover_day"`
 	Changes       int16              `json:"changes"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	Website       pgtype.Text        `json:"website"`
+}
+
+type ProfileFollow struct {
+	FollowerID  uuid.UUID          `json:"follower_id"`
+	FollowingID uuid.UUID          `json:"following_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
 type ProfilePresentation struct {
@@ -1060,6 +1067,16 @@ type PublicGameEvent struct {
 	EndAt         pgtype.Timestamptz `json:"end_at"`
 	CoverKey      pgtype.Text        `json:"cover_key"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
+type PublicRelationUser struct {
+	ID             uuid.UUID   `json:"id"`
+	Uid            int32       `json:"uid"`
+	Name           pgtype.Text `json:"name"`
+	AvatarPrefix   pgtype.Text `json:"avatar_prefix"`
+	MembershipTier interface{} `json:"membership_tier"`
+	Profile        bool        `json:"profile"`
+	History        bool        `json:"history"`
 }
 
 type Publication struct {

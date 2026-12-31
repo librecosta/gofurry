@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
-import { Link, useLocation, useNavigate } from '@tanstack/react-router'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { Link, useRouterState, useNavigate } from '@tanstack/react-router'
 import { ScrollArea } from '../../../../workspace/src/ui/components/ScrollArea'
 import { s as community, kinds, targetURL, useCommunity, useRead, type Target } from '../community/client'
 import { Attitude, ReviewActions, ReviewText, type Review } from '../community/reviews'
 import { TargetImage } from '../community/target'
 import { useProfileRefresh, useReviewStatsRefresh } from '../community/visibility'
-import { AccountPages } from '../support-navigation'
+import { MembershipBadge } from '../account/membership'
+import { useAppend, LoadMore } from './append'
 import { FilterChip } from '../ui/choices'
 import { Button, ButtonLink } from '../ui/actions'
 import { Tag } from '../ui/data-display'
@@ -18,7 +19,7 @@ type Written = Pick<
   Review,
   'id' | 'created' | 'spoiler' | 'body' | 'positive' | 'liked' | 'mine' | 'likes'
 > & { target: Target }
-type Credit = { kind: keyof typeof kinds; accepted_at: string; targets: Target[] }
+type Credit = { id: string; kind: keyof typeof kinds; accepted_at: string; targets: Target[] }
 type Feed = Identity & { base: string } & (
     | { tab: 'reviews'; total: number; items: Written[] }
     | { tab: 'contributions'; total: number; items: Credit[] }
@@ -76,8 +77,8 @@ function Records({ data, preview }: { data: Feed; preview: boolean }) {
     )
   return (
     <div className={s.credits}>
-      {data.items.map((item, i) => (
-        <article key={i} className={s.card}>
+      {data.items.map((item) => (
+        <article key={item.id} className={s.card}>
           <div className={s.row}>
             <Tag palette={palette[item.kind]}>{kinds[item.kind][zh ? 0 : 1]}</Tag>
             {date(item.accepted_at)}
@@ -91,76 +92,213 @@ function Records({ data, preview }: { data: Feed; preview: boolean }) {
   )
 }
 
+// Retain only scroll coordinates across route unmounts. Rows live inside the
+// current viewer/mode/profile and are invalidated on visibility changes.
 const offsets = new Map<string, number>()
+type Batch = { page: number; feed: Feed; more: boolean }
+type Memory = { filter: string; y: number; batch: Batch }
+type StreamProps = {
+  first: Feed
+  kind: string
+  preview: boolean
+  viewport: RefObject<HTMLDivElement | null>
+  memory: Map<Tab, Memory>
+  restore: number
+  reload: () => void
+}
+function combine<T extends { id: unknown }>(before: T[], after: T[]) {
+  return [...new Map([...before, ...after].map((item) => [item.id, item])).values()]
+}
+function Stream({ first, kind, preview, viewport, memory, restore, reload }: StreamProps) {
+  const [batch, set] = useState<Batch>(() => {
+    const saved = first.tab && memory.get(first.tab)
+    const old = saved && saved.batch.feed
+    if (
+      saved &&
+      saved.filter === kind &&
+      first.tab &&
+      old?.tab &&
+      old.total === first.total &&
+      first.items.every((item, i) => item.id === old.items[i]?.id)
+    ) {
+      // Refresh the first batch including current review interactions.
+      if (first.tab === 'reviews' && old.tab === 'reviews')
+        return {
+          ...saved.batch,
+          feed: { ...first, items: combine(first.items, old.items.slice(first.items.length)) },
+        }
+      if (first.tab === 'contributions' && old.tab === 'contributions')
+        return {
+          ...saved.batch,
+          feed: { ...first, items: combine(first.items, old.items.slice(first.items.length)) },
+        }
+    }
+    return { feed: first, page: 0, more: !!first.tab && first.total > first.items.length }
+  })
+  const firstSize = first.tab ? first.items.length : 0
+  const { feed, page, more } = batch
+  const { state, load } = useAppend<Feed>(
+    (next) => {
+      if (!next.tab || !feed.tab || next.total !== feed.total) return reload()
+      const meta = { page: page + 1, more: next.items.length > 0 && (page + 2) * firstSize < next.total }
+      if (next.tab === 'reviews' && feed.tab === 'reviews') {
+        set({ ...meta, feed: { ...next, items: combine(feed.items, next.items) } })
+      } else if (next.tab === 'contributions' && feed.tab === 'contributions') {
+        set({ ...meta, feed: { ...next, items: combine(feed.items, next.items) } })
+      } else reload()
+    },
+    preview,
+    reload,
+  )
+  const target = useRef(restore)
+  useLayoutEffect(() => {
+    if (!feed.tab || !viewport.current) return
+    const node = viewport.current
+    const snapshot = { filter: kind, y: node.scrollTop, batch }
+    memory.set(feed.tab, snapshot)
+    if (target.current > 0) {
+      node.scrollTop = target.current
+      if (node.scrollTop >= target.current - 1 || !more) target.current = 0
+    }
+    const save = () => {
+      snapshot.y = node.scrollTop
+      if (node.scrollTop + node.clientHeight < node.scrollHeight - 2) target.current = 0
+    }
+    save()
+    node.addEventListener('scroll', save)
+    return () => node.removeEventListener('scroll', save)
+  }, [batch, kind, viewport, memory])
+  return (
+    <>
+      <Records data={feed} preview={preview} />
+      {feed.tab && feed.total > 0 && (
+        <LoadMore
+          root={viewport}
+          more={more}
+          state={state}
+          next={() =>
+            load({ action: 'profile', uid: first.author.uid, tab: feed.tab, kind, page: page + 1 })
+          }
+        />
+      )}
+    </>
+  )
+}
+
 function query(raw: string) {
   const params = new URLSearchParams(raw)
   const tab = params.get('tab')
   const kind = params.get('kind')
-  const n = Number(params.get('page'))
   return {
     preview: params.get('preview') === 'visitor',
     tab: tab === 'reviews' || tab === 'contributions' ? tab : '',
     kind: kind === 'game' || kind === 'site' ? kind : '',
-    page: Number.isInteger(n) && n > 0 && n <= 100000 ? n : 1,
   }
+}
+
+// While a detail route is loading, keep the outgoing profile on its own
+// search and history entry. Reading the destination search would collapse the
+// current list and overwrite its scroll position on a quick Back.
+function useProfileLocation() {
+  return useRouterState({
+    select: ({ location, resolvedLocation }) =>
+      resolvedLocation &&
+      location.pathname !== resolvedLocation.pathname &&
+      resolvedLocation.pathname.includes('/users/')
+        ? resolvedLocation
+        : location,
+  })
 }
 
 export function PersonalPage({ uid }: { uid: number }) {
   const { mode, session, locale } = useCommunity()
-  const { preview } = query(useLocation().searchStr)
-  return <Profile key={[uid, preview ? '' : session, mode, locale, preview].join('/')} uid={uid} />
+  const location = useProfileLocation()
+  const { preview } = query(location.searchStr)
+  return (
+    <Profile
+      key={[uid, preview ? '' : session, mode, locale, preview].join('/')}
+      uid={uid}
+      location={location}
+    />
+  )
 }
 
-function Profile({ uid }: { uid: number }) {
+function Profile({ uid, location }: { uid: number; location: ReturnType<typeof useProfileLocation> }) {
   const { t, session, mode, locale, root } = useCommunity()
-  const location = useLocation()
   const navigate = useNavigate()
-  const { preview, tab, kind, page } = query(location.searchStr)
-  const read = useRead<Feed>({ action: 'profile', uid, tab, kind, page: page - 1 }, preview)
-  useProfileRefresh(read.reload)
-  useReviewStatsRefresh(read.reload)
+  const { preview, tab, kind } = query(location.searchStr)
+  const read = useRead<Feed>({ action: 'profile', uid, tab, kind, page: 0 }, preview)
+  const [memory] = useState(() => new Map<Tab, Memory>())
+  function invalidate() {
+    memory.clear()
+    read.reload()
+  }
+  useProfileRefresh(invalidate)
+  useReviewStatsRefresh(invalidate)
   const data = read.data ?? read.previous
   const active = data?.tab
   const viewport = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
-  const entry = [uid, session, mode, locale, location.state.__TSR_key, preview, tab, kind, page].join('|')
-  const scrollToContent = useRef(false)
+  const entry = [
+    uid,
+    preview ? '' : session,
+    mode,
+    locale,
+    location.state.__TSR_key,
+    preview,
+    tab,
+    kind,
+  ].join('|')
+  const scrollToContent = useRef<number | undefined>(undefined)
   function top() {
     const node = viewport.current
     if (node && surface.current)
       node.scrollTop += surface.current.getBoundingClientRect().top - node.getBoundingClientRect().top
   }
-  function select(next: Tab, filter = '', n = 1, replace = false) {
-    if (next === tab && filter === kind && page === n) {
+  function select(next: Tab, filter?: string, fromBanner = false) {
+    const saved = memory.get(next)
+    const nextKind = filter ?? saved?.filter ?? ''
+    if (next === active && nextKind === kind) {
       top()
       return
     }
-    scrollToContent.current = !replace
+    scrollToContent.current = fromBanner || filter !== undefined ? 0 : (saved?.y ?? 0)
     void navigate({
       to: '.',
       search: {
         preview: preview ? 'visitor' : undefined,
         tab: next,
-        kind: filter || undefined,
-        page: n > 1 ? n : undefined,
+        kind: nextKind || undefined,
       },
-      replace,
       resetScroll: false,
     })
   }
   useEffect(() => {
     const result = read.data
-    if (!result?.tab) return
-    const last = Math.max(1, Math.ceil(result.total / 20))
-    if ((tab && result.tab !== tab) || page > last) select(result.tab, kind, Math.min(last, page), true)
-  }, [read.data, tab, page])
+    if (!result) return
+    if ((tab && result.tab !== tab) || new URLSearchParams(location.searchStr).has('page')) {
+      void navigate({
+        to: '.',
+        search: {
+          preview: preview ? 'visitor' : undefined,
+          tab: result.tab || undefined,
+          kind: kind || undefined,
+        },
+        replace: true,
+        resetScroll: false,
+      })
+    }
+  }, [read.data, tab, kind, preview, location.searchStr, navigate])
   useLayoutEffect(() => {
     const node = viewport.current
     if (!node || !read.data || !location.pathname.includes('/users/')) return
-    if (scrollToContent.current) top()
-    else node.scrollTop = offsets.get(entry) ?? 0
-    scrollToContent.current = false
+    const y = scrollToContent.current ?? offsets.get(entry)
+    if (scrollToContent.current !== undefined) top()
+    if (y) node.scrollTop = Math.max(node.scrollTop, y)
+    else if (y === undefined) node.scrollTop = 0
+    scrollToContent.current = undefined
     const save = () => {
+      if (window.location.pathname !== location.pathname) return
       offsets.set(entry, node.scrollTop)
       const panel = surface.current
       if (panel)
@@ -174,6 +312,11 @@ function Profile({ uid }: { uid: number }) {
     node.addEventListener('scroll', save)
     return () => node.removeEventListener('scroll', save)
   }, [entry, read.data, location.pathname])
+  const badge = (
+    <div className={s.badges}>
+      <MembershipBadge publicView tier={data?.author.tier ?? null} />
+    </div>
+  )
   const loading = <LoadingRegion label={t('加载中', 'Loading')} />
   return (
     <ScrollArea className={s.scroll} ref={viewport} label={t('个人主页', 'Profile')}>
@@ -202,12 +345,15 @@ function Profile({ uid }: { uid: number }) {
             <ProfileHeader
               data={data}
               preview={preview}
-              choose={(next) => select(next, next === active ? kind : '', next === active ? page : 1)}
-              refresh={read.reload}
+              choose={(next) => select(next, undefined, true)}
+              refresh={invalidate}
             />
             <div className={s.surface} ref={surface}>
               {!data.tab ? (
-                <Records data={data} preview={preview} />
+                <>
+                  {badge}
+                  <Records data={data} preview={preview} />
+                </>
               ) : (
                 <Tabs.Root value={data.tab} className={s.tabs} onValueChange={(v) => select(v as Tab)}>
                   <div className={s.sticky}>
@@ -219,6 +365,7 @@ function Profile({ uid }: { uid: number }) {
                         <Tabs.Tab value="contributions">{t('贡献', 'Contributions')}</Tabs.Tab>
                       )}
                     </Tabs.List>
+                    {badge}
                   </div>
                   <Tabs.Panel value={data.tab} aria-busy={!read.data} className={s.panel}>
                     <div className={s.chips} role="group" aria-label={t('内容类型', 'Content type')}>
@@ -232,13 +379,17 @@ function Profile({ uid }: { uid: number }) {
                         />
                       ))}
                     </div>
-                    {read.data ? <Records key={entry} data={data} preview={preview} /> : loading}
-                    <AccountPages
-                      page={page}
-                      total={data.total}
-                      busy={!read.data}
-                      go={(n) => select(data.tab, kind, n)}
-                    />
+                    {read.data ? (
+                      <Stream
+                        key={entry}
+                        first={read.data}
+                        {...{ kind, preview, viewport, memory }}
+                        reload={invalidate}
+                        restore={scrollToContent.current ?? offsets.get(entry) ?? 0}
+                      />
+                    ) : (
+                      loading
+                    )}
                   </Tabs.Panel>
                 </Tabs.Root>
               )}

@@ -55,7 +55,11 @@ func (q *Queries) CommunityMode(ctx context.Context) error {
 }
 
 const communityRead = `-- name: CommunityRead :one
-SELECT community_read($1::uuid,$2::text,$3::jsonb)::jsonb AS result
+SELECT (community_read($1::uuid,$2::text,$3::jsonb)::jsonb
+ || CASE WHEN $3::jsonb->>'action'='overview' THEN jsonb_build_object(
+   'following_count',(SELECT count(*) FROM profile_follows WHERE follower_id=$1),
+   'follower_count',(SELECT count(*) FROM profile_follows WHERE following_id=$1))
+ ELSE '{}'::jsonb END)::jsonb AS result
 `
 
 type CommunityReadParams struct {
@@ -165,8 +169,9 @@ func (q *Queries) ContributionCredit(ctx context.Context, arg ContributionCredit
 const publicProfile = `-- name: PublicProfile :one
 WITH person AS MATERIALIZED (
  SELECT a.id,a.history,coalesce(p.show_contribution_history,true) AS credits,
-        (d.presentation-'joined') || jsonb_build_object('joined',left(d.presentation->>'joined',7)) AS details
+        (d.presentation-'joined') || jsonb_build_object('website',details.website,'joined',left(d.presentation->>'joined',7)) AS details
  FROM community_authors a JOIN profile_presentation d ON d.id=a.id
+ LEFT JOIN profile_details details ON details.owner=a.id
  LEFT JOIN community_preferences p ON p.owner=a.id
  WHERE a.uid=$5 AND a.profile
 ), written AS MATERIALIZED (
@@ -195,31 +200,32 @@ WITH person AS MATERIALIZED (
 ), filtered_credits AS (
  SELECT ticket, kind, accepted_at, targets FROM credited f WHERE $7::text='' OR f.kind IN ($7::text,$7::text||'_fix')
 )
-SELECT (s.details || jsonb_build_object('author',community_identity(author,$1::text),'tab',s.active)
+SELECT (s.details || coalesce(profile_relationship(s.id,$1::uuid),'{}'::jsonb) || jsonb_build_object('author',community_identity(author,$2::text),'tab',s.active)
   || CASE WHEN s.history THEN jsonb_build_object('reviews',s.reviews) ELSE '{}'::jsonb END
   || CASE WHEN s.credits THEN jsonb_build_object('contributions',s.contributions) ELSE '{}'::jsonb END
   || CASE s.active
     WHEN 'reviews' THEN jsonb_build_object('total',(SELECT count(*) FROM filtered_reviews),'items',coalesce((
-      SELECT jsonb_agg((community_review_item(r,$2::uuid,$1::text)
+      SELECT jsonb_agg((community_review_item(r,$1::uuid,$2::text)
          -ARRAY['author','reason','status','revision']) ||
          jsonb_build_object('target',community_label(t,$3::text,true))
          ORDER BY r.created_at DESC,r.id DESC)
-      FROM (SELECT id, created_at, kind, public_id FROM filtered_reviews ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET $4::int) b
+      FROM (SELECT id, created_at, kind, public_id FROM filtered_reviews ORDER BY created_at DESC,id DESC LIMIT 12 OFFSET $4::int) b
       JOIN community_reviews r ON r.id=b.id JOIN community_targets t ON t.public_id=b.public_id AND t.kind=b.kind
      ),'[]'))
     WHEN 'contributions' THEN jsonb_build_object('total',(SELECT count(*) FROM filtered_credits),'items',coalesce((
-      SELECT jsonb_agg(jsonb_build_object('kind',b.kind,'accepted_at',b.accepted_at,'targets',
+      SELECT jsonb_agg(jsonb_build_object('id',encode(sha256(convert_to('profile-credit:'||b.ticket,'UTF8')),'hex'),
+        'kind',b.kind,'accepted_at',b.accepted_at,'targets',
         (SELECT jsonb_agg(community_label(x,$3::text,true) ORDER BY x.public_id) FROM unnest(b.targets) x))
         ORDER BY b.accepted_at DESC,b.ticket)
-      FROM (SELECT ticket, kind, accepted_at, targets FROM filtered_credits ORDER BY accepted_at DESC,ticket LIMIT 20 OFFSET $4::int) b
+      FROM (SELECT ticket, kind, accepted_at, targets FROM filtered_credits ORDER BY accepted_at DESC,ticket LIMIT 12 OFFSET $4::int) b
      ),'[]'))
     ELSE '{}'::jsonb END)::jsonb AS result
 FROM selected s JOIN community_authors author ON author.id=s.id
 `
 
 type PublicProfileParams struct {
-	AvatarBase string     `json:"avatar_base"`
 	Viewer     *uuid.UUID `json:"viewer"`
+	AvatarBase string     `json:"avatar_base"`
 	Lang       string     `json:"lang"`
 	SkipRows   int32      `json:"skip_rows"`
 	Uid        int32      `json:"uid"`
@@ -230,8 +236,8 @@ type PublicProfileParams struct {
 // One visibility snapshot. Only the selected page needs text, media and like data.
 func (q *Queries) PublicProfile(ctx context.Context, arg PublicProfileParams) ([]byte, error) {
 	row := q.db.QueryRow(ctx, publicProfile,
-		arg.AvatarBase,
 		arg.Viewer,
+		arg.AvatarBase,
 		arg.Lang,
 		arg.SkipRows,
 		arg.Uid,

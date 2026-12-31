@@ -1,24 +1,26 @@
 import { useContext, useState } from 'react'
-import { ShareNetworkIcon } from '@phosphor-icons/react/dist/ssr/ShareNetwork'
+import { LinkIcon } from '@phosphor-icons/react/dist/ssr/Link'
+import { CalendarBlankIcon } from '@phosphor-icons/react/dist/ssr/CalendarBlank'
+import { externalURL } from '../../external-url'
+import { ExternalLink } from '../../external-links'
+import { FollowButton, Relations, type Relationship } from './relations'
 import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
-import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { Avatar } from '../../account/avatar'
 import { CurrentAccount } from '../../account/current'
-import { accountPath, accountText } from '../../account/profile'
-import { MembershipBadge } from '../account/membership'
+import { accountText } from '../../account/profile'
 import { type Author, useCommunity } from '../community/client'
-import { publicPath } from '../community/visibility'
-import { IconButton, IconLink } from '../ui/actions'
+import { IconButton } from '../ui/actions'
 import { Tooltip } from '../ui/overlays'
 import { ImageViewer } from '../ui/image-viewer'
 import { useToast } from '../ui/toast'
 import { Banner } from './banner'
-import { CoverManager } from './manager'
+import { CoverManager, ProfileActions } from './manager'
 import type { Cover } from './framing'
 import s from './public.module.scss'
 
 export type Tab = 'reviews' | 'contributions'
-export type Identity = {
+export type Identity = Relationship & {
+  website?: string
   author: Author
   joined: string
   cover: Cover | null
@@ -87,8 +89,9 @@ export function ProfileHeader({
     new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', timeZone: 'UTC' }).format(
       new Date(joined + '-01T00:00:00Z'),
     )
-  const shareLabel = t('分享主页', 'Share profile')
-  const back = t('返回个人中心', 'Back to my account')
+  const website = data.website && externalURL(data.website)
+  const [change, update] = useState<{ base: Identity; edge: Relationship }>()
+  const edge = change?.base === data ? change.edge : data
   const copyLabel = accountText[locale].copy
   async function copy(value: string, title: string) {
     try {
@@ -98,50 +101,30 @@ export function ProfileHeader({
       toast({ tone: 'danger', title: t('复制失败', 'Could not copy') })
     }
   }
-  async function share() {
-    const url = new URL(publicPath(locale, author.uid), location.origin).href
-    if (navigator.share) {
-      try {
-        await navigator.share({ url, title: name + ' · GoFurry' })
-        return
-      } catch (e) {
-        if (e instanceof Error && e.name === 'AbortError') return
-      }
-    }
-    await copy(url, t('主页链接已复制', 'Profile link copied'))
-  }
   return (
     <Banner uid={author.uid} cover={cover} avatar={medium}>
       <div className={s.header}>
         <div className={s.tools}>
-          {preview && own && (
-            <Tooltip
-              trigger={
-                <IconLink aria-label={back} href={accountPath(locale, 'profile') + '?tab=public'}>
-                  <ArrowLeftIcon />
-                </IconLink>
-              }
-            >
-              {back}
-            </Tooltip>
+          {!own && !preview && data.follower_count !== undefined && (
+            <FollowButton
+              banner
+              uid={author.uid}
+              name={name}
+              edge={edge}
+              changed={(_, next) => update({ base: data, edge: next })}
+            />
           )}
-          <Tooltip
-            trigger={
-              <IconButton aria-label={shareLabel} onClick={share}>
-                <ShareNetworkIcon />
-              </IconButton>
-            }
-          >
-            {shareLabel}
-          </Tooltip>
-          {own && !preview && <CoverManager profile={profile} onChanged={refresh} />}
+          {own && !preview ? (
+            <CoverManager profile={profile} onChanged={refresh} />
+          ) : (
+            <ProfileActions uid={author.uid} name={name} />
+          )}
         </div>
         <div className={s.identity}>
           <Portrait author={author} medium={medium} />
           <div className={s.details}>
             <div className={s.name}>
               <h1 dir="auto">{name}</h1>
-              <MembershipBadge publicView tier={author.tier} />
             </div>
             <div className={s.uid}>
               UID {author.uid}
@@ -158,9 +141,10 @@ export function ProfileHeader({
                 {copyLabel}
               </Tooltip>
             </div>
-            {when && <time dateTime={joined}>{zh ? when + '加入' : 'Joined ' + when}</time>}
           </div>
-          {(data.reviews !== undefined || data.contributions !== undefined) && (
+          {(data.reviews !== undefined ||
+            data.contributions !== undefined ||
+            data.following_count !== undefined) && (
             <div className={s.stats}>
               {(['reviews', 'contributions'] as const).map(
                 (tab) =>
@@ -171,9 +155,27 @@ export function ProfileHeader({
                     </button>
                   ),
               )}
+              <Relations uid={author.uid} counts={edge} preview={preview} />
             </div>
           )}
           {bio && <p dir="auto">{bio}</p>}
+          <div className={s.meta}>
+            {website && (
+              <ExternalLink href={website.href} target="_blank" rel="noopener noreferrer nofollow ugc">
+                <LinkIcon />
+                <span dir="ltr">
+                  {website.host}
+                  {website.pathname === '/' ? '' : website.pathname}
+                </span>
+              </ExternalLink>
+            )}
+            {when && (
+              <time dateTime={joined}>
+                <CalendarBlankIcon />
+                {zh ? when + '加入' : 'Joined ' + when}
+              </time>
+            )}
+          </div>
         </div>
       </div>
     </Banner>

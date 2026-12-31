@@ -68,3 +68,30 @@ func TestCommunityInput(t *testing.T) {
 		t.Fatal("length")
 	}
 }
+
+func TestRelationInput(t *testing.T) {
+	r := communityRequest{Locale: "zh", Action: "relations", Direction: "following", UID: 92000001}
+	if !r.valid() {
+		t.Fatal("public list")
+	}
+	r.Action = "my_relations"
+	if r.valid() {
+		t.Fatal("management reads cannot select a user")
+	}
+	r.UID = 0
+	if !r.valid() {
+		t.Fatal("own list")
+	}
+	r.Cursor = 92000002
+	if r.valid() {
+		t.Fatal("incomplete cursor")
+	}
+	r = communityRequest{Locale: "en", Action: "follow"}
+	if r.valid() {
+		t.Fatal("missing target")
+	}
+	r.UID = 92000002
+	if !r.valid() {
+		t.Fatal("follow by public UID")
+	}
+}

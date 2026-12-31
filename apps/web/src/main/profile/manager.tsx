@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { type ReactNode, lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr/PencilSimple'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
@@ -10,7 +10,10 @@ import { write } from '../../account/client'
 import { useCommunity } from '../community/client'
 import { Button, IconButton } from '../ui/actions'
 import { ConfirmDialog } from '../ui/dialogs'
-import { DropdownMenu, MenuItem } from '../ui/overlays'
+import { ShareNetworkIcon } from '@phosphor-icons/react/dist/ssr/ShareNetwork'
+import { SharePopover } from '../ui/share-popover'
+import { publicPath } from '../community/visibility'
+import { DropdownMenu, MenuItem, MenuSeparator } from '../ui/overlays'
 import { LoadingRegion, ErrorState } from '../ui/feedback'
 import { useToast } from '../ui/toast'
 import { issueOf } from '../ui/avatar/image'
@@ -21,6 +24,57 @@ import type { Edit } from './editor'
 import s from './profile.module.scss'
 
 const Editor = lazy(() => import('./editor').then((m) => ({ default: m.CoverEditor })))
+
+function ProfileMenu({
+  uid,
+  name,
+  trigger,
+  children,
+}: {
+  uid: number
+  name: string
+  trigger: React.ReactElement
+  children?: ReactNode
+}) {
+  const { locale, t } = useCommunity()
+  const [open, set] = useState(false)
+  const label = t('分享主页', 'Share profile')
+  if (open)
+    return (
+      <SharePopover
+        trigger={trigger}
+        control={{ open, onOpenChange: set }}
+        label={label}
+        locale={locale}
+        title={name + ' · GoFurry'}
+        url={new URL(publicPath(locale, uid), location.origin).href}
+      />
+    )
+  return (
+    <DropdownMenu trigger={trigger}>
+      <MenuItem icon={<ShareNetworkIcon />} onClick={() => set(true)}>
+        {label}
+      </MenuItem>
+      {children && <MenuSeparator />}
+      {children}
+    </DropdownMenu>
+  )
+}
+
+export function ProfileActions({ uid, name }: { uid: number; name: string }) {
+  const { t } = useCommunity()
+  return (
+    <ProfileMenu
+      uid={uid}
+      name={name}
+      trigger={
+        <IconButton aria-label={t('更多操作', 'More actions')}>
+          <DotsThreeIcon />
+        </IconButton>
+      }
+    />
+  )
+}
 
 export function CoverManager({ profile, onChanged }: { profile: Profile; onChanged?: () => void }) {
   const navigate = useNavigate()
@@ -46,6 +100,7 @@ export function CoverManager({ profile, onChanged }: { profile: Profile; onChang
     open(undefined)
     requestAnimationFrame(() => focus.current?.focus())
   }
+  const Menu = compact ? ProfileMenu : DropdownMenu
   const locked = busy || preparing
   const upload = data?.cover ? t('更换封面', 'Replace cover') : t('上传封面', 'Upload cover')
   return (
@@ -91,8 +146,9 @@ export function CoverManager({ profile, onChanged }: { profile: Profile; onChang
               </Button>
             )}
             {(onChanged || data.cover) && (
-              <DropdownMenu
-                align="end"
+              <Menu
+                uid={profile.uid}
+                name={displayName(profile, locale)}
                 trigger={
                   <IconButton
                     ref={onChanged ? focus : undefined}
@@ -134,13 +190,13 @@ export function CoverManager({ profile, onChanged }: { profile: Profile; onChang
                     </MenuItem>
                   </>
                 )}
-              </DropdownMenu>
+              </Menu>
             )}
           </div>
         )}
       </div>
       {compact ? (
-        failed && <Button size="compact" variant="secondary" onClick={reload}>{t('重试','Retry')}</Button>
+        !data && <ProfileActions uid={profile.uid} name={displayName(profile, locale)} />
       ) : data ? (
         <Banner privateView uid={profile.uid} avatar={profile.avatar?.medium} cover={data.cover} />
       ) : failed ? (
@@ -172,7 +228,8 @@ export function CoverManager({ profile, onChanged }: { profile: Profile; onChang
           />
         </Suspense>
       ) : (
-        !compact && error && (
+        !compact &&
+        error && (
           <p role="alert" className={s.error}>
             {error}
           </p>

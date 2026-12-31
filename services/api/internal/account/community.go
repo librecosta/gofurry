@@ -78,6 +78,12 @@ func (r *communityRequest) valid() bool {
 		return r.Source != "" && r.Message == nil && r.Cursor > 0 && r.Stamp != nil && (r.Direction == "older" || r.Direction == "newer")
 	case "mine", "contributions":
 		return r.Kind == "" || entity
+	case "follow", "unfollow":
+		return r.UID > 0
+	case "relations", "my_relations":
+		return (r.Action == "my_relations" && r.UID == 0 || r.Action == "relations" && r.UID > 0) &&
+			(r.Direction == "following" || r.Direction == "followers") &&
+			(r.Cursor == 0 && r.Stamp == nil || r.Cursor > 0 && r.Cursor <= 99999999 && r.Stamp != nil)
 	case "profile", "history":
 		return r.UID > 0 && (entity || r.Kind == "") && slices.Contains([]string{"", "reviews", "contributions"}, r.Tab)
 	case "search":
@@ -165,8 +171,17 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 		read := func(ctx context.Context, q *dbgen.Queries, id *uuid.UUID) (any, error) {
 			var value []byte
 			var e error
-			if r.Action == "profile" {
-				value, e = q.PublicProfile(ctx, dbgen.PublicProfileParams{Viewer: id, AvatarBase: base, Uid: r.UID, Tab: r.Tab, Kind: r.Kind, Lang: r.Locale, SkipRows: int32(r.Page * 20)})
+			if r.Action == "relations" || r.Action == "my_relations" {
+				args := dbgen.RelationListParams{Viewer: id, Manage: r.Action == "my_relations", Uid: r.UID, Outgoing: r.Direction == "following", AfterUid: int32(r.Cursor), AvatarBase: base}
+				if r.Stamp != nil {
+					args.Stamp = timestamp(*r.Stamp)
+				}
+				value, e = q.RelationList(ctx, args)
+				if e == pgx.ErrNoRows {
+					return nil, fiber.ErrNotFound
+				}
+			} else if r.Action == "profile" {
+				value, e = q.PublicProfile(ctx, dbgen.PublicProfileParams{Viewer: id, AvatarBase: base, Uid: r.UID, Tab: r.Tab, Kind: r.Kind, Lang: r.Locale, SkipRows: int32(r.Page * 12)})
 				if e == pgx.ErrNoRows {
 					return nil, fiber.ErrNotFound
 				}
@@ -191,7 +206,7 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 			return jsontext.Value(value), ticketFailure(e)
 		}
 		visitor := s.ticketKey("ip", c.Get("X-GoFurry-Read-Client"))
-		if slices.Contains([]string{"summary", "contributors", "profile", "history", "reviews"}, r.Action) && c.Get("X-GoFurry-Session") == "" {
+		if slices.Contains([]string{"summary", "contributors", "profile", "history", "reviews", "relations"}, r.Action) && c.Get("X-GoFurry-Session") == "" {
 			ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
 			defer cancel()
 			tx, e := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
@@ -218,7 +233,7 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 			limit = 12
 		case "like":
 			limit = 60
-		case "preferences", "credit":
+		case "preferences", "credit", "follow", "unfollow":
 			limit = 30
 		}
 		if limit > 0 {
@@ -240,6 +255,8 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 			var value []byte
 			var e error
 			switch r.Action {
+			case "follow", "unfollow":
+				return changeFollow(ctx, q, id, r.UID, r.Action == "follow")
 			case "preferences":
 				e = q.CommunitySettings(ctx, dbgen.CommunitySettingsParams{Owner: id, Field: r.Field, Enabled: *r.Enabled})
 			case "credit":
@@ -266,4 +283,38 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 			return jsontext.Value(value), ticketFailure(e)
 		})(c)
 	}
+}
+
+// Only the session supplies the actor. Removing an outgoing edge remains
+// possible even after its destination becomes unavailable.
+func changeFollow(ctx context.Context, q *dbgen.Queries, id uuid.UUID, uid int32, follow bool) (any, error) {
+	self, err := q.RelationshipOwner(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if self == uid {
+		return nil, fiber.NewError(400, "self_follow")
+	}
+	if follow {
+		if err = editable(ctx, q, id); err != nil {
+			return nil, err
+		}
+		err = q.Follow(ctx, dbgen.FollowParams{Viewer: id, Uid: uid})
+	} else {
+		err = q.Unfollow(ctx, dbgen.UnfollowParams{Viewer: id, Uid: uid})
+	}
+	if err != nil {
+		return nil, err
+	}
+	result, err := q.Relationship(ctx, dbgen.RelationshipParams{Viewer: id, Uid: uid})
+	if err != nil {
+		return nil, err
+	}
+	if string(result) == "{}" {
+		if follow {
+			return nil, fiber.ErrNotFound
+		}
+		return fiber.Map{"following": false}, nil
+	}
+	return jsontext.Value(result), nil
 }

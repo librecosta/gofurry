@@ -1,4 +1,4 @@
-import { BioRow } from '../profile/bio'
+import { ProfileFields } from '../profile/bio'
 import { date, MembershipBadge } from './membership'
 import { Overview } from './overview'
 import { useRef, useState, type RefObject } from 'react'
@@ -182,7 +182,7 @@ export function ProfileCard({
               </>
             )}
           </div>
-          <BioRow />
+          <ProfileFields />
           <div>
             <span>UID</span>
             <AccountUID locale={locale} uid={profile.uid} row />

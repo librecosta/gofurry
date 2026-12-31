@@ -11,6 +11,7 @@ import { AccountUID } from '../../account/menu'
 import { Button, ButtonLink } from '../ui/actions'
 import { ErrorState, Skeleton } from '../ui/feedback'
 import { useCommunity, useRead, type Settings } from '../community/client'
+import { Relations, type Counts } from '../profile/relations'
 import { MetricCards } from '../community/metrics'
 import { date, MembershipBadge } from './membership'
 import { StoragePanel } from './storage'
@@ -18,7 +19,7 @@ import { publicPath, useProfileRefresh, useReviewStatsRefresh } from '../communi
 import s from './overview.module.scss'
 
 const Navigate = createLink(ButtonLink)
-type Stats = {
+type Stats = Counts & {
   reviews: { total: number; recommended: number }
   contributions: { total: number; sites: number }
   tickets: { total: number; active: number; waiting: number }
@@ -55,38 +56,41 @@ function Community() {
         ? t('暂无待处理工单', 'No open tickets')
         : t('暂无工单', 'No tickets yet')
   return (
-    <MetricCards
-      variant="overview"
-      items={[
-        {
-          Icon: ChatTextIcon,
-          name: t('我的评价', 'My reviews'),
-          value: r.total,
-          to: accountPath(locale, 'reviews'),
-          detail: t(
-            '推荐 ' + n(r.recommended) + ' · 不推荐 ' + n(r.total - r.recommended),
-            n(r.recommended) + ' recommended · ' + n(r.total - r.recommended) + ' not recommended',
-          ),
-        },
-        {
-          Icon: HandHeartIcon,
-          name: t('我的贡献', 'My contributions'),
-          value: c.total,
-          to: accountPath(locale, 'contributions'),
-          detail: t(
-            '网站 ' + n(c.sites) + ' · 游戏 ' + n(c.total - c.sites),
-            'Sites ' + n(c.sites) + ' · Games ' + n(c.total - c.sites),
-          ),
-        },
-        {
-          Icon: TicketIcon,
-          name: t('我的工单', 'My tickets'),
-          value: q.total,
-          to: accountPath(locale, 'tickets'),
-          detail,
-        },
-      ]}
-    />
+    <div>
+      <MetricCards
+        variant="overview"
+        items={[
+          {
+            Icon: ChatTextIcon,
+            name: t('我的评价', 'My reviews'),
+            value: r.total,
+            to: accountPath(locale, 'reviews'),
+            detail: t(
+              '推荐 ' + n(r.recommended) + ' · 不推荐 ' + n(r.total - r.recommended),
+              n(r.recommended) + ' recommended · ' + n(r.total - r.recommended) + ' not recommended',
+            ),
+          },
+          {
+            Icon: HandHeartIcon,
+            name: t('我的贡献', 'My contributions'),
+            value: c.total,
+            to: accountPath(locale, 'contributions'),
+            detail: t(
+              '网站 ' + n(c.sites) + ' · 游戏 ' + n(c.total - c.sites),
+              'Sites ' + n(c.sites) + ' · Games ' + n(c.total - c.sites),
+            ),
+          },
+          {
+            Icon: TicketIcon,
+            name: t('我的工单', 'My tickets'),
+            value: q.total,
+            to: accountPath(locale, 'tickets'),
+            detail,
+          },
+        ]}
+      />
+      <Relations counts={data} />
+    </div>
   )
 }
 export function Overview({ photo }: { photo: ReactNode }) {
