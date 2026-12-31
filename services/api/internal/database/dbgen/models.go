@@ -166,6 +166,8 @@ type CommunityPreference struct {
 	Likes                   bool      `json:"likes"`
 	ShowContributionHistory bool      `json:"show_contribution_history"`
 	ShowMembership          bool      `json:"show_membership"`
+	ShowFollowing           bool      `json:"show_following"`
+	ShowFollowers           bool      `json:"show_followers"`
 }
 
 type CommunityReview struct {

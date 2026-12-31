@@ -5,7 +5,9 @@ import { s as community, kinds, targetURL, useCommunity, useRead, type Target } 
 import { Attitude, ReviewActions, ReviewText, type Review } from '../community/reviews'
 import { TargetImage } from '../community/target'
 import { useProfileRefresh, useReviewStatsRefresh } from '../community/visibility'
-import { MembershipBadge } from '../account/membership'
+import { SortDescendingIcon } from '@phosphor-icons/react/dist/ssr/SortDescending'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
+import { DropdownMenu, MenuRadioGroup, MenuRadioItem } from '../ui/overlays'
 import { useAppend, LoadMore } from './append'
 import { FilterChip } from '../ui/choices'
 import { Button, ButtonLink } from '../ui/actions'
@@ -96,8 +98,9 @@ function Records({ data, preview }: { data: Feed; preview: boolean }) {
 // current viewer/mode/profile and are invalidated on visibility changes.
 const offsets = new Map<string, number>()
 type Batch = { page: number; feed: Feed; more: boolean }
-type Memory = { filter: string; y: number; batch: Batch }
+type Memory = { sort: string; filter: string; y: number; batch: Batch }
 type StreamProps = {
+  sort: string
   first: Feed
   kind: string
   preview: boolean
@@ -109,13 +112,14 @@ type StreamProps = {
 function combine<T extends { id: unknown }>(before: T[], after: T[]) {
   return [...new Map([...before, ...after].map((item) => [item.id, item])).values()]
 }
-function Stream({ first, kind, preview, viewport, memory, restore, reload }: StreamProps) {
+function Stream({ first, kind, sort, preview, viewport, memory, restore, reload }: StreamProps) {
   const [batch, set] = useState<Batch>(() => {
     const saved = first.tab && memory.get(first.tab)
     const old = saved && saved.batch.feed
     if (
       saved &&
       saved.filter === kind &&
+      saved.sort === sort &&
       first.tab &&
       old?.tab &&
       old.total === first.total &&
@@ -154,7 +158,7 @@ function Stream({ first, kind, preview, viewport, memory, restore, reload }: Str
   useLayoutEffect(() => {
     if (!feed.tab || !viewport.current) return
     const node = viewport.current
-    const snapshot = { filter: kind, y: node.scrollTop, batch }
+    const snapshot = { sort, filter: kind, y: node.scrollTop, batch }
     memory.set(feed.tab, snapshot)
     if (target.current > 0) {
       node.scrollTop = target.current
@@ -167,7 +171,7 @@ function Stream({ first, kind, preview, viewport, memory, restore, reload }: Str
     save()
     node.addEventListener('scroll', save)
     return () => node.removeEventListener('scroll', save)
-  }, [batch, kind, viewport, memory])
+  }, [batch, kind, sort, viewport, memory])
   return (
     <>
       <Records data={feed} preview={preview} />
@@ -177,7 +181,7 @@ function Stream({ first, kind, preview, viewport, memory, restore, reload }: Str
           more={more}
           state={state}
           next={() =>
-            load({ action: 'profile', uid: first.author.uid, tab: feed.tab, kind, page: page + 1 })
+            load({ action: 'profile', uid: first.author.uid, tab: feed.tab, kind, sort, page: page + 1 })
           }
         />
       )}
@@ -189,7 +193,9 @@ function query(raw: string) {
   const params = new URLSearchParams(raw)
   const tab = params.get('tab')
   const kind = params.get('kind')
+  const sort = params.get('sort')
   return {
+    sort: sort === 'oldest' || (sort === 'popular' && tab !== 'contributions') ? sort : '',
     preview: params.get('preview') === 'visitor',
     tab: tab === 'reviews' || tab === 'contributions' ? tab : '',
     kind: kind === 'game' || kind === 'site' ? kind : '',
@@ -226,8 +232,8 @@ export function PersonalPage({ uid }: { uid: number }) {
 function Profile({ uid, location }: { uid: number; location: ReturnType<typeof useProfileLocation> }) {
   const { t, session, mode, locale, root } = useCommunity()
   const navigate = useNavigate()
-  const { preview, tab, kind } = query(location.searchStr)
-  const read = useRead<Feed>({ action: 'profile', uid, tab, kind, page: 0 }, preview)
+  const { preview, tab, kind, sort } = query(location.searchStr)
+  const read = useRead<Feed>({ action: 'profile', uid, tab, kind, sort, page: 0 }, preview)
   const [memory] = useState(() => new Map<Tab, Memory>())
   function invalidate() {
     memory.clear()
@@ -248,6 +254,7 @@ function Profile({ uid, location }: { uid: number; location: ReturnType<typeof u
     preview,
     tab,
     kind,
+    sort,
   ].join('|')
   const scrollToContent = useRef<number | undefined>(undefined)
   function top() {
@@ -255,20 +262,22 @@ function Profile({ uid, location }: { uid: number; location: ReturnType<typeof u
     if (node && surface.current)
       node.scrollTop += surface.current.getBoundingClientRect().top - node.getBoundingClientRect().top
   }
-  function select(next: Tab, filter?: string, fromBanner = false) {
+  function select(next: Tab, filter?: string, order?: string) {
     const saved = memory.get(next)
     const nextKind = filter ?? saved?.filter ?? ''
-    if (next === active && nextKind === kind) {
+    const nextSort = order ?? (next === active ? sort : saved?.sort) ?? ''
+    if (next === active && nextKind === kind && nextSort === sort) {
       top()
       return
     }
-    scrollToContent.current = fromBanner || filter !== undefined ? 0 : (saved?.y ?? 0)
+    scrollToContent.current = order !== undefined || filter !== undefined ? 0 : (saved?.y ?? 0)
     void navigate({
       to: '.',
       search: {
         preview: preview ? 'visitor' : undefined,
         tab: next,
         kind: nextKind || undefined,
+        sort: nextSort || undefined,
       },
       resetScroll: false,
     })
@@ -276,19 +285,26 @@ function Profile({ uid, location }: { uid: number; location: ReturnType<typeof u
   useEffect(() => {
     const result = read.data
     if (!result) return
-    if ((tab && result.tab !== tab) || new URLSearchParams(location.searchStr).has('page')) {
+    const params = new URLSearchParams(location.searchStr)
+    const valid = result.tab !== 'reviews' && sort === 'popular' ? '' : sort
+    if (
+      (tab && result.tab !== tab) ||
+      params.has('page') ||
+      (params.has('sort') && params.get('sort') !== (valid || null))
+    ) {
       void navigate({
         to: '.',
         search: {
           preview: preview ? 'visitor' : undefined,
           tab: result.tab || undefined,
           kind: kind || undefined,
+          sort: valid || undefined,
         },
         replace: true,
         resetScroll: false,
       })
     }
-  }, [read.data, tab, kind, preview, location.searchStr, navigate])
+  }, [read.data, tab, kind, sort, preview, location.searchStr, navigate])
   useLayoutEffect(() => {
     const node = viewport.current
     if (!node || !read.data || !location.pathname.includes('/users/')) return
@@ -312,11 +328,15 @@ function Profile({ uid, location }: { uid: number; location: ReturnType<typeof u
     node.addEventListener('scroll', save)
     return () => node.removeEventListener('scroll', save)
   }, [entry, read.data, location.pathname])
-  const badge = (
-    <div className={s.badges}>
-      <MembershipBadge publicView tier={data?.author.tier ?? null} />
-    </div>
-  )
+  const total = active ? (data?.[active] ?? 0) : 0
+  const sites = (active === 'reviews' ? data?.site_reviews : data?.site_contributions) ?? 0
+  const counts = [total, sites, total - sites]
+  const sorts = [
+    ['', t('最新优先', 'Newest')],
+    ['oldest', t('最早优先', 'Oldest')],
+  ]
+  if (active === 'reviews') sorts.push(['popular', t('获赞最多', 'Most liked')])
+  const order = sorts.find(([value]) => sort === value)?.[1] ?? sorts[0][1]
   const loading = <LoadingRegion label={t('加载中', 'Loading')} />
   return (
     <ScrollArea className={s.scroll} ref={viewport} label={t('个人主页', 'Profile')}>
@@ -342,18 +362,10 @@ function Profile({ uid, location }: { uid: number; location: ReturnType<typeof u
           loading
         ) : (
           <>
-            <ProfileHeader
-              data={data}
-              preview={preview}
-              choose={(next) => select(next, undefined, true)}
-              refresh={invalidate}
-            />
+            <ProfileHeader data={data} preview={preview} refresh={invalidate} />
             <div className={s.surface} ref={surface}>
               {!data.tab ? (
-                <>
-                  {badge}
-                  <Records data={data} preview={preview} />
-                </>
+                <Records data={data} preview={preview} />
               ) : (
                 <Tabs.Root value={data.tab} className={s.tabs} onValueChange={(v) => select(v as Tab)}>
                   <div className={s.sticky}>
@@ -365,7 +377,6 @@ function Profile({ uid, location }: { uid: number; location: ReturnType<typeof u
                         <Tabs.Tab value="contributions">{t('贡献', 'Contributions')}</Tabs.Tab>
                       )}
                     </Tabs.List>
-                    {badge}
                   </div>
                   <Tabs.Panel value={data.tab} aria-busy={!read.data} className={s.panel}>
                     <div className={s.chips} role="group" aria-label={t('内容类型', 'Content type')}>
@@ -375,15 +386,46 @@ function Profile({ uid, location }: { uid: number; location: ReturnType<typeof u
                           palette="blue"
                           selected={value === kind}
                           onSelect={() => select(data.tab, value)}
-                          label={[t('全部', 'All'), t('网站', 'Sites'), t('游戏', 'Games')][i]}
+                          label={
+                            [t('全部', 'All'), t('网站', 'Sites'), t('游戏', 'Games')][i] +
+                            ' ' +
+                            counts[i].toLocaleString(locale)
+                          }
                         />
                       ))}
+                      <DropdownMenu
+                        trigger={
+                          <Button
+                            variant="ghost"
+                            size="compact"
+                            className={s.sort}
+                            aria-label={t('排序', 'Sort') + ' · ' + order}
+                            icon={<SortDescendingIcon />}
+                          >
+                            <span>{order}</span>
+                            <CaretDownIcon />
+                          </Button>
+                        }
+                      >
+                        <MenuRadioGroup
+                          value={sort || 'latest'}
+                          onValueChange={(value) =>
+                            select(data.tab, kind, value === 'latest' ? '' : String(value))
+                          }
+                        >
+                          {sorts.map(([value, label]) => (
+                            <MenuRadioItem value={value || 'latest'} key={value}>
+                              {label}
+                            </MenuRadioItem>
+                          ))}
+                        </MenuRadioGroup>
+                      </DropdownMenu>
                     </div>
                     {read.data ? (
                       <Stream
                         key={entry}
                         first={read.data}
-                        {...{ kind, preview, viewport, memory }}
+                        {...{ kind, sort, preview, viewport, memory }}
                         reload={invalidate}
                         restore={scrollToContent.current ?? offsets.get(entry) ?? 0}
                       />

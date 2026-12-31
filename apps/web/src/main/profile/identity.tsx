@@ -3,7 +3,7 @@ import { LinkIcon } from '@phosphor-icons/react/dist/ssr/Link'
 import { CalendarBlankIcon } from '@phosphor-icons/react/dist/ssr/CalendarBlank'
 import { externalURL } from '../../external-url'
 import { ExternalLink } from '../../external-links'
-import { FollowButton, Relations, type Relationship } from './relations'
+import { FollowButton, Relations, useFollowSync, type Relationship } from './relations'
 import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
 import { Avatar } from '../../account/avatar'
 import { CurrentAccount } from '../../account/current'
@@ -13,6 +13,7 @@ import { IconButton } from '../ui/actions'
 import { Tooltip } from '../ui/overlays'
 import { ImageViewer } from '../ui/image-viewer'
 import { useToast } from '../ui/toast'
+import { MembershipBadge } from '../account/membership'
 import { Banner } from './banner'
 import { CoverManager, ProfileActions } from './manager'
 import type { Cover } from './framing'
@@ -25,6 +26,8 @@ export type Identity = Relationship & {
   joined: string
   cover: Cover | null
   bio: string | null
+  site_reviews?: number
+  site_contributions?: number
   reviews?: number
   contributions?: number
 }
@@ -69,18 +72,17 @@ function Portrait({ author, medium }: { author: Author; medium?: string }) {
 export function ProfileHeader({
   data,
   preview,
-  choose,
   refresh,
 }: {
   data: Identity
   preview: boolean
-  choose: (tab: Tab) => void
   refresh: () => void
 }) {
   const { t, locale, zh } = useCommunity()
   const profile = useContext(CurrentAccount)?.entry.profile
   const toast = useToast()
   const { author, joined, bio, cover } = data
+  const notify = useFollowSync(refresh)
   const own = profile?.uid === author.uid
   const name = author.name === 'UID ' + author.uid ? t('用户 ', 'User ') + author.uid : author.name
   const medium = author.avatar?.replace(/64\.webp$/, '256.webp')
@@ -91,7 +93,7 @@ export function ProfileHeader({
     )
   const website = data.website && externalURL(data.website)
   const [change, update] = useState<{ base: Identity; edge: Relationship }>()
-  const edge = change?.base === data ? change.edge : data
+  const edge = change?.base === data ? { ...data, ...change.edge } : data
   const copyLabel = accountText[locale].copy
   async function copy(value: string, title: string) {
     try {
@@ -111,7 +113,10 @@ export function ProfileHeader({
               uid={author.uid}
               name={name}
               edge={edge}
-              changed={(_, next) => update({ base: data, edge: next })}
+              changed={(_, next) => {
+                update({ base: data, edge: next })
+                notify()
+              }}
             />
           )}
           {own && !preview ? (
@@ -142,20 +147,9 @@ export function ProfileHeader({
               </Tooltip>
             </div>
           </div>
-          {(data.reviews !== undefined ||
-            data.contributions !== undefined ||
-            data.following_count !== undefined) && (
+          {data.following_count !== undefined && (
             <div className={s.stats}>
-              {(['reviews', 'contributions'] as const).map(
-                (tab) =>
-                  data[tab] !== undefined && (
-                    <button key={tab} type="button" onClick={() => choose(tab)}>
-                      <strong>{data[tab].toLocaleString(locale)}</strong>
-                      {tab === 'reviews' ? t('评价', 'Reviews') : t('贡献', 'Contributions')}
-                    </button>
-                  ),
-              )}
-              <Relations uid={author.uid} counts={edge} preview={preview} />
+              <Relations notify={notify} uid={author.uid} counts={edge} preview={preview} />
             </div>
           )}
           {bio && <p dir="auto">{bio}</p>}
@@ -175,6 +169,9 @@ export function ProfileHeader({
                 {zh ? when + '加入' : 'Joined ' + when}
               </time>
             )}
+          </div>
+          <div className={s.badges}>
+            <MembershipBadge publicView tier={author.tier} />
           </div>
         </div>
       </div>

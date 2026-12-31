@@ -46,11 +46,13 @@ export function LoadMore({
   next,
   state,
   more,
+  limited,
 }: {
   root: RefObject<HTMLDivElement | null>
   next: () => void
   state: 'idle' | 'busy' | 'failed'
   more: boolean
+  limited?: boolean
 }) {
   const { t } = useCommunity()
   const sentinel = useRef<HTMLDivElement>(null)
@@ -70,7 +72,11 @@ export function LoadMore({
   return (
     <div className={s.more} ref={sentinel} aria-live="polite">
       {!more ? (
-        t('没有更多了', 'No more results')
+        <span className={s.end}>
+          {limited
+            ? t('仅展示最近 100 位用户', 'Only the 100 most recent users are shown')
+            : t('暂无更多内容', 'No more content')}
+        </span>
       ) : state === 'busy' ? (
         <LoadingRegion label={t('加载中', 'Loading')} />
       ) : (

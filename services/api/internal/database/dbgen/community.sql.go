@@ -56,7 +56,10 @@ func (q *Queries) CommunityMode(ctx context.Context) error {
 
 const communityRead = `-- name: CommunityRead :one
 SELECT (community_read($1::uuid,$2::text,$3::jsonb)::jsonb
- || CASE WHEN $3::jsonb->>'action'='overview' THEN jsonb_build_object(
+ || CASE WHEN $3::jsonb->>'action'='settings' THEN
+    (SELECT jsonb_build_object('show_following',coalesce(bool_or(show_following),false),
+      'show_followers',coalesce(bool_or(show_followers),true)) FROM community_preferences WHERE owner=$1)
+ WHEN $3::jsonb->>'action'='overview' THEN jsonb_build_object(
    'following_count',(SELECT count(*) FROM profile_follows WHERE follower_id=$1),
    'follower_count',(SELECT count(*) FROM profile_follows WHERE following_id=$1))
  ELSE '{}'::jsonb END)::jsonb AS result
@@ -76,21 +79,25 @@ func (q *Queries) CommunityRead(ctx context.Context, arg CommunityReadParams) ([
 }
 
 const communitySettings = `-- name: CommunitySettings :exec
-INSERT INTO community_preferences(owner,profile,history,credit,likes,show_contribution_history,show_membership)
+INSERT INTO community_preferences(owner,profile,history,credit,likes,show_contribution_history,show_membership,show_following,show_followers)
 VALUES($1::uuid,
     CASE WHEN $2::text='profile' THEN $3::boolean ELSE true END,
     CASE WHEN $2::text='history' THEN $3::boolean ELSE false END,
     CASE WHEN $2::text='credit' THEN $3::boolean ELSE false END,
     CASE WHEN $2::text='likes' THEN $3::boolean ELSE true END,
     CASE WHEN $2::text='show_contribution_history' THEN $3::boolean ELSE true END,
-    CASE WHEN $2::text='show_membership' THEN $3::boolean ELSE true END)
+    CASE WHEN $2::text='show_membership' THEN $3::boolean ELSE true END,
+    CASE WHEN $2::text='show_following' THEN $3::boolean ELSE false END,
+    CASE WHEN $2::text='show_followers' THEN $3::boolean ELSE true END)
 ON CONFLICT(owner) DO UPDATE SET
     profile=CASE WHEN $2::text='profile' THEN excluded.profile ELSE community_preferences.profile END,
     history=CASE WHEN $2::text='history' THEN excluded.history ELSE community_preferences.history END,
     credit=CASE WHEN $2::text='credit' THEN excluded.credit ELSE community_preferences.credit END,
     likes=CASE WHEN $2::text='likes' THEN excluded.likes ELSE community_preferences.likes END,
     show_contribution_history=CASE WHEN $2::text='show_contribution_history' THEN excluded.show_contribution_history ELSE community_preferences.show_contribution_history END,
-    show_membership=CASE WHEN $2::text='show_membership' THEN excluded.show_membership ELSE community_preferences.show_membership END
+    show_membership=CASE WHEN $2::text='show_membership' THEN excluded.show_membership ELSE community_preferences.show_membership END,
+    show_following=CASE WHEN $2::text='show_following' THEN excluded.show_following ELSE community_preferences.show_following END,
+    show_followers=CASE WHEN $2::text='show_followers' THEN excluded.show_followers ELSE community_preferences.show_followers END
 `
 
 type CommunitySettingsParams struct {
@@ -169,13 +176,16 @@ func (q *Queries) ContributionCredit(ctx context.Context, arg ContributionCredit
 const publicProfile = `-- name: PublicProfile :one
 WITH person AS MATERIALIZED (
  SELECT a.id,a.history,coalesce(p.show_contribution_history,true) AS credits,
-        (d.presentation-'joined') || jsonb_build_object('website',details.website,'joined',left(d.presentation->>'joined',7)) AS details
+        (d.presentation-'joined') || jsonb_build_object('website',details.website,
+         'show_following',coalesce(p.show_following,false),'show_followers',coalesce(p.show_followers,true),'joined',left(d.presentation->>'joined',7)) AS details
  FROM community_authors a JOIN profile_presentation d ON d.id=a.id
  LEFT JOIN profile_details details ON details.owner=a.id
  LEFT JOIN community_preferences p ON p.owner=a.id
- WHERE a.uid=$5 AND a.profile
+ WHERE a.uid=$6 AND a.profile
 ), written AS MATERIALIZED (
- SELECT r.id,r.created_at,t.kind,t.public_id
+ SELECT r.id,r.created_at,t.kind,t.public_id,
+   CASE WHEN $4::text='popular' THEN
+    (SELECT count(*) FROM review_likes l JOIN community_authors a ON a.id=l.person WHERE l.review=r.id) END AS popularity
  FROM person p JOIN community_reviews r ON r.author=p.id
  JOIN community_targets t ON t.public_id=coalesce(r.site,r.game) AND (t.kind='site')=(r.site IS NOT NULL)
  WHERE p.history AND r.status='published' AND r.body<>''
@@ -186,38 +196,40 @@ WITH person AS MATERIALIZED (
  JOIN community_targets x ON x.public_id=coalesce(l.site,l.game) AND (x.kind='site')=(l.site IS NOT NULL)
  WHERE p.credits AND s.outcome='accepted' AND s.credit GROUP BY s.ticket
 ), counts AS (
- SELECT p.id, p.history, p.credits, p.details, (SELECT count(*) FROM written) AS reviews, (SELECT count(*) FROM credited) AS contributions
+ SELECT p.id, p.history, p.credits, p.details, w.reviews, w.site_reviews, c.contributions, c.site_contributions
  FROM person p
+ CROSS JOIN (SELECT count(*) AS reviews,count(*) FILTER(WHERE kind='site') AS site_reviews FROM written) w
+ CROSS JOIN (SELECT count(*) AS contributions,count(*) FILTER(WHERE kind IN ('site','site_fix')) AS site_contributions FROM credited) c
 ), selected AS (
- SELECT c.id, c.history, c.credits, c.details, c.reviews, c.contributions, CASE
-   WHEN c.history AND $6::text='reviews' THEN 'reviews'
-   WHEN c.credits AND $6::text='contributions' THEN 'contributions'
+ SELECT c.id, c.history, c.credits, c.details, c.reviews, c.site_reviews, c.contributions, c.site_contributions, CASE
+   WHEN c.history AND $7::text='reviews' THEN 'reviews'
+   WHEN c.credits AND $7::text='contributions' THEN 'contributions'
    WHEN c.history AND (c.reviews>0 OR NOT c.credits OR c.contributions=0) THEN 'reviews'
    WHEN c.credits THEN 'contributions' END AS active
  FROM counts c
 ), filtered_reviews AS (
- SELECT id, created_at, kind, public_id FROM written w WHERE $7::text='' OR w.kind=$7::text
+ SELECT id, created_at, kind, public_id, popularity FROM written w WHERE $8::text='' OR w.kind=$8::text
 ), filtered_credits AS (
- SELECT ticket, kind, accepted_at, targets FROM credited f WHERE $7::text='' OR f.kind IN ($7::text,$7::text||'_fix')
+ SELECT ticket, kind, accepted_at, targets FROM credited f WHERE $8::text='' OR f.kind IN ($8::text,$8::text||'_fix')
 )
 SELECT (s.details || coalesce(profile_relationship(s.id,$1::uuid),'{}'::jsonb) || jsonb_build_object('author',community_identity(author,$2::text),'tab',s.active)
-  || CASE WHEN s.history THEN jsonb_build_object('reviews',s.reviews) ELSE '{}'::jsonb END
-  || CASE WHEN s.credits THEN jsonb_build_object('contributions',s.contributions) ELSE '{}'::jsonb END
+  || CASE WHEN s.history THEN jsonb_build_object('reviews',s.reviews,'site_reviews',s.site_reviews) ELSE '{}'::jsonb END
+  || CASE WHEN s.credits THEN jsonb_build_object('contributions',s.contributions,'site_contributions',s.site_contributions) ELSE '{}'::jsonb END
   || CASE s.active
     WHEN 'reviews' THEN jsonb_build_object('total',(SELECT count(*) FROM filtered_reviews),'items',coalesce((
       SELECT jsonb_agg((community_review_item(r,$1::uuid,$2::text)
          -ARRAY['author','reason','status','revision']) ||
          jsonb_build_object('target',community_label(t,$3::text,true))
-         ORDER BY r.created_at DESC,r.id DESC)
-      FROM (SELECT id, created_at, kind, public_id FROM filtered_reviews ORDER BY created_at DESC,id DESC LIMIT 12 OFFSET $4::int) b
+         ORDER BY b.popularity DESC,CASE WHEN $4::text='oldest' THEN b.created_at END,b.created_at DESC,b.id DESC)
+      FROM (SELECT id, created_at, kind, public_id, popularity FROM filtered_reviews ORDER BY popularity DESC,CASE WHEN $4::text='oldest' THEN created_at END,created_at DESC,id DESC LIMIT 12 OFFSET $5::int) b
       JOIN community_reviews r ON r.id=b.id JOIN community_targets t ON t.public_id=b.public_id AND t.kind=b.kind
      ),'[]'))
     WHEN 'contributions' THEN jsonb_build_object('total',(SELECT count(*) FROM filtered_credits),'items',coalesce((
       SELECT jsonb_agg(jsonb_build_object('id',encode(sha256(convert_to('profile-credit:'||b.ticket,'UTF8')),'hex'),
         'kind',b.kind,'accepted_at',b.accepted_at,'targets',
         (SELECT jsonb_agg(community_label(x,$3::text,true) ORDER BY x.public_id) FROM unnest(b.targets) x))
-        ORDER BY b.accepted_at DESC,b.ticket)
-      FROM (SELECT ticket, kind, accepted_at, targets FROM filtered_credits ORDER BY accepted_at DESC,ticket LIMIT 12 OFFSET $4::int) b
+        ORDER BY CASE WHEN $4::text='oldest' THEN b.accepted_at END,b.accepted_at DESC,b.ticket)
+      FROM (SELECT ticket, kind, accepted_at, targets FROM filtered_credits ORDER BY CASE WHEN $4::text='oldest' THEN accepted_at END,accepted_at DESC,ticket LIMIT 12 OFFSET $5::int) b
      ),'[]'))
     ELSE '{}'::jsonb END)::jsonb AS result
 FROM selected s JOIN community_authors author ON author.id=s.id
@@ -227,6 +239,7 @@ type PublicProfileParams struct {
 	Viewer     *uuid.UUID `json:"viewer"`
 	AvatarBase string     `json:"avatar_base"`
 	Lang       string     `json:"lang"`
+	Sort       string     `json:"sort"`
 	SkipRows   int32      `json:"skip_rows"`
 	Uid        int32      `json:"uid"`
 	Tab        string     `json:"tab"`
@@ -239,6 +252,7 @@ func (q *Queries) PublicProfile(ctx context.Context, arg PublicProfileParams) ([
 		arg.Viewer,
 		arg.AvatarBase,
 		arg.Lang,
+		arg.Sort,
 		arg.SkipRows,
 		arg.Uid,
 		arg.Tab,

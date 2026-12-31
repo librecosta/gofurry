@@ -29,22 +29,56 @@ func (q *Queries) Follow(ctx context.Context, arg FollowParams) error {
 	return err
 }
 
+const followCapacity = `-- name: FollowCapacity :one
+SELECT EXISTS(SELECT FROM profile_follows f JOIN users u ON u.id=f.following_id
+              WHERE f.follower_id=$1 AND u.uid=$2)
+    OR (SELECT count(*) FROM profile_follows WHERE follower_id=$1) < $3::int AS allowed
+`
+
+type FollowCapacityParams struct {
+	Viewer  uuid.UUID `json:"viewer"`
+	Uid     int32     `json:"uid"`
+	Maximum int32     `json:"maximum"`
+}
+
+// Called after the account and community locks. Private and dormant edges count.
+func (q *Queries) FollowCapacity(ctx context.Context, arg FollowCapacityParams) (pgtype.Bool, error) {
+	row := q.db.QueryRow(ctx, followCapacity, arg.Viewer, arg.Uid, arg.Maximum)
+	var allowed pgtype.Bool
+	err := row.Scan(&allowed)
+	return allowed, err
+}
+
 const relationList = `-- name: RelationList :one
 WITH subject AS (
  SELECT $1::boolean AS manage, $2::uuid AS viewer,
   NOT EXISTS(SELECT FROM community_limits WHERE person=$2 AND (until_at IS NULL OR until_at>now())) AS allowed,
-  u.id FROM users u WHERE ($1 AND u.id=$2) OR
-  (NOT $1 AND u.uid=$3 AND EXISTS(SELECT FROM public_relation_users a WHERE a.id=u.id))
+  u.id FROM users u LEFT JOIN community_preferences p ON p.owner=u.id
+ WHERE ($1 AND u.id=$2) OR
+  (NOT $1 AND $2 IS NOT NULL AND u.uid=$3
+   AND EXISTS(SELECT FROM public_relation_users a WHERE a.id=u.id)
+   AND CASE WHEN $4::boolean THEN coalesce(p.show_following,false) ELSE coalesce(p.show_followers,true) END)
 ), edges AS (
- SELECT f.created_at,f.following_id AS person FROM profile_follows f JOIN subject s ON s.id=f.follower_id WHERE $4::boolean
+ SELECT f.created_at,f.following_id AS person FROM profile_follows f JOIN subject s ON s.id=f.follower_id WHERE $4
  UNION ALL
  SELECT f.created_at,f.follower_id FROM profile_follows f JOIN subject s ON s.id=f.following_id WHERE NOT $4
-), batch AS MATERIALIZED (
- SELECT e.created_at, u.uid, u.id, a.name, a.avatar_prefix
+), eligible AS NOT MATERIALIZED (
+ SELECT e.created_at,u.uid,u.id,a.name,a.avatar_prefix
  FROM edges e JOIN users u ON u.id=e.person LEFT JOIN public_relation_users a ON a.id=u.id
- WHERE (a.id IS NOT NULL OR $1)
- AND ($5::int=0 OR (e.created_at,u.uid)<($6::timestamptz,$5::int))
- ORDER BY e.created_at DESC,u.uid DESC LIMIT 21
+ LEFT JOIN community_preferences p ON p.owner=u.id
+ WHERE $1 OR (a.id IS NOT NULL AND
+   CASE WHEN $4 THEN coalesce(p.show_followers,true) ELSE coalesce(p.show_following,false) END)
+), recent AS MATERIALIZED (
+ -- Anchor the public window before applying even an arbitrary caller-supplied cursor.
+ SELECT created_at, uid, id, name, avatar_prefix FROM eligible WHERE NOT $1 ORDER BY created_at DESC,uid DESC LIMIT 101
+), candidates AS (
+ SELECT created_at, uid, id, name, avatar_prefix FROM eligible WHERE $1
+ UNION ALL
+ (SELECT created_at, uid, id, name, avatar_prefix FROM recent ORDER BY created_at DESC,uid DESC LIMIT 100)
+), batch AS MATERIALIZED (
+ SELECT created_at, uid, id, name, avatar_prefix FROM candidates c
+ WHERE $5::int=0 OR (c.created_at,c.uid)<($6::timestamptz,$5::int)
+ ORDER BY c.created_at DESC,c.uid DESC LIMIT 21
 ), items AS (
  SELECT b.created_at,b.uid,
  jsonb_build_object('uid',b.uid,'stamp',b.created_at)
@@ -62,7 +96,8 @@ WITH subject AS (
  ORDER BY b.created_at DESC,b.uid DESC LIMIT 20
 )
 SELECT jsonb_build_object('items',coalesce((SELECT jsonb_agg(item ORDER BY created_at DESC,uid DESC) FROM items),'[]'),
- 'more',(SELECT count(*)>20 FROM batch))::jsonb AS result FROM subject
+ 'more',(SELECT count(*)>20 FROM batch),
+ 'limited',(SELECT count(*)<=20 FROM batch) AND (SELECT count(*)>100 FROM recent))::jsonb AS result FROM subject
 `
 
 type RelationListParams struct {

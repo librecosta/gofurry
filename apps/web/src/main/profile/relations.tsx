@@ -1,5 +1,8 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { browserEvents } from '@gofurry/account/events'
+import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { LockSimpleIcon } from '@phosphor-icons/react/dist/ssr/LockSimple'
+import { Tooltip } from '../ui/overlays'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
 import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowsLeftRight'
@@ -7,7 +10,7 @@ import { ScrollArea } from '../../../../workspace/src/ui/components/ScrollArea'
 import { Avatar } from '../../account/avatar'
 import { CurrentAccount, signIn } from '../../account/current'
 import { send, useCommunity, useRead, type Page } from '../community/client'
-import { publicPath } from '../community/visibility'
+import { publicPath, useProfileRefresh } from '../community/visibility'
 import { Button } from '../ui/actions'
 import { ConfirmDialog, Dialog } from '../ui/dialogs'
 import { EmptyState, LoadingRegion } from '../ui/feedback'
@@ -16,8 +19,29 @@ import { useToast } from '../ui/toast'
 import { useAppend, LoadMore } from './append'
 import s from './relations.module.scss'
 
+// Post on the same channel we listen to, so the emitting tab can keep its
+// open dialog and scroll position. Only other documents revalidate.
+export function useFollowSync(refresh: () => void) {
+  const channel = useRef<ReturnType<typeof browserEvents> | null>(null)
+  const reload = useEffectEvent(refresh)
+  useEffect(() => {
+    const bus = browserEvents('gf-follows', () => reload())
+    channel.current = bus
+    return () => {
+      bus.close()
+      channel.current = null
+    }
+  }, [])
+  return () => channel.current?.post()
+}
+
 type Direction = 'following' | 'followers'
-export type Counts = { following_count?: number; follower_count?: number }
+export type Counts = {
+  show_following?: boolean
+  show_followers?: boolean
+  following_count?: number
+  follower_count?: number
+}
 export type Relationship = Counts & { following?: boolean; follows_you?: boolean; can_follow?: boolean }
 type Person = Relationship & { uid: number; name?: string; avatar?: string; bio?: string; stamp: string }
 type Change = (uid: number, edge: Relationship) => void
@@ -108,20 +132,25 @@ export function FollowButton({
   )
 }
 
+type PeoplePage = Page<Person> & { limited?: boolean }
 type ListProps = { uid?: number; preview?: boolean; direction: Direction; changed: Change }
 function People({ uid, preview, direction, changed }: ListProps) {
   const { locale, t } = useCommunity()
   const own = useContext(CurrentAccount)?.entry.profile?.uid === uid || !uid
   const payload = uid ? { action: 'relations', uid, direction } : { action: 'my_relations', direction }
-  const { data, error, reload } = useRead<Page<Person>>(payload, preview)
-  const [rest, set] = useState<Page<Person>>()
+  const { data, error, reload } = useRead<PeoplePage>(payload)
+  const [rest, set] = useState<PeoplePage>()
   const [changes, update] = useState<Record<number, Relationship>>({})
   const root = useRef<HTMLDivElement>(null)
-  const { state, load } = useAppend<Page<Person>>(
+  const { state, load } = useAppend<PeoplePage>(
     (page) => {
-      set((old) => ({ more: page.more, items: [...(old?.items ?? []), ...page.items] }))
+      set((old) => ({
+        limited: page.limited,
+        more: page.more,
+        items: [...(old?.items ?? []), ...page.items],
+      }))
     },
-    preview,
+    false,
     () => {
       set(undefined)
       reload()
@@ -210,6 +239,7 @@ function People({ uid, preview, direction, changed }: ListProps) {
           root={root}
           state={state}
           more={more}
+          limited={(rest ?? data).limited}
           next={() => load({ ...payload, cursor: last.uid, stamp: last.stamp })}
         />
       )}
@@ -217,38 +247,78 @@ function People({ uid, preview, direction, changed }: ListProps) {
   )
 }
 
-export function Relations({ uid, counts, preview }: { uid?: number; counts: Counts; preview?: boolean }) {
+export function Relations({
+  uid,
+  counts,
+  preview,
+  notify,
+}: {
+  uid?: number
+  counts: Counts
+  preview?: boolean
+  notify: () => void
+}) {
   const { locale, t, session } = useCommunity()
   const me = useContext(CurrentAccount)?.entry.profile?.uid
   const [direction, select] = useState<Direction>()
+  useProfileRefresh(() => select(undefined))
   const [delta, add] = useState(0)
-  useEffect(() => add(0), [counts])
+  useEffect(() => {
+    add(0)
+    select(undefined)
+  }, [counts])
   const trigger = useRef<HTMLButtonElement>(null)
   const label = { following: t('正在关注', 'Following'), followers: t('关注者', 'Followers') }
   if (counts.following_count == null || counts.follower_count == null) return null
-  const actions = (['following', 'followers'] as const).map((key) => (
-    <button
-      key={key}
-      type="button"
-      aria-haspopup="dialog"
-      onClick={(e) => {
-        trigger.current = e.currentTarget
-        select(key)
-      }}
-    >
-      <strong>
-        {(key === 'following'
-          ? Math.max(0, counts.following_count! + delta)
-          : counts.follower_count!
-        ).toLocaleString(locale)}
-      </strong>
-      {label[key]}
-    </button>
-  ))
+  const keys = ['following', 'followers'] as const
+  const visible = (key: Direction) =>
+    !uid || (key === 'following' ? counts.show_following : counts.show_followers)
+  const actions = keys.map((key) => {
+    const summary = (
+      <>
+        <strong>
+          {(key === 'following'
+            ? Math.max(0, counts.following_count! + delta)
+            : counts.follower_count!
+          ).toLocaleString(locale)}
+        </strong>
+        {label[key]}
+      </>
+    )
+    const hidden = t('列表已隐藏', 'List hidden')
+    if (!visible(key))
+      return (
+        <Tooltip
+          key={key}
+          trigger={
+            <span tabIndex={0} data-locked="">
+              {summary}
+              <LockSimpleIcon aria-label={hidden} />
+            </span>
+          }
+        >
+          {hidden}
+        </Tooltip>
+      )
+    return (
+      <button
+        key={key}
+        type="button"
+        aria-haspopup={session ? 'dialog' : undefined}
+        onClick={(e) => {
+          if (!session) return signIn()
+          trigger.current = e.currentTarget
+          select(key)
+        }}
+      >
+        {summary}
+      </button>
+    )
+  })
   return (
     <>
       {uid ? actions : <div className={s.metrics}>{actions}</div>}
-      {direction && (
+      {direction && session && visible(direction) && (
         <Tabs.Root
           style={{ display: 'contents' }}
           value={direction}
@@ -266,8 +336,11 @@ export function Relations({ uid, counts, preview }: { uid?: number; counts: Coun
             finalFocus={trigger}
             title={
               <Tabs.List aria-label={t('关注关系', 'Connections')}>
-                <Tabs.Tab value="following">{label.following}</Tabs.Tab>
-                <Tabs.Tab value="followers">{label.followers}</Tabs.Tab>
+                {keys.filter(visible).map((key) => (
+                  <Tabs.Tab key={key} value={key}>
+                    {label[key]}
+                  </Tabs.Tab>
+                ))}
               </Tabs.List>
             }
           >
@@ -276,6 +349,7 @@ export function Relations({ uid, counts, preview }: { uid?: number; counts: Coun
                 key={[direction, session, uid].join('/')}
                 {...{ uid, direction, preview }}
                 changed={(_, edge) => {
+                  notify()
                   if (!uid || uid === me) add((n) => n + (edge.following ? 1 : -1))
                 }}
               />

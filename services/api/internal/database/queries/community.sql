@@ -2,7 +2,10 @@
 SELECT set_config('gofurry.content_mode','NSFW',true);
 -- name: CommunityRead :one
 SELECT (community_read(sqlc.narg(viewer)::uuid,sqlc.arg(avatar_base)::text,sqlc.arg(payload)::jsonb)::jsonb
- || CASE WHEN sqlc.arg(payload)::jsonb->>'action'='overview' THEN jsonb_build_object(
+ || CASE WHEN sqlc.arg(payload)::jsonb->>'action'='settings' THEN
+    (SELECT jsonb_build_object('show_following',coalesce(bool_or(show_following),false),
+      'show_followers',coalesce(bool_or(show_followers),true)) FROM community_preferences WHERE owner=sqlc.narg(viewer))
+ WHEN sqlc.arg(payload)::jsonb->>'action'='overview' THEN jsonb_build_object(
    'following_count',(SELECT count(*) FROM profile_follows WHERE follower_id=sqlc.narg(viewer)),
    'follower_count',(SELECT count(*) FROM profile_follows WHERE following_id=sqlc.narg(viewer)))
  ELSE '{}'::jsonb END)::jsonb AS result;
@@ -29,21 +32,25 @@ SELECT community_manage_list(sqlc.arg(payload)::jsonb)::jsonb AS result;
 -- name: CommunityManage :one
 SELECT community_manage(sqlc.arg(entry)::text,sqlc.arg(actor)::uuid,sqlc.arg(command)::text,sqlc.arg(payload)::jsonb)::bigint AS revision;
 -- name: CommunitySettings :exec
-INSERT INTO community_preferences(owner,profile,history,credit,likes,show_contribution_history,show_membership)
+INSERT INTO community_preferences(owner,profile,history,credit,likes,show_contribution_history,show_membership,show_following,show_followers)
 VALUES(sqlc.arg(owner)::uuid,
     CASE WHEN sqlc.arg(field)::text='profile' THEN sqlc.arg(enabled)::boolean ELSE true END,
     CASE WHEN sqlc.arg(field)::text='history' THEN sqlc.arg(enabled)::boolean ELSE false END,
     CASE WHEN sqlc.arg(field)::text='credit' THEN sqlc.arg(enabled)::boolean ELSE false END,
     CASE WHEN sqlc.arg(field)::text='likes' THEN sqlc.arg(enabled)::boolean ELSE true END,
     CASE WHEN sqlc.arg(field)::text='show_contribution_history' THEN sqlc.arg(enabled)::boolean ELSE true END,
-    CASE WHEN sqlc.arg(field)::text='show_membership' THEN sqlc.arg(enabled)::boolean ELSE true END)
+    CASE WHEN sqlc.arg(field)::text='show_membership' THEN sqlc.arg(enabled)::boolean ELSE true END,
+    CASE WHEN sqlc.arg(field)::text='show_following' THEN sqlc.arg(enabled)::boolean ELSE false END,
+    CASE WHEN sqlc.arg(field)::text='show_followers' THEN sqlc.arg(enabled)::boolean ELSE true END)
 ON CONFLICT(owner) DO UPDATE SET
     profile=CASE WHEN sqlc.arg(field)::text='profile' THEN excluded.profile ELSE community_preferences.profile END,
     history=CASE WHEN sqlc.arg(field)::text='history' THEN excluded.history ELSE community_preferences.history END,
     credit=CASE WHEN sqlc.arg(field)::text='credit' THEN excluded.credit ELSE community_preferences.credit END,
     likes=CASE WHEN sqlc.arg(field)::text='likes' THEN excluded.likes ELSE community_preferences.likes END,
     show_contribution_history=CASE WHEN sqlc.arg(field)::text='show_contribution_history' THEN excluded.show_contribution_history ELSE community_preferences.show_contribution_history END,
-    show_membership=CASE WHEN sqlc.arg(field)::text='show_membership' THEN excluded.show_membership ELSE community_preferences.show_membership END;
+    show_membership=CASE WHEN sqlc.arg(field)::text='show_membership' THEN excluded.show_membership ELSE community_preferences.show_membership END,
+    show_following=CASE WHEN sqlc.arg(field)::text='show_following' THEN excluded.show_following ELSE community_preferences.show_following END,
+    show_followers=CASE WHEN sqlc.arg(field)::text='show_followers' THEN excluded.show_followers ELSE community_preferences.show_followers END;
 -- name: ContributionCredit :execrows
 UPDATE submissions s SET credit=sqlc.arg(credit)::boolean FROM support_tickets t
  WHERE s.ticket=t.id AND t.id=sqlc.arg(ticket)::text AND t.owner=sqlc.arg(person)::uuid AND s.outcome='accepted';
@@ -60,13 +67,16 @@ UPDATE submissions SET outcome='pending' WHERE outcome='revoked' AND ticket=(
 -- One visibility snapshot. Only the selected page needs text, media and like data.
 WITH person AS MATERIALIZED (
  SELECT a.id,a.history,coalesce(p.show_contribution_history,true) AS credits,
-        (d.presentation-'joined') || jsonb_build_object('website',details.website,'joined',left(d.presentation->>'joined',7)) AS details
+        (d.presentation-'joined') || jsonb_build_object('website',details.website,
+         'show_following',coalesce(p.show_following,false),'show_followers',coalesce(p.show_followers,true),'joined',left(d.presentation->>'joined',7)) AS details
  FROM community_authors a JOIN profile_presentation d ON d.id=a.id
  LEFT JOIN profile_details details ON details.owner=a.id
  LEFT JOIN community_preferences p ON p.owner=a.id
  WHERE a.uid=sqlc.arg(uid) AND a.profile
 ), written AS MATERIALIZED (
- SELECT r.id,r.created_at,t.kind,t.public_id
+ SELECT r.id,r.created_at,t.kind,t.public_id,
+   CASE WHEN sqlc.arg(sort)::text='popular' THEN
+    (SELECT count(*) FROM review_likes l JOIN community_authors a ON a.id=l.person WHERE l.review=r.id) END AS popularity
  FROM person p JOIN community_reviews r ON r.author=p.id
  JOIN community_targets t ON t.public_id=coalesce(r.site,r.game) AND (t.kind='site')=(r.site IS NOT NULL)
  WHERE p.history AND r.status='published' AND r.body<>''
@@ -77,8 +87,10 @@ WITH person AS MATERIALIZED (
  JOIN community_targets x ON x.public_id=coalesce(l.site,l.game) AND (x.kind='site')=(l.site IS NOT NULL)
  WHERE p.credits AND s.outcome='accepted' AND s.credit GROUP BY s.ticket
 ), counts AS (
- SELECT p.*, (SELECT count(*) FROM written) AS reviews, (SELECT count(*) FROM credited) AS contributions
+ SELECT p.*, w.*, c.*
  FROM person p
+ CROSS JOIN (SELECT count(*) AS reviews,count(*) FILTER(WHERE kind='site') AS site_reviews FROM written) w
+ CROSS JOIN (SELECT count(*) AS contributions,count(*) FILTER(WHERE kind IN ('site','site_fix')) AS site_contributions FROM credited) c
 ), selected AS (
  SELECT c.*, CASE
    WHEN c.history AND sqlc.arg(tab)::text='reviews' THEN 'reviews'
@@ -92,23 +104,23 @@ WITH person AS MATERIALIZED (
  SELECT * FROM credited f WHERE sqlc.arg(kind)::text='' OR f.kind IN (sqlc.arg(kind)::text,sqlc.arg(kind)::text||'_fix')
 )
 SELECT (s.details || coalesce(profile_relationship(s.id,sqlc.narg(viewer)::uuid),'{}'::jsonb) || jsonb_build_object('author',community_identity(author,sqlc.arg(avatar_base)::text),'tab',s.active)
-  || CASE WHEN s.history THEN jsonb_build_object('reviews',s.reviews) ELSE '{}'::jsonb END
-  || CASE WHEN s.credits THEN jsonb_build_object('contributions',s.contributions) ELSE '{}'::jsonb END
+  || CASE WHEN s.history THEN jsonb_build_object('reviews',s.reviews,'site_reviews',s.site_reviews) ELSE '{}'::jsonb END
+  || CASE WHEN s.credits THEN jsonb_build_object('contributions',s.contributions,'site_contributions',s.site_contributions) ELSE '{}'::jsonb END
   || CASE s.active
     WHEN 'reviews' THEN jsonb_build_object('total',(SELECT count(*) FROM filtered_reviews),'items',coalesce((
       SELECT jsonb_agg((community_review_item(r,sqlc.narg(viewer)::uuid,sqlc.arg(avatar_base)::text)
          -ARRAY['author','reason','status','revision']) ||
          jsonb_build_object('target',community_label(t,sqlc.arg(lang)::text,true))
-         ORDER BY r.created_at DESC,r.id DESC)
-      FROM (SELECT * FROM filtered_reviews ORDER BY created_at DESC,id DESC LIMIT 12 OFFSET sqlc.arg(skip_rows)::int) b
+         ORDER BY b.popularity DESC,CASE WHEN sqlc.arg(sort)::text='oldest' THEN b.created_at END,b.created_at DESC,b.id DESC)
+      FROM (SELECT * FROM filtered_reviews ORDER BY popularity DESC,CASE WHEN sqlc.arg(sort)::text='oldest' THEN created_at END,created_at DESC,id DESC LIMIT 12 OFFSET sqlc.arg(skip_rows)::int) b
       JOIN community_reviews r ON r.id=b.id JOIN community_targets t ON t.public_id=b.public_id AND t.kind=b.kind
      ),'[]'))
     WHEN 'contributions' THEN jsonb_build_object('total',(SELECT count(*) FROM filtered_credits),'items',coalesce((
       SELECT jsonb_agg(jsonb_build_object('id',encode(sha256(convert_to('profile-credit:'||b.ticket,'UTF8')),'hex'),
         'kind',b.kind,'accepted_at',b.accepted_at,'targets',
         (SELECT jsonb_agg(community_label(x,sqlc.arg(lang)::text,true) ORDER BY x.public_id) FROM unnest(b.targets) x))
-        ORDER BY b.accepted_at DESC,b.ticket)
-      FROM (SELECT * FROM filtered_credits ORDER BY accepted_at DESC,ticket LIMIT 12 OFFSET sqlc.arg(skip_rows)::int) b
+        ORDER BY CASE WHEN sqlc.arg(sort)::text='oldest' THEN b.accepted_at END,b.accepted_at DESC,b.ticket)
+      FROM (SELECT * FROM filtered_credits ORDER BY CASE WHEN sqlc.arg(sort)::text='oldest' THEN accepted_at END,accepted_at DESC,ticket LIMIT 12 OFFSET sqlc.arg(skip_rows)::int) b
      ),'[]'))
     ELSE '{}'::jsonb END)::jsonb AS result
 FROM selected s JOIN community_authors author ON author.id=s.id;

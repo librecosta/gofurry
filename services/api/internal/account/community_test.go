@@ -95,3 +95,20 @@ func TestRelationInput(t *testing.T) {
 		t.Fatal("follow by public UID")
 	}
 }
+
+func TestProfileFiltering(t *testing.T) {
+	r := communityRequest{Locale: "en", Action: "profile", UID: 92000001, Sort: "popular", Tab: "reviews"}
+	if !r.valid() {
+		t.Fatal("popular reviews")
+	}
+	r.Sort = "unsupported"
+	if r.valid() {
+		t.Fatal("invalid sort")
+	}
+	for _, field := range []string{"show_following", "show_followers"} {
+		p := communityRequest{Locale: "zh", Action: "preferences", Field: field, Enabled: new(bool)}
+		if !p.valid() {
+			t.Fatal(field)
+		}
+	}
+}

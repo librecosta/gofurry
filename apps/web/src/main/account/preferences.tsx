@@ -20,6 +20,8 @@ import { useToast } from '../ui/toast'
 import s from './preferences.module.scss'
 
 type Field =
+  | 'show_following'
+  | 'show_followers'
   | 'show_contribution_history'
   | 'show_membership'
   | 'profile'
@@ -157,6 +159,22 @@ export function SettingsPanel({ profile = false }: { profile?: boolean }) {
               '在主页展示已公开署名的贡献记录。',
               'List contributions you have publicly credited.',
             )}
+            settings={values}
+            disabled={!values.profile}
+            save={save}
+          />
+          <Toggle
+            field="show_following"
+            label={t('公开正在关注列表', 'Show following list')}
+            description={t('允许其他用户查看你正在关注的人。', 'Let others see who you follow.')}
+            settings={values}
+            disabled={!values.profile}
+            save={save}
+          />
+          <Toggle
+            field="show_followers"
+            label={t('公开关注者列表', 'Show followers list')}
+            description={t('允许其他用户查看你的关注者。', 'Let others see who follows you.')}
             settings={values}
             disabled={!values.profile}
             save={save}

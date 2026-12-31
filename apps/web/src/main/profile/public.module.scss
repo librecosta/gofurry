@@ -151,7 +151,17 @@
   > div:empty {
     display: none;
   }
-  button {
+  [data-locked] {
+    cursor: default;
+    &:focus-visible {
+      outline: 2px solid white;
+    }
+    svg {
+      align-self: center;
+    }
+  }
+  button,
+  [data-locked] {
     display: inline-flex;
     align-items: baseline;
     gap: 5px;
@@ -166,7 +176,7 @@
     &:active {
       text-decoration: none;
     }
-    &:hover {
+    &:not([data-locked]):hover {
       background: rgb(255 255 255 / 14%);
     }
   }
@@ -237,13 +247,17 @@
 }
 .badges:not(:empty) {
   display: flex;
-  justify-content: flex-end;
+  grid-column: 2;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
   text-transform: uppercase;
-  flex: none;
-  margin-left: auto;
-}
-.surface > .badges:not(:empty) {
-  padding: 18px var(--inset) 0;
+  text-shadow: none;
+  > span {
+    background-image: linear-gradient(var(--page-background), var(--page-background));
+    background-blend-mode: soft-light;
+    font-weight: 600;
+  }
 }
 .sticky {
   display: flex;
@@ -285,6 +299,14 @@
 }
 .chips {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  .sort {
+    margin-inline-start: auto;
+    min-width: 0;
+    padding-inline: 8px;
+    color: var(--text-secondary);
+  }
   gap: 10px;
   padding: 12px 0;
   button[aria-pressed='true'] {
@@ -413,6 +435,7 @@
       grid-row: auto;
       align-self: center;
     }
+    .badges,
     .meta {
       grid-column: 1/-1;
     }
@@ -432,14 +455,10 @@
   }
   .stats {
     grid-column: 1/-1;
-    &:lang(en) {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      justify-items: start;
-    }
     margin-top: 14px;
-    gap: 4px 14px;
-    button {
+    gap: 4px 20px;
+    button,
+    [data-locked] {
       font-size: 13px;
       gap: 4px;
     }
@@ -456,6 +475,21 @@
   }
   .chips {
     padding-block: 10px;
+    gap: 6px;
+    button[aria-pressed] {
+      min-width: 0;
+      padding-inline: 10px;
+      font-size: 13px;
+    }
+    .sort {
+      height: 34px;
+      width: 34px;
+      padding: 0;
+    }
+    .sort > span:nth-child(2),
+    .sort > svg {
+      display: none;
+    }
   }
   .credits {
     grid-template-columns: minmax(0, 1fr);

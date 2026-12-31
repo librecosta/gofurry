@@ -85,13 +85,13 @@ func (r *communityRequest) valid() bool {
 			(r.Direction == "following" || r.Direction == "followers") &&
 			(r.Cursor == 0 && r.Stamp == nil || r.Cursor > 0 && r.Cursor <= 99999999 && r.Stamp != nil)
 	case "profile", "history":
-		return r.UID > 0 && (entity || r.Kind == "") && slices.Contains([]string{"", "reviews", "contributions"}, r.Tab)
+		return r.UID > 0 && slices.Contains([]string{"", "latest", "oldest", "popular"}, r.Sort) && (entity || r.Kind == "") && slices.Contains([]string{"", "reviews", "contributions"}, r.Tab)
 	case "search":
 		return entity && (r.Q != "" || r.Target != "")
 	case "summary", "reviews", "contributors":
 		return entity && r.Target != "" && slices.Contains([]string{"", "latest", "oldest", "popular"}, r.Sort)
 	case "preferences":
-		return r.Enabled != nil && slices.Contains([]string{"profile", "history", "credit", "likes", "show_contribution_history", "show_membership"}, r.Field)
+		return r.Enabled != nil && slices.Contains([]string{"profile", "history", "credit", "likes", "show_contribution_history", "show_membership", "show_following", "show_followers"}, r.Field)
 	case "credit":
 		return r.ID != "" && r.Credit != nil
 	case "save":
@@ -181,7 +181,7 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 					return nil, fiber.ErrNotFound
 				}
 			} else if r.Action == "profile" {
-				value, e = q.PublicProfile(ctx, dbgen.PublicProfileParams{Viewer: id, AvatarBase: base, Uid: r.UID, Tab: r.Tab, Kind: r.Kind, Lang: r.Locale, SkipRows: int32(r.Page * 12)})
+				value, e = q.PublicProfile(ctx, dbgen.PublicProfileParams{Viewer: id, AvatarBase: base, Uid: r.UID, Tab: r.Tab, Sort: r.Sort, Kind: r.Kind, Lang: r.Locale, SkipRows: int32(r.Page * 12)})
 				if e == pgx.ErrNoRows {
 					return nil, fiber.ErrNotFound
 				}
@@ -206,7 +206,7 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 			return jsontext.Value(value), ticketFailure(e)
 		}
 		visitor := s.ticketKey("ip", c.Get("X-GoFurry-Read-Client"))
-		if slices.Contains([]string{"summary", "contributors", "profile", "history", "reviews", "relations"}, r.Action) && c.Get("X-GoFurry-Session") == "" {
+		if slices.Contains([]string{"summary", "contributors", "profile", "history", "reviews"}, r.Action) && c.Get("X-GoFurry-Session") == "" {
 			ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
 			defer cancel()
 			tx, e := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
@@ -298,6 +298,15 @@ func changeFollow(ctx context.Context, q *dbgen.Queries, id uuid.UUID, uid int32
 	if follow {
 		if err = editable(ctx, q, id); err != nil {
 			return nil, err
+		}
+		// WithUser serializes writes on this actor's lifecycle row. Check
+		// after taking the lock, in the same transaction as insertion.
+		allowed, e := q.FollowCapacity(ctx, dbgen.FollowCapacityParams{Viewer: id, Uid: uid, Maximum: 5000})
+		if e != nil {
+			return nil, e
+		}
+		if !allowed.Bool {
+			return nil, fiber.NewError(409, "following_limit")
 		}
 		err = q.Follow(ctx, dbgen.FollowParams{Viewer: id, Uid: uid})
 	} else {

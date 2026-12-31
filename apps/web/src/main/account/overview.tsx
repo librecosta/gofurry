@@ -11,7 +11,7 @@ import { AccountUID } from '../../account/menu'
 import { Button, ButtonLink } from '../ui/actions'
 import { ErrorState, Skeleton } from '../ui/feedback'
 import { useCommunity, useRead, type Settings } from '../community/client'
-import { Relations, type Counts } from '../profile/relations'
+import { Relations, useFollowSync, type Counts } from '../profile/relations'
 import { MetricCards } from '../community/metrics'
 import { date, MembershipBadge } from './membership'
 import { StoragePanel } from './storage'
@@ -28,6 +28,7 @@ type Stats = Counts & {
 function Community() {
   const { locale, t } = useCommunity()
   const { data, error, reload } = useRead<Stats>({ action: 'overview' })
+  const notify = useFollowSync(reload)
   useReviewStatsRefresh(reload)
   if (error || (data && (!data.reviews || !data.contributions || !data.tickets)))
     return (
@@ -89,7 +90,7 @@ function Community() {
           },
         ]}
       />
-      <Relations counts={data} />
+      <Relations notify={notify} counts={data} />
     </div>
   )
 }

@@ -72,7 +72,23 @@
     outline: 2px solid var(--focus-ring);
   }
 }
+.end {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  width: min(100%, 420px);
+  margin-block: 24px;
+  text-align: center;
+  &::before,
+  &::after {
+    content: '';
+    height: 1px;
+    flex: 1;
+    background: var(--divider);
+  }
+}
 .more {
+  grid-column: 1/-1;
   display: flex;
   align-items: center;
   justify-content: center;

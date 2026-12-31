@@ -12,7 +12,7 @@ export { styles as s }
 export type Kind = 'game' | 'site'
 export type Target = { kind: Kind; id: string; slug: string; name: string; image?: string; domain?: string }
 export type Author = { uid: number; name: string; avatar?: string; profile: boolean; tier: ProductTier | null }
-export type Settings = { show_contribution_history:boolean; show_membership:boolean; profile: boolean; history: boolean; credit: boolean; likes: boolean; limit?: string }
+export type Settings = { show_following:boolean; show_followers:boolean; show_contribution_history:boolean; show_membership:boolean; profile: boolean; history: boolean; credit: boolean; likes: boolean; limit?: string }
 export type Page<T> = { items: T[]; more: boolean }
 export type Detail = { kind: Kind; target: string }
 export const targetURL = (t: Target, lang: 'zh' | 'en') =>
@@ -63,6 +63,7 @@ export async function send<T>(
     const key = (await res.json().catch(() => null))?.error?.message
     if (!signal?.aborted) checkSessionFailure(session, res.status, key)
     const msg: Record<string, string[]> = {
+      following_limit: ['已达到关注上限（5000 人）', 'You can follow up to 5,000 people.'],
       support_active: [
         '最多同时处理 5 份投稿，请先完成或撤回一份。',
         'Finish or withdraw one of your five active submissions first.',
