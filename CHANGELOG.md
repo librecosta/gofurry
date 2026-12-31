@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-- Separate public caches from authentication, rate limits and pending share statistics. Configure Valkey Cache and State before switching API images. PostgreSQL schemas and grants are unchanged.
+- Group directory filters and collection rules, expand homepage selections and restore recent discoveries. Start reuses weather data and loads core controls earlier.
+- Add submissions, attributed corrections, reviews, the message center, account workspaces, public profiles and privacy-aware follows. Reuse review editing on game and site pages.
+- Add product status, versioned restrictions, reports and appeals. Check legacy community limits before migration 202612310031. Upgrade through 202612310034 and reapply grants before reopening writes.
+- Authorize avatar reads on the API, introduce profile covers and retire direct public access to the avatar bucket. Coordinate the Edge and gateway cutover with the Web release.
+- Bound community reads and evidence cleanup. Permit origin-only referrals for verified public destinations and keep private links protected.
+
+- Separate public caches from authentication, rate limits and pending share statistics. Configure Valkey Cache and State before switching API images. The Valkey switch itself does not change PostgreSQL schemas or grants.
 
 - Reuse safe Main route data and preload likely destinations. Allow edge caching for anonymous static responses.
 - Add manual SHA image publication for master and develop. Run browser regressions independently of release validation.

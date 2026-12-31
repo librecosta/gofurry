@@ -51,7 +51,7 @@ export function SiteIdentity({ summary, correction, display, locale, logo, categ
       </div>
       {(correction || (primary && visitAllowed)) && <div className={styles.visit}>
         {correction}
-        {primary && visitAllowed && <ButtonLink href={primary} target="_blank" aria-description={channel.newTab}
+        {primary && visitAllowed && <ButtonLink href={primary} target="_blank" referrerPolicy="strict-origin" aria-description={channel.newTab}
           onClick={outbound} onAuxClick={outbound}>{status === 'read_only' ? operating.visitArchive : channel.visit}<ArrowUpRightIcon size={16} aria-hidden /></ButtonLink>}
       </div>}
     </div>

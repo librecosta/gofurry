@@ -89,7 +89,7 @@ export function DistributionChannels({ profile, locale, market, selection }: Con
       const main = source === primary
       const state = !source.active ? m.historical : source.delisted ? (zh ? '已停止销售' : 'Delisted') : source.details?.type === 'demo' ? (zh ? '试玩' : 'Demo') : undefined
       const record = (event: MouseEvent<HTMLAnchorElement>) => gameOutbound(profile.public_id, source.interaction_key, event)
-      const visit = { target: '_blank',
+      const visit = { target: '_blank', referrerPolicy: 'strict-origin' as const,
         'aria-label': m.visit + ' ' + label, onClick: record, onAuxClick: record }
       return <li key={source.platform_code + '/' + source.external_key} data-primary={main || undefined}>
         <div className={styles.storeHeader}>

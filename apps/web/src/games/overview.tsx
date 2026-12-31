@@ -102,7 +102,7 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
       {home.resources.length > 0 && <section aria-labelledby="overview-resources">
         <SectionHeader id="overview-resources" title={labels.resources} variant="compact" />
         <div className={styles.resources}>
-          {home.resources.map((resource, index) => <MainLink key={index} variant="footer" externalIcon href={resource.url} target="_blank">{resource.name}</MainLink>)}
+          {home.resources.map((resource, index) => <MainLink key={index} variant="footer" externalIcon href={resource.url} target="_blank" referrerPolicy="strict-origin">{resource.name}</MainLink>)}
         </div>
       </section>}
     </aside>

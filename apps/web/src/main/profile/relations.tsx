@@ -197,6 +197,7 @@ function People({ uid, preview, direction, changed }: ListProps) {
           <>
             <Avatar
               size={44}
+              loading="lazy"
               avatar={
                 avatar
                   ? {

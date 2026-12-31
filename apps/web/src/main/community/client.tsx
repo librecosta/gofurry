@@ -211,7 +211,7 @@ export function AuthorLabel({ user, onVisit, children, className }: { user: Auth
   const { locale } = useCommunity()
   const label = (
     <span className={styles.identity}>
-      {user.avatar ? <img alt="" src={user.avatar} /> : <span aria-hidden>{Array.from(user.name)[0]}</span>}
+      {user.avatar ? <img alt="" loading="lazy" decoding="async" src={user.avatar} /> : <span aria-hidden>{Array.from(user.name)[0]}</span>}
       {user.name}
     </span>
   )

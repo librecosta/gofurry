@@ -94,9 +94,14 @@ policy in every channel, in server-rendered HTML and after hydration.
 | Unverified third-party links inside imported descriptions | Keep the importer’s restrictive sanitizer and referrer policy. |
 
 `noopener` prevents the destination from controlling the opening window.
-`noreferrer` also suppresses the Referer header. Keep the document's existing
-`no-referrer` policy and stricter private-page rules. An editorial link does
-not override the document policy to force attribution. Reuse [Main constants](../apps/web/src/external-links.tsx),
+`noreferrer` also suppresses the Referer header. Keep the document default
+`no-referrer`. Explicitly set `referrerPolicy="strict-origin"` on verified public
+SFW site destinations, official resources, release channels and event links.
+This permits the origin alone and suppresses HTTPS-to-HTTP downgrade referrals.
+Use the shared link controls so the confirmation link retains the policy and
+private mode can force `no-referrer`. Never opt in personal websites, ads,
+imported links, account or support pages, private shares or signed resources.
+Reuse [Main constants](../apps/web/src/external-links.tsx),
 [ExternalLink](../packages/browser/external-links.tsx), [commercial media](../apps/web/src/main/ui/linked-media.tsx)
 and [Showcase](../apps/web/src/games/game-showcase.tsx). Carry the same attributes
 through confirmation. Count a business click once on navigation. Cancellation

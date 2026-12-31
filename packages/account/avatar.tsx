@@ -20,15 +20,18 @@ export function AvatarFrame({ size, shape = 'circle', alt = '', className, child
   </span>
 }
 
-export function Avatar({ avatar, ...frame }: FrameProps & { avatar?: AvatarImages | null }) {
+export function Avatar({ avatar, loading, ...frame }: FrameProps & {
+  avatar?: AvatarImages | null
+  loading?: 'lazy' | 'eager'
+}) {
   const images = avatar?.small?.trim() && avatar.medium?.trim() && avatar.large?.trim() ? avatar : null
   return <AvatarFrame {...frame}>
-    {images ? <Photo key={JSON.stringify(images)} images={images} size={frame.size} />
+    {images ? <Photo key={JSON.stringify(images)} images={images} size={frame.size} loading={loading} />
       : <img alt="" src={amber} data-default="" />}
   </AvatarFrame>
 }
 
-function Photo({ images, size }: { images: AvatarImages; size: number }) {
+function Photo({ images, size, loading }: { images: AvatarImages; size: number; loading?: 'lazy' | 'eager' }) {
   const [state, setState] = useState<'loading' | 'loaded' | 'failed'>('loading')
   const image = useRef<HTMLImageElement>(null)
   useLayoutEffect(() => {
@@ -37,7 +40,7 @@ function Photo({ images, size }: { images: AvatarImages; size: number }) {
     if (node?.complete) setState(node.naturalWidth ? 'loaded' : 'failed')
   }, [])
   if (state === 'failed') return <img key="fallback" alt="" src={amber} data-default="" />
-  return <img ref={image} alt="" src={images.small} decoding="async" data-state={state}
+  return <img ref={image} alt="" src={images.small} loading={loading} decoding="async" data-state={state}
     sizes={size + 'px'} srcSet={`${images.small} 64w, ${images.medium} 256w, ${images.large} 512w`}
     onLoad={() => setState('loaded')} onError={() => setState('failed')} />
 }

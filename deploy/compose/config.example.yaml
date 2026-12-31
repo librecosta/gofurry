@@ -35,6 +35,7 @@ server:
 #     bucket: gofurry-user-public
 #     access_key_id: "<user-bucket-access-key>"
 #     secret_access_key: "<user-bucket-secret-key>"
+#     # Required environment identifier only. Keep the bucket and its aliases private.
 #     public_base_url: https://usercontent.gofurry.com
 logging:
   slow_request: 1s
