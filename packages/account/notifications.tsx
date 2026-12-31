@@ -8,6 +8,7 @@ type Locale = 'zh' | 'en'
 export type Official = { id: 'gofurry'; zh: string; en: string }
 export type Copy = { title: string; summary: string; html?: string }
 export type Notice = {
+  moderation?: boolean
   id: string
   number: number
   read: boolean
@@ -53,10 +54,8 @@ export function noticeText(n: Notice, locale: Locale): Copy {
 export const inboxPath = (l: Locale) => (l === 'zh' ? '/zh' : '') + '/messages'
 export function destination(n: Notice, l: Locale) {
   if (n.topic === 'community')
-    return (
-      accountPath(l, 'reviews') +
-      (n.community ? '?review=' + encodeURIComponent(n.community) : '')
-    )
+    return accountPath(l, 'reviews') + (n.community ? '?review=' + encodeURIComponent(n.community) : '')
+  if (n.moderation) return accountPath(l, 'security')
   if (n.topic === 'governance') return '/workspace/shares/'
   if (n.topic === 'ticket' && n.ticket) return accountPath(l, 'tickets', n.ticket)
   if (n.topic === 'storage') return '/workspace/settings/data/'

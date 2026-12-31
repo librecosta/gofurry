@@ -1,3 +1,4 @@
+import { Services } from '../community/services'
 import { CoverManager } from '../profile/manager'
 import { useCopy } from '../../use-copy'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
@@ -135,7 +136,12 @@ export function SettingsPanel({ profile = false }: { profile?: boolean }) {
       loaded ??
       (values && (
         <div className={s.public}>
-          <PublicLink uid={entry.profile!.uid} open={!!data?.profile} loading={!data} />
+          <PublicLink
+            uid={entry.profile!.uid}
+            open={!!data?.profile && entry.profile?.services?.main !== 'banned'}
+            loading={!data}
+          />
+          <Services profile />
           <CoverManager key={session} profile={entry.profile!} />
           <Toggle
             field="profile"

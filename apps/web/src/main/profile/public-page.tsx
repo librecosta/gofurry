@@ -1,10 +1,12 @@
+import { ReviewLock } from '../community/services'
+import { LockSimpleIcon } from '@phosphor-icons/react/dist/ssr/LockSimple'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Link, useRouterState, useNavigate } from '@tanstack/react-router'
 import { ScrollArea } from '../../../../workspace/src/ui/components/ScrollArea'
 import { s as community, kinds, targetURL, useCommunity, useRead, type Target } from '../community/client'
 import { Attitude, ReviewActions, ReviewText, type Review } from '../community/reviews'
 import { TargetImage } from '../community/target'
-import { useProfileRefresh, useReviewStatsRefresh } from '../community/visibility'
+import { useProfileRefresh, usePublicRefresh, useReviewStatsRefresh } from '../community/visibility'
 import { SortDescendingIcon } from '@phosphor-icons/react/dist/ssr/SortDescending'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { DropdownMenu, MenuRadioGroup, MenuRadioItem } from '../ui/overlays'
@@ -19,10 +21,10 @@ import s from './public.module.scss'
 
 type Written = Pick<
   Review,
-  'id' | 'created' | 'spoiler' | 'body' | 'positive' | 'liked' | 'mine' | 'likes'
+  'lock' | 'id' | 'created' | 'spoiler' | 'body' | 'positive' | 'liked' | 'mine' | 'likes'
 > & { target: Target }
 type Credit = { id: string; kind: keyof typeof kinds; accepted_at: string; targets: Target[] }
-type Feed = Identity & { base: string } & (
+type Feed = Identity & { banned?: boolean; base: string } & (
     | { tab: 'reviews'; total: number; items: Written[] }
     | { tab: 'contributions'; total: number; items: Credit[] }
     | { tab: null }
@@ -66,13 +68,19 @@ function Records({ data, preview }: { data: Feed; preview: boolean }) {
               <Entity target={item.target} base={data.base} />
               {date(item.created)}
             </div>
-            <Attitude positive={item.positive} />
-            <ReviewText review={item} collapsible />
-            <ReviewActions
-              preview={preview}
-              detail={{ kind: item.target.kind, target: item.target.id }}
-              review={item}
-            />
+            {item.lock ? (
+              <ReviewLock kind={item.lock} />
+            ) : (
+              <>
+                <Attitude positive={item.positive} />
+                <ReviewText review={item} collapsible />
+                <ReviewActions
+                  preview={preview}
+                  detail={{ kind: item.target.kind, target: item.target.id }}
+                  review={item}
+                />
+              </>
+            )}
           </article>
         ))}
       </div>
@@ -239,6 +247,7 @@ function Profile({ uid, location }: { uid: number; location: ReturnType<typeof u
     memory.clear()
     read.reload()
   }
+  usePublicRefresh(invalidate)
   useProfileRefresh(invalidate)
   useReviewStatsRefresh(invalidate)
   const data = read.data ?? read.previous
@@ -284,7 +293,7 @@ function Profile({ uid, location }: { uid: number; location: ReturnType<typeof u
   }
   useEffect(() => {
     const result = read.data
-    if (!result) return
+    if (!result || result.banned) return
     const params = new URLSearchParams(location.searchStr)
     const valid = result.tab !== 'reviews' && sort === 'popular' ? '' : sort
     if (
@@ -357,6 +366,15 @@ function Profile({ uid, location }: { uid: number; location: ReturnType<typeof u
                 action={<Button onClick={read.reload}>{t('重试', 'Retry')}</Button>}
               />
             )}
+          </div>
+        ) : data?.banned ? (
+          <div className={s.unavailable}>
+            <LockSimpleIcon size={32} aria-hidden />
+            <EmptyState
+              heading="h1"
+              title={t('该账号已被封禁', 'This account has been banned.')}
+              description={t('暂时无法查看该用户的主页。', 'This profile is currently unavailable.')}
+            />
           </div>
         ) : !data ? (
           loading

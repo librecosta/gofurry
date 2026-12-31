@@ -52,7 +52,7 @@ func (q *Queries) FollowCapacity(ctx context.Context, arg FollowCapacityParams) 
 const relationList = `-- name: RelationList :one
 WITH subject AS (
  SELECT $1::boolean AS manage, $2::uuid AS viewer,
-  NOT EXISTS(SELECT FROM community_limits WHERE person=$2 AND (until_at IS NULL OR until_at>now())) AS allowed,
+  service_status($2,'main')='active' AS allowed,
   u.id FROM users u LEFT JOIN community_preferences p ON p.owner=u.id
  WHERE ($1 AND u.id=$2) OR
   (NOT $1 AND $2 IS NOT NULL AND u.uid=$3
@@ -84,7 +84,7 @@ WITH subject AS (
  jsonb_build_object('uid',b.uid,'stamp',b.created_at)
  || CASE WHEN b.name IS NULL THEN '{}'::jsonb ELSE jsonb_build_object(
    'name',b.name,'avatar',nullif($7::text,'')||b.avatar_prefix||'64.webp',
-   'bio',left(split_part(d.bio,E'\n',1),100)) END
+   'bio',CASE WHEN NOT field_blocked(b.id,'bio',d.bio) THEN left(split_part(d.bio,E'\n',1),100) END) END
  || CASE WHEN s.viewer IS NULL THEN '{}'::jsonb ELSE jsonb_build_object(
    'following',outgoing.follower_id IS NOT NULL,
    'follows_you',b.name IS NOT NULL AND incoming.follower_id IS NOT NULL,

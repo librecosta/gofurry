@@ -394,7 +394,19 @@ function Receipt({
   )
 }
 
-function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: () => void }) {
+export function Composer({
+  auth,
+  ticket,
+  done,
+  appeal,
+  onBusy,
+}: {
+  auth: Auth
+  ticket?: Detail
+  done?: () => void
+  appeal?: number
+  onBusy?: (busy: boolean) => void
+}) {
   const { i, options } = useLabels()
   const [back] = useState(fromPage)
   const [type, choose] = useState('bug')
@@ -423,6 +435,7 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
     if (pending.current || images.pending.current) return
     const controller = new AbortController()
     pending.current = controller
+    onBusy?.(true)
     setBusy(true)
     fail('')
     try {
@@ -435,11 +448,30 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
         }
         ids.push(id)
       }
-      const payload = ticket
-        ? { action: 'reply', id: ticket.id, revision: ticket.revision, body, files: ids }
-        : { action: 'create', category: type, title, body, page, files: ids }
+      const payload = appeal
+        ? { action: 'service_appeal', revision: appeal, body, files: ids }
+        : ticket
+          ? { action: 'reply', id: ticket.id, revision: ticket.revision, body, files: ids }
+          : { action: 'create', category: type, title, body, page, files: ids }
       const intent = JSON.stringify(payload)
       if (intent !== last.current.intent) last.current = { intent, token: crypto.randomUUID() }
+      if (appeal) {
+        const locale = i ? 'en' : 'zh'
+        const { send } = await import('./community/client')
+        const res = await send<{ id: string }>(
+          locale,
+          auth.session,
+          { ...payload, token: last.current.token },
+          controller.signal,
+        )
+        if (!controller.signal.aborted) {
+          setBody('')
+          images.set([])
+          setReceipt({ id: res.id, number: 0 })
+          location.assign(accountPath(locale, 'tickets', res.id))
+        }
+        return
+      }
       const result = await ask<Pick<Ticket, 'id' | 'number'>>(
         auth,
         { ...payload, token: last.current.token },
@@ -458,9 +490,11 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
       if (!controller.signal.aborted) fail(explain(e, i))
     } finally {
       pending.current = null
+      onBusy?.(false)
       setBusy(false)
     }
   }
+  if (receipt && appeal) return <LoadingRegion label={i ? 'Loading' : '加载中'} />
   if (receipt) return <Receipt ticket={receipt} guest={auth.guest} back={back} />
   const size = Array.from(body).length
   return (
@@ -478,7 +512,7 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
         void images.add(e.dataTransfer.files)
       }}
     >
-      {!ticket && (
+      {!ticket && !appeal && (
         <>
           <div className={styles.pair}>
             <SelectField
@@ -508,7 +542,7 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
       <Textarea
         required
         label={ticket ? (i ? 'Add information' : '补充信息') : i ? 'Description' : '详细描述'}
-        description={size + ' / 5000'}
+        description={size + (appeal ? ' / 2000' : ' / 5000')}
         rows={ticket ? 4 : 7}
         disabled={busy}
         value={body}
@@ -526,9 +560,24 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
         <Button
           type="submit"
           loading={busy}
-          disabled={processing || size > 5000 || !body.trim() || (!ticket && !title.trim())}
+          disabled={
+            processing ||
+            size > (appeal ? 2000 : 5000) ||
+            !body.trim() ||
+            (!appeal && !ticket && !title.trim())
+          }
         >
-          {ticket ? (i ? 'Send reply' : '发送回复') : i ? 'Submit feedback' : '提交反馈'}
+          {appeal
+            ? i
+              ? 'Submit'
+              : '提交'
+            : ticket
+              ? i
+                ? 'Send reply'
+                : '发送回复'
+              : i
+                ? 'Submit feedback'
+                : '提交反馈'}
         </Button>
         {auth.guest && !ticket && (
           <small>

@@ -12,6 +12,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/librecosta/gofurry/services/api/internal/account"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/collection"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
@@ -22,6 +23,8 @@ import (
 )
 
 type Operations struct {
+	AvatarBase string
+	Accounts   *account.Service
 	Content    *maincache.Store
 	Tickets    *support.Service
 	Showcase   showcase.Service

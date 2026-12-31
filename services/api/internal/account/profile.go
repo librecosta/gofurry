@@ -91,13 +91,13 @@ func SaveProfile(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, id uuid.UUI
 	if !decode(c, &req) || (req.Bio == nil) == (req.Website == nil) {
 		return nil, fiber.NewError(400, "invalid_profile")
 	}
-	if err := editable(ctx, q, id); err != nil {
-		return nil, err
-	}
 	if req.Website != nil {
 		value, err := catalog.ProfileWebsite(*req.Website)
 		if err != nil {
 			return nil, fiber.NewError(400, "invalid_website")
+		}
+		if err = checkField(ctx, q, id, "website", value); err != nil {
+			return nil, err
 		}
 		if err = q.SaveWebsite(ctx, dbgen.SaveWebsiteParams{Owner: id, Address: value}); err != nil {
 			return nil, err
@@ -106,6 +106,9 @@ func SaveProfile(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, id uuid.UUI
 		text, ok := normalizeBio(*req.Bio)
 		if !ok {
 			return nil, fiber.NewError(400, "invalid_bio")
+		}
+		if e := checkField(ctx, q, id, "bio", text); e != nil {
+			return nil, e
 		}
 		if err := q.SaveBio(ctx, dbgen.SaveBioParams{Owner: id, Body: text}); err != nil {
 			return nil, err
@@ -154,8 +157,10 @@ func (s *Service) CoverChange(c fiber.Ctx, ctx context.Context, q *dbgen.Queries
 	} else if !decode(c, &req) || req.Revision == nil || *req.Revision < 0 {
 		return nil, invalid
 	}
-	if err := editable(ctx, q, id); err != nil {
-		return nil, err
+	if c.Method() != fiber.MethodDelete {
+		if err := editable(ctx, q, id); err != nil {
+			return nil, err
+		}
 	}
 	state, err := q.CoverState(ctx, id)
 	if err != nil {
@@ -189,6 +194,9 @@ func (s *Service) CoverChange(c fiber.Ctx, ctx context.Context, q *dbgen.Queries
 		}
 		if n != 1 {
 			return nil, conflict
+		}
+		if e = a.indexImage(ctx, q, id, "cover", prefix, true); e != nil {
+			return nil, e
 		}
 		layout, e := json.Marshal(req.Framing)
 		if e != nil {
@@ -240,6 +248,9 @@ func (s *Service) CoverChange(c fiber.Ctx, ctx context.Context, q *dbgen.Queries
 			}
 			layout, e := json.Marshal(req.Framing)
 			if e != nil {
+				return nil, e
+			}
+			if e = checkField(ctx, q, id, "cover", state.CurrentPrefix); e != nil {
 				return nil, e
 			}
 			err = q.ReframeCover(ctx, dbgen.ReframeCoverParams{Owner: id, Framing: layout})

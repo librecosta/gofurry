@@ -9,6 +9,9 @@ import { withRequestSignal } from '../../request-signal'
 import type { Locale } from '../../locale-path'
 
 export type Presentation = {
+  bio_hidden?: boolean
+  website_hidden?: boolean
+  restricted_cover?: string
   website: string | null
   bio: string | null
   joined: string

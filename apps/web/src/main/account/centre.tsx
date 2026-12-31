@@ -1,3 +1,4 @@
+import { Services } from '../community/services'
 import { IdentityDetails, date } from './membership'
 import { ProfileCard, type ProfileEdits } from './profile'
 import { useRef, useState } from 'react'
@@ -76,6 +77,7 @@ export function PersonalCentre(props: Props) {
     {state.kind === 'signed' && <>
       {(!part || part === 'profile' || part === 'overview') && <ProfileCard overview={part==='overview'} key={state.profile.uid} profile={state.profile} locale={locale} onRename={props.onRename}
         avatar={avatar} onAvatar={props.onAvatar} onRestore={() => ask('restore', avatar.current)} />}
+      {(part==='profile'||part==='security')&&<Services profile={part==='profile'}/>}
       {part === 'security' && <IdentityDetails profile={state.profile} locale={locale} />}
       {(!part||part==='security') && <div className={styles.actions}>
         <Button variant="secondary" onClick={event => ask('logout', event.currentTarget)}>{part ? (locale==='zh'?'退出 GoFurry':'Sign out of GoFurry') : m.logout}</Button>

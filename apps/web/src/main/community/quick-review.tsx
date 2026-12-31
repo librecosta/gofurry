@@ -1,3 +1,4 @@
+import { ServiceLink } from './services'
 import { useRef, useState } from 'react'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
@@ -13,7 +14,7 @@ import { ReviewForm, statuses, useReviewForm, type Review } from './reviews'
 import { TargetImage, TargetPicker, type SelectedTarget } from './target'
 
 export function QuickReview({ saved }: { saved: () => void }) {
-  const { t, session, zh } = useCommunity()
+  const { t, session, zh, main } = useCommunity()
   const { query } = useListLocation('reviews')
   const toast = useToast()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -61,6 +62,7 @@ export function QuickReview({ saved }: { saved: () => void }) {
     )
   }
 
+  if (main !== 'active') return <ServiceLink />
   return (
     <>
       <Button
@@ -177,7 +179,11 @@ export function QuickReview({ saved }: { saved: () => void }) {
                     {statuses[own.status][zh ? 0 : 1]} {own.reason}
                   </small>
                 )}
-                <ReviewForm quick form={form} detail={detail} cancel={() => change(close)} done={finish} />
+                {own?.status === 'banned' ? (
+                  <ServiceLink />
+                ) : (
+                  <ReviewForm quick form={form} detail={detail} cancel={() => change(close)} done={finish} />
+                )}
                 {form.error}
                 {form.conflict && (
                   <Button variant="secondary" onClick={() => change(reload)}>

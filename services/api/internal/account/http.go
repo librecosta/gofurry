@@ -154,6 +154,11 @@ func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction
 			}
 			return fiber.Map{"authenticated": false, "closure_at": a.CloseAt.Time.UTC(), "session_tag": tag}, nil
 		}
+		if name != "" || avatar != nil && !avatar.remove {
+			if err := editable(ctx, q, id); err != nil {
+				return nil, err
+			}
+		}
 		if avatar != nil {
 			u, err := q.LockAvatarUser(ctx, id)
 			if err != nil {
@@ -170,12 +175,26 @@ func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction
 			return nil, err
 		}
 		if name != "" {
+			if err = checkField(ctx, q, id, "name", name); err != nil {
+				return nil, err
+			}
 			u, err = rename(ctx, q, u, name)
 			if err != nil {
 				return nil, err
 			}
 		}
+		display, err := q.AccountDisplay(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if display.NameHidden {
+			u.DisplayName.Valid = false
+		}
+		if display.AvatarHidden {
+			u.AvatarPrefix.Valid = false
+		}
 		result := profile(u, time.Now())
+		result["services"] = display
 		result["identity_account_url"] = s.identityAccountURL
 		result["avatar"] = s.avatars.urls(u.AvatarPrefix)
 		result["session_tag"] = tag

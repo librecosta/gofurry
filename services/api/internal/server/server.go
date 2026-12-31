@@ -239,7 +239,10 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			s.initErr = err
 		}
 		if s.initErr == nil {
-			ops := &management.Operations{Content: content, Tickets: tickets, Pool: pool, Catalog: directory, Assets: objects, Harvest: collector, Showcase: gameShowcase}
+			ops := &management.Operations{Accounts: accounts, Content: content, Tickets: tickets, Pool: pool, Catalog: directory, Assets: objects, Harvest: collector, Showcase: gameShowcase}
+			if cfg.Avatars != nil {
+				ops.AvatarBase = cfg.Avatars.Storage.PublicBaseURL + "/"
+			}
 			s.Management = management.New(logger, cfg, s.Wallpapers, ops)
 			s.managementAddress = cfg.Management.Address
 		}

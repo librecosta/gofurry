@@ -10,6 +10,10 @@ export type Membership = {
 }
 
 export type Profile = {
+  services?: Record<'main' | 'workspace' | 'start', 'active' | 'frozen' | 'banned'> & {
+    avatar_hidden: boolean
+    name_hidden: boolean
+  }
   membership: Membership
   uid: number
   display_name: string | null

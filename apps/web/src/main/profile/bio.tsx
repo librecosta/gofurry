@@ -54,6 +54,7 @@ function ProfileField({
   const [composing, ime] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const toast = useToast()
+  const hidden = website ? data?.website_hidden : data?.bio_hidden
   const value = data?.[field] ?? ''
   const editLabel = website ? t('编辑个人网站', 'Edit website') : t('编辑简介', 'Edit bio')
   const label = website ? t('个人网站', 'Website') : t('个人简介', 'Bio')
@@ -125,7 +126,7 @@ function ProfileField({
             <Button
               size="compact"
               loading={busy}
-              disabled={busy || composing || !!problem || text === value}
+              disabled={busy || composing || !!problem || (!hidden && text === value)}
               onClick={async () => {
                 if (
                   await save((tag, signal) =>
@@ -152,7 +153,13 @@ function ProfileField({
         <LoadingRegion label={t('加载中', 'Loading')} />
       ) : (
         <>
-          {value ? <bdi className={s.bio}>{value}</bdi> : <small>{t('尚未填写', 'Not set')}</small>}
+          {hidden ? (
+            <small>{t('已限制，可更换或清空', 'Restricted. Replace or clear.')}</small>
+          ) : value ? (
+            <bdi className={s.bio}>{value}</bdi>
+          ) : (
+            <small>{t('尚未填写', 'Not set')}</small>
+          )}
           <Button
             ref={trigger}
             aria-label={editLabel}

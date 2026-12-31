@@ -20,36 +20,37 @@ import (
 )
 
 type communityRequest struct {
-	Source     string     `json:"source"`
-	Message    *uuid.UUID `json:"message"`
-	Direction  string     `json:"direction"`
-	Cursor     int64      `json:"cursor"`
-	Stamp      *time.Time `json:"stamp"`
-	Action     string     `json:"action"`
-	Tab        string     `json:"tab"`
-	Locale     string     `json:"locale"`
-	Kind       string     `json:"kind"`
-	ID         string     `json:"id"`
-	Target     string     `json:"target"`
-	UID        int32      `json:"uid"`
-	Page       int        `json:"page"`
-	Q          string     `json:"q"`
-	Sort       string     `json:"sort"`
-	Positive   *bool      `json:"positive"`
-	Liked      *bool      `json:"liked"`
-	Body       string     `json:"body"`
-	Spoiler    bool       `json:"spoiler"`
-	Revision   int64      `json:"revision"`
-	Credit     *bool      `json:"credit"`
-	Field      string     `json:"field"`
-	Enabled    *bool      `json:"enabled"`
-	Token      *uuid.UUID `json:"token"`
-	Identifier string     `json:"identifier"`
-	Name       string     `json:"name"`
-	Category   string     `json:"category"`
-	Rating     string     `json:"rating"`
-	Reference  string     `json:"reference"`
-	Title      string     `json:"title"`
+	Files      []uuid.UUID `json:"files,omitempty"`
+	Source     string      `json:"source"`
+	Message    *uuid.UUID  `json:"message"`
+	Direction  string      `json:"direction"`
+	Cursor     int64       `json:"cursor"`
+	Stamp      *time.Time  `json:"stamp"`
+	Action     string      `json:"action"`
+	Tab        string      `json:"tab"`
+	Locale     string      `json:"locale"`
+	Kind       string      `json:"kind"`
+	ID         string      `json:"id"`
+	Target     string      `json:"target"`
+	UID        int32       `json:"uid"`
+	Page       int         `json:"page"`
+	Q          string      `json:"q"`
+	Sort       string      `json:"sort"`
+	Positive   *bool       `json:"positive"`
+	Liked      *bool       `json:"liked"`
+	Body       string      `json:"body"`
+	Spoiler    bool        `json:"spoiler"`
+	Revision   int64       `json:"revision"`
+	Credit     *bool       `json:"credit"`
+	Field      string      `json:"field"`
+	Enabled    *bool       `json:"enabled"`
+	Token      *uuid.UUID  `json:"token"`
+	Identifier string      `json:"identifier"`
+	Name       string      `json:"name"`
+	Category   string      `json:"category"`
+	Rating     string      `json:"rating"`
+	Reference  string      `json:"reference"`
+	Title      string      `json:"title"`
 }
 
 func (r *communityRequest) valid() bool {
@@ -64,7 +65,7 @@ func (r *communityRequest) valid() bool {
 	}
 	entity := r.Kind == "site" || r.Kind == "game"
 	switch r.Action {
-	case "overview":
+	case "services", "overview":
 		return r.UID == 0
 	case "settings":
 		return true
@@ -98,6 +99,24 @@ func (r *communityRequest) valid() bool {
 		return entity && r.Target != "" && r.Positive != nil && (!r.Spoiler || r.Kind == "game" && r.Body != "")
 	case "like", "delete":
 		return entity && r.Target != "" && r.ID != "" && (r.Action != "like" || r.Liked != nil)
+	case "profile_report":
+		if r.UID <= 0 || !slices.Contains([]string{"avatar", "name", "cover", "bio", "website", "behavior"}, r.Field) || !slices.Contains([]string{"inappropriate", "harassment", "spam", "danger", "impersonation", "privacy", "other"}, r.Category) || utf8.RuneCountInString(r.Body) > 500 || r.Body == "" && (r.Field == "behavior" || r.Category == "other") {
+			return false
+		}
+		r.Title = "Profile report"
+		if r.Locale == "zh" {
+			r.Title = "用户举报"
+		}
+		if r.Body == "" {
+			r.Body = r.Title
+		}
+		return r.Token != nil && *r.Token != uuid.Nil()
+	case "service_appeal":
+		r.Title = "Service appeal"
+		if r.Locale == "zh" {
+			r.Title = "服务申诉"
+		}
+		return len(r.Files) <= 3 && r.Token != nil && *r.Token != uuid.Nil() && r.Revision > 0 && r.Body != ""
 	case "submit", "report":
 		return r.Token != nil && *r.Token != uuid.Nil() && r.Body != "" && r.ticket()
 	}
@@ -183,6 +202,13 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 			} else if r.Action == "profile" {
 				value, e = q.PublicProfile(ctx, dbgen.PublicProfileParams{Viewer: id, AvatarBase: base, Uid: r.UID, Tab: r.Tab, Sort: r.Sort, Kind: r.Kind, Lang: r.Locale, SkipRows: int32(r.Page * 12)})
 				if e == pgx.ErrNoRows {
+					banned, check := q.BannedPage(ctx, r.UID)
+					if check != nil {
+						return nil, check
+					}
+					if banned {
+						return fiber.Map{"banned": true}, nil
+					}
 					return nil, fiber.ErrNotFound
 				}
 			} else {
@@ -227,7 +253,7 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 		handler := s.WithRead
 		limit := 0
 		switch r.Action {
-		case "submit", "report":
+		case "submit", "report", "profile_report", "service_appeal":
 			limit = 15
 		case "save", "delete":
 			limit = 12
@@ -258,19 +284,56 @@ func (s *Service) Community(token, assets string) fiber.Handler {
 			case "follow", "unfollow":
 				return changeFollow(ctx, q, id, r.UID, r.Action == "follow")
 			case "preferences":
+				if *r.Enabled && r.Field != "likes" {
+					if e = editable(ctx, q, id); e != nil {
+						return nil, e
+					}
+				}
 				e = q.CommunitySettings(ctx, dbgen.CommunitySettingsParams{Owner: id, Field: r.Field, Enabled: *r.Enabled})
 			case "credit":
 				var n int64
+				if *r.Credit {
+					if e = editable(ctx, q, id); e != nil {
+						return nil, e
+					}
+				}
 				n, e = q.ContributionCredit(ctx, dbgen.ContributionCreditParams{Person: id, Ticket: r.ID, Credit: *r.Credit})
 				if n == 0 && e == nil {
 					return nil, fiber.ErrNotFound
 				}
-			case "submit", "report":
+			case "submit", "report", "profile_report", "service_appeal":
 				var addresses []string
 				if r.Action == "submit" && r.Kind == "site" {
 					addresses, _, _ = catalog.SiteSearchAddress(r.Identifier)
 				}
-				value, e = q.CommunitySubmit(ctx, dbgen.CommunitySubmitParams{Person: id, Addresses: addresses, RequestID: *r.Token, Locale: r.Locale, Network: base64.RawURLEncoding.EncodeToString(visitor), Entry: catalog.NewPublicID(), Payload: data})
+				if r.Action == "submit" {
+					if e = editable(ctx, q, id); e != nil {
+						return nil, e
+					}
+				}
+				entry := catalog.NewPublicID()
+				value, e = q.CommunitySubmit(ctx, dbgen.CommunitySubmitParams{Person: id, Addresses: addresses, RequestID: *r.Token, Locale: r.Locale, Network: base64.RawURLEncoding.EncodeToString(visitor), Entry: entry, Payload: data})
+				if e == nil && r.Action == "profile_report" && (r.Field == "avatar" || r.Field == "cover") {
+					var ticket struct {
+						ID string `json:"id"`
+					}
+					if err := json.Unmarshal(value, &ticket); err != nil {
+						return nil, err
+					}
+					if ticket.ID == entry {
+						img, err := q.ModerationImage(ctx, dbgen.ModerationImageParams{Uid: r.UID, Subject: r.Field})
+						if err != nil {
+							return nil, fiber.ErrConflict
+						}
+						preview, err := s.ProfilePreview(ctx, img)
+						if err != nil {
+							return nil, fiber.ErrServiceUnavailable
+						}
+						if n, err := q.StoreReportPreview(ctx, dbgen.StoreReportPreviewParams{Ticket: entry, Preview: preview, Version: img.Version}); err != nil || n != 1 {
+							return nil, fiber.ErrConflict
+						}
+					}
+				}
 			case "save", "delete", "like":
 				value, e = q.ReviewChange(ctx, dbgen.ReviewChangeParams{Person: id, Entry: catalog.NewPublicID(), Payload: data})
 			default:

@@ -111,6 +111,7 @@ export function GeneralFields(preferences: Settings & { className?: string }) {
 }
 
 type MenuProps = {
+  restricted?: boolean
   session?: string
   preferences: Settings
   name: string
@@ -121,7 +122,17 @@ type MenuProps = {
   onLogout: () => void
 }
 
-export function AccountMenu({ session, preferences, name, avatar, uid, href, pending, onLogout }: MenuProps) {
+export function AccountMenu({
+  restricted,
+  session,
+  preferences,
+  name,
+  avatar,
+  uid,
+  href,
+  pending,
+  onLogout,
+}: MenuProps) {
   const { locale } = preferences
   const text = accountText[locale]
   const shortcuts = useAccountShortcuts(locale, session)
@@ -191,8 +202,18 @@ export function AccountMenu({ session, preferences, name, avatar, uid, href, pen
         )}
       </div>
       <MenuSeparator />
-      <MenuLinkItem label={locale === 'zh' ? '帮助与反馈' : 'Help & feedback'} icon={<QuestionIcon />}
-        href={(locale === 'zh' ? '/zh' : '') + '/support?from=' + encodeURIComponent(location.pathname)} />
+      <MenuLinkItem
+        label={locale === 'zh' ? '帮助与反馈' : 'Help & feedback'}
+        icon={<QuestionIcon />}
+        href={(locale === 'zh' ? '/zh' : '') + '/support?from=' + encodeURIComponent(location.pathname)}
+      />
+      {restricted && (
+        <MenuLinkItem
+          label={locale === 'zh' ? 'Workspace 受限 · 查看状态' : 'Workspace restricted · View status'}
+          icon={<UserIcon />}
+          href={(locale === 'zh' ? '/zh' : '') + '/account/security'}
+        />
+      )}
       <MenuLinkItem label={text.account} icon={<UserIcon />} href={href} />
       <MenuLinkItem
         icon={<GearIcon />}
@@ -244,6 +265,7 @@ export function useAccountMenu({
         session={profile.session_tag}
         preferences={preferences}
         name={displayName(profile, locale)}
+        restricted={!!profile.services && profile.services.workspace !== 'active'}
         uid={profile.uid}
         avatar={profile.avatar}
         href={href}

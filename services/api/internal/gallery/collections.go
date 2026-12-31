@@ -185,7 +185,7 @@ func (u *Uploader) Collections(c fiber.Ctx, ctx context.Context, q *dbgen.Querie
 // one named object. A separate purpose binds an import to its output digest.
 func (u *Uploader) ShareDelivery(store *storage.Store, web string) {
 	key := u.key
-	if u.environment == "development" {
+	if u.environment == "development" && u.edgeBase == "" {
 		u.dev = store
 		key = []byte(web)
 	}

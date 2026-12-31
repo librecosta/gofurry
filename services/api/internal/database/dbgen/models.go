@@ -94,6 +94,13 @@ type AllocatedUid struct {
 	Uid int32 `json:"uid"`
 }
 
+type ArchivedCommunityLimit struct {
+	Person   uuid.UUID          `json:"person"`
+	Reason   string             `json:"reason"`
+	UntilAt  pgtype.Timestamptz `json:"until_at"`
+	Revision int64              `json:"revision"`
+}
+
 type AvatarUpload struct {
 	ID            uuid.UUID          `json:"id"`
 	UserID        uuid.UUID          `json:"user_id"`
@@ -144,18 +151,11 @@ type CollectionSource struct {
 type CommunityAuthor struct {
 	ID             uuid.UUID   `json:"id"`
 	Uid            int32       `json:"uid"`
-	Name           pgtype.Text `json:"name"`
-	AvatarPrefix   pgtype.Text `json:"avatar_prefix"`
+	Name           interface{} `json:"name"`
+	AvatarPrefix   interface{} `json:"avatar_prefix"`
 	MembershipTier interface{} `json:"membership_tier"`
 	Profile        bool        `json:"profile"`
 	History        bool        `json:"history"`
-}
-
-type CommunityLimit struct {
-	Person   uuid.UUID          `json:"person"`
-	Reason   string             `json:"reason"`
-	UntilAt  pgtype.Timestamptz `json:"until_at"`
-	Revision int64              `json:"revision"`
 }
 
 type CommunityPreference struct {
@@ -217,6 +217,31 @@ type CurrentGameAssetMigration struct {
 	Name          string             `json:"name"`
 	OriginalOrder pgtype.Int4        `json:"original_order"`
 	Highlight     pgtype.Bool        `json:"highlight"`
+}
+
+type CurrentRestriction struct {
+	ID          int64              `json:"id"`
+	Person      *uuid.UUID         `json:"person"`
+	Product     string             `json:"product"`
+	Subject     string             `json:"subject"`
+	ObjectKey   string             `json:"object_key"`
+	Version     string             `json:"version"`
+	Previous    string             `json:"previous"`
+	State       string             `json:"state"`
+	Code        string             `json:"code"`
+	Explanation string             `json:"explanation"`
+	Note        string             `json:"note"`
+	Actor       uuid.UUID          `json:"actor"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	Ticket      pgtype.Text        `json:"ticket"`
+}
+
+type EffectiveProduct struct {
+	Person   uuid.UUID   `json:"person"`
+	Product  string      `json:"product"`
+	Revision int64       `json:"revision"`
+	State    interface{} `json:"state"`
 }
 
 type GalleryAlbum struct {
@@ -1007,9 +1032,33 @@ type ManagementOperation struct {
 	OccurredAt pgtype.Timestamptz `json:"occurred_at"`
 }
 
+type ModerationEvent struct {
+	ID          int64              `json:"id"`
+	Person      *uuid.UUID         `json:"person"`
+	Product     string             `json:"product"`
+	Subject     string             `json:"subject"`
+	ObjectKey   string             `json:"object_key"`
+	Version     string             `json:"version"`
+	Previous    string             `json:"previous"`
+	State       string             `json:"state"`
+	Code        string             `json:"code"`
+	Explanation string             `json:"explanation"`
+	Note        string             `json:"note"`
+	Actor       uuid.UUID          `json:"actor"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	Ticket      pgtype.Text        `json:"ticket"`
+}
+
 type PriorTaxonomyCollectionMember struct {
 	CollectionID uuid.UUID `json:"collection_id"`
 	GameID       uuid.UUID `json:"game_id"`
+}
+
+type ProductStatus struct {
+	Person   uuid.UUID `json:"person"`
+	Product  string    `json:"product"`
+	Revision int64     `json:"revision"`
 }
 
 type ProfileDetail struct {
@@ -1026,10 +1075,26 @@ type ProfileDetail struct {
 	Website       pgtype.Text        `json:"website"`
 }
 
+type ProfileField struct {
+	Person    uuid.UUID   `json:"person"`
+	Uid       int32       `json:"uid"`
+	Subject   string      `json:"subject"`
+	Value     pgtype.Text `json:"value"`
+	ObjectKey string      `json:"object_key"`
+	Version   string      `json:"version"`
+	Revision  int64       `json:"revision"`
+	State     string      `json:"state"`
+}
+
 type ProfileFollow struct {
 	FollowerID  uuid.UUID          `json:"follower_id"`
 	FollowingID uuid.UUID          `json:"following_id"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type ProfileImageHash struct {
+	Prefix string `json:"prefix"`
+	Digest string `json:"digest"`
 }
 
 type ProfilePresentation struct {
@@ -1038,6 +1103,22 @@ type ProfilePresentation struct {
 	Profile      bool      `json:"profile"`
 	Presentation []byte    `json:"presentation"`
 	Revision     int64     `json:"revision"`
+}
+
+type ProfileReport struct {
+	Ticket      string             `json:"ticket"`
+	Person      *uuid.UUID         `json:"person"`
+	Subject     string             `json:"subject"`
+	Version     string             `json:"version"`
+	Snapshot    pgtype.Text        `json:"snapshot"`
+	Preview     []byte             `json:"preview"`
+	RetainUntil pgtype.Timestamptz `json:"retain_until"`
+}
+
+type ProfileValue struct {
+	Person  uuid.UUID   `json:"person"`
+	Subject string      `json:"subject"`
+	Value   pgtype.Text `json:"value"`
 }
 
 type PromotionImage struct {
@@ -1074,8 +1155,8 @@ type PublicGameEvent struct {
 type PublicRelationUser struct {
 	ID             uuid.UUID   `json:"id"`
 	Uid            int32       `json:"uid"`
-	Name           pgtype.Text `json:"name"`
-	AvatarPrefix   pgtype.Text `json:"avatar_prefix"`
+	Name           interface{} `json:"name"`
+	AvatarPrefix   interface{} `json:"avatar_prefix"`
 	MembershipTier interface{} `json:"membership_tier"`
 	Profile        bool        `json:"profile"`
 	History        bool        `json:"history"`
@@ -1139,6 +1220,11 @@ type ReviewReport struct {
 	Review   pgtype.Text `json:"review"`
 	Revision int64       `json:"revision"`
 	Excerpt  string      `json:"excerpt"`
+}
+
+type ServiceAppeal struct {
+	Ticket   string `json:"ticket"`
+	Decision int64  `json:"decision"`
 }
 
 type ShareCurrent struct {

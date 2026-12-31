@@ -112,3 +112,32 @@ func TestProfileFiltering(t *testing.T) {
 		}
 	}
 }
+
+func TestModerationInput(t *testing.T) {
+	token := uuid.NewV7()
+	for _, tc := range []struct {
+		field, category, body string
+		want                  bool
+	}{
+		{"bio", "spam", strings.Repeat("🐾", 500), true},
+		{"bio", "spam", strings.Repeat("🐾", 501), false},
+		{"avatar", "privacy", "", true},
+		{"website", "other", "  ", false},
+		{"behavior", "spam", "  ", false},
+		{"behavior", "danger", "details", true},
+		{"files", "privacy", "details", false},
+	} {
+		r := communityRequest{Action: "profile_report", UID: 12345678, Field: tc.field, Category: tc.category, Body: tc.body, Locale: "zh", Token: &token}
+		if r.valid() != tc.want {
+			t.Errorf("unexpected validation for %s/%s (%d bytes)", tc.field, tc.category, len(tc.body))
+		}
+	}
+	r := communityRequest{Action: "service_appeal", Locale: "en", Body: "Please review", Token: &token}
+	if r.valid() {
+		t.Fatal("missing decision")
+	}
+	r.Revision = 1
+	if !r.valid() {
+		t.Fatal("valid appeal")
+	}
+}

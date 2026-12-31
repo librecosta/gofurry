@@ -27,6 +27,9 @@ func (u *Uploader) edge() string {
 	if u.environment == "production" {
 		return "https://edge.gofurry.com"
 	}
+	if u.edgeBase != "" {
+		return u.edgeBase
+	}
 	return "https://edge-dev.gofurry.com"
 }
 

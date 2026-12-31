@@ -244,7 +244,7 @@ func (q *Queries) RestrictLink(ctx context.Context, arg RestrictLinkParams) (int
 
 const shareGate = `-- name: ShareGate :one
 SELECT id,owner,version,coalesce(password_hash,'')::text AS secret,
- CASE WHEN share_locked(owner,id,false) OR NOT EXISTS(
+ CASE WHEN service_status(owner,'workspace')<>'active' OR share_locked(owner,id,false) OR NOT EXISTS(
    SELECT FROM account_lifecycle WHERE id=s.owner AND state='active' AND close_at IS NULL)
    THEN 'restricted' ELSE phase END::text AS phase,expires,
  CASE WHEN password_hash IS NULL AND (NOT s.sync OR share_synced(s))

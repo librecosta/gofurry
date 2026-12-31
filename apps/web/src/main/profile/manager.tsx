@@ -1,3 +1,5 @@
+import { ReportProfile } from '../community/services'
+import { signIn } from '../../account/current'
 import { type ReactNode, lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr/PencilSimple'
@@ -61,8 +63,19 @@ function ProfileMenu({
   )
 }
 
-export function ProfileActions({ uid, name }: { uid: number; name: string }) {
-  const { t } = useCommunity()
+export function ProfileActions({
+  uid,
+  name,
+  available,
+}: {
+  uid: number
+  name: string
+  available?: string[]
+}) {
+  const { t, session } = useCommunity()
+  const [report, show] = useState(false)
+  if (report && available && session)
+    return <ReportProfile uid={uid} name={name} available={available} close={() => show(false)} />
   return (
     <ProfileMenu
       uid={uid}
@@ -72,7 +85,13 @@ export function ProfileActions({ uid, name }: { uid: number; name: string }) {
           <DotsThreeIcon />
         </IconButton>
       }
-    />
+    >
+      {available && (
+        <MenuItem tone="danger" onClick={() => (session ? show(true) : signIn())}>
+          {t('举报用户', 'Report user')}
+        </MenuItem>
+      )}
+    </ProfileMenu>
   )
 }
 
@@ -145,7 +164,7 @@ export function CoverManager({ profile, onChanged }: { profile: Profile; onChang
                 {upload}
               </Button>
             )}
-            {(onChanged || data.cover) && (
+            {(onChanged || data.cover || data.restricted_cover) && (
               <Menu
                 uid={profile.uid}
                 name={displayName(profile, locale)}
@@ -173,6 +192,11 @@ export function CoverManager({ profile, onChanged }: { profile: Profile; onChang
                       {upload}
                     </MenuItem>
                   </>
+                )}
+                {data.restricted_cover && (
+                  <MenuItem tone="danger" icon={<TrashIcon />} onClick={() => confirm(data)}>
+                    {removeLabel}
+                  </MenuItem>
                 )}
                 {data.cover && (
                   <>
@@ -254,7 +278,7 @@ export function CoverManager({ profile, onChanged }: { profile: Profile; onChang
               await save((tag, signal) =>
                 write<Presentation>(
                   tag,
-                  'me/cover/' + remove.cover!.asset + '/' + remove.revision,
+                  'me/cover/' + (remove.cover?.asset ?? remove.restricted_cover) + '/' + remove.revision,
                   'DELETE',
                   undefined,
                   signal,

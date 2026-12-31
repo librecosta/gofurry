@@ -73,7 +73,7 @@ export function ProfileCard({
       setBusy(false)
     }
   }
-  const select = profile.avatar ? undefined : () => input.current?.click()
+  const select = profile.avatar || profile.services?.avatar_hidden ? undefined : () => input.current?.click()
   const trigger = overview ? (
     <button type="button" aria-label={m.change} ref={avatar} className={styles.photo} onClick={select}>
       <Avatar size={96} avatar={profile.avatar} shape="soft-square" />
@@ -86,18 +86,19 @@ export function ProfileCard({
       {m.change}
     </Button>
   )
-  const photo = profile.avatar ? (
-    <DropdownMenu trigger={trigger} align="start">
-      <MenuItem icon={<ImageIcon />} onClick={() => input.current?.click()}>
-        {m.upload}
-      </MenuItem>
-      <MenuItem icon={<ArrowCounterClockwiseIcon />} onClick={onRestore}>
-        {m.restore}
-      </MenuItem>
-    </DropdownMenu>
-  ) : (
-    trigger
-  )
+  const photo =
+    profile.avatar || profile.services?.avatar_hidden ? (
+      <DropdownMenu trigger={trigger} align="start">
+        <MenuItem icon={<ImageIcon />} onClick={() => input.current?.click()}>
+          {m.upload}
+        </MenuItem>
+        <MenuItem icon={<ArrowCounterClockwiseIcon />} onClick={onRestore}>
+          {m.restore}
+        </MenuItem>
+      </DropdownMenu>
+    ) : (
+      trigger
+    )
   return (
     <>
       <input

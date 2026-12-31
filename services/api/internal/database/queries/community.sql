@@ -67,19 +67,19 @@ UPDATE submissions SET outcome='pending' WHERE outcome='revoked' AND ticket=(
 -- One visibility snapshot. Only the selected page needs text, media and like data.
 WITH person AS MATERIALIZED (
  SELECT a.id,a.history,coalesce(p.show_contribution_history,true) AS credits,
-        (d.presentation-'joined') || jsonb_build_object('website',details.website,
+        (d.presentation-'joined') || jsonb_build_object('website',CASE WHEN NOT field_blocked(a.id,'website',details.website) THEN details.website END,
          'show_following',coalesce(p.show_following,false),'show_followers',coalesce(p.show_followers,true),'joined',left(d.presentation->>'joined',7)) AS details
  FROM community_authors a JOIN profile_presentation d ON d.id=a.id
  LEFT JOIN profile_details details ON details.owner=a.id
  LEFT JOIN community_preferences p ON p.owner=a.id
  WHERE a.uid=sqlc.arg(uid) AND a.profile
 ), written AS MATERIALIZED (
- SELECT r.id,r.created_at,t.kind,t.public_id,
-   CASE WHEN sqlc.arg(sort)::text='popular' THEN
+ SELECT r.id,r.status,r.created_at,t.kind,t.public_id,
+   CASE WHEN sqlc.arg(sort)::text='popular' AND r.status='published' THEN
     (SELECT count(*) FROM review_likes l JOIN community_authors a ON a.id=l.person WHERE l.review=r.id) END AS popularity
  FROM person p JOIN community_reviews r ON r.author=p.id
  JOIN community_targets t ON t.public_id=coalesce(r.site,r.game) AND (t.kind='site')=(r.site IS NOT NULL)
- WHERE p.history AND r.status='published' AND r.body<>''
+ WHERE p.history AND r.status IN ('published','banned') AND r.body<>''
 ), credited AS MATERIALIZED (
  SELECT s.ticket,s.kind,s.accepted_at,array_agg(x ORDER BY x.public_id) AS targets
  FROM person p JOIN support_tickets t ON t.owner=p.id JOIN submissions s ON s.ticket=t.id
@@ -89,7 +89,7 @@ WITH person AS MATERIALIZED (
 ), counts AS (
  SELECT p.*, w.*, c.*
  FROM person p
- CROSS JOIN (SELECT count(*) AS reviews,count(*) FILTER(WHERE kind='site') AS site_reviews FROM written) w
+ CROSS JOIN (SELECT count(*) FILTER(WHERE status='published') AS reviews,count(*) FILTER(WHERE kind='site' AND status='published') AS site_reviews FROM written) w
  CROSS JOIN (SELECT count(*) AS contributions,count(*) FILTER(WHERE kind IN ('site','site_fix')) AS site_contributions FROM credited) c
 ), selected AS (
  SELECT c.*, CASE
@@ -108,7 +108,7 @@ SELECT (s.details || coalesce(profile_relationship(s.id,sqlc.narg(viewer)::uuid)
   || CASE WHEN s.credits THEN jsonb_build_object('contributions',s.contributions,'site_contributions',s.site_contributions) ELSE '{}'::jsonb END
   || CASE s.active
     WHEN 'reviews' THEN jsonb_build_object('total',(SELECT count(*) FROM filtered_reviews),'items',coalesce((
-      SELECT jsonb_agg((community_review_item(r,sqlc.narg(viewer)::uuid,sqlc.arg(avatar_base)::text)
+      SELECT jsonb_agg((public_review(r,sqlc.narg(viewer)::uuid,sqlc.arg(avatar_base)::text)
          -ARRAY['author','reason','status','revision']) ||
          jsonb_build_object('target',community_label(t,sqlc.arg(lang)::text,true))
          ORDER BY b.popularity DESC,CASE WHEN sqlc.arg(sort)::text='oldest' THEN b.created_at END,b.created_at DESC,b.id DESC)

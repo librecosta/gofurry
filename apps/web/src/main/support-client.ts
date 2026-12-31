@@ -20,6 +20,8 @@ export const reportReasons = {
 }
 export function ticketLabel(t: Ticket, i: number) {
   if (t.kind === 'submission') return i ? 'Submission' : '投稿'
+  if (t.kind === 'service_appeal') return i ? 'Service appeal' : '服务申诉'
+  if (t.kind === 'profile_report') return i ? 'Profile report' : '用户举报'
   if (t.kind === 'review') return i ? 'Review report' : '评测举报'
   if (t.kind === 'appeal') return i ? 'Appeal' : '申诉'
   if (t.kind === 'report')

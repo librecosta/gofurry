@@ -102,7 +102,7 @@ WITH visible AS NOT MATERIALIZED (
         AND ($5::bigint=0 OR e.number<$5)
     ORDER BY number DESC LIMIT $2::int+1
 ), items AS (
-    SELECT e.number,jsonb_build_object('id',e.id,'number',e.number,'topic',e.topic,'ticket',e.ticket,'community',e.community_ref,'priority',e.priority,'read',e.read_at IS NOT NULL,
+    SELECT e.number,jsonb_build_object('id',e.id,'number',e.number,'topic',e.topic,'moderation',coalesce(e.community_key LIKE 'moderation:%',false),'ticket',e.ticket,'community',e.community_ref,'priority',e.priority,'read',e.read_at IS NOT NULL,
         'published_at',e.published_at,'day',e.day_number,'resolved',e.resolved_at IS NOT NULL,
         'texts',CASE WHEN $3::uuid IS NOT NULL THEN e.texts ELSE
             coalesce((SELECT jsonb_object_agg(k,v-'html') FROM jsonb_each(e.texts) AS t(k,v)),'{}') END,

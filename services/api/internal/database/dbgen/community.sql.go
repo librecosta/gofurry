@@ -176,19 +176,19 @@ func (q *Queries) ContributionCredit(ctx context.Context, arg ContributionCredit
 const publicProfile = `-- name: PublicProfile :one
 WITH person AS MATERIALIZED (
  SELECT a.id,a.history,coalesce(p.show_contribution_history,true) AS credits,
-        (d.presentation-'joined') || jsonb_build_object('website',details.website,
+        (d.presentation-'joined') || jsonb_build_object('website',CASE WHEN NOT field_blocked(a.id,'website',details.website) THEN details.website END,
          'show_following',coalesce(p.show_following,false),'show_followers',coalesce(p.show_followers,true),'joined',left(d.presentation->>'joined',7)) AS details
  FROM community_authors a JOIN profile_presentation d ON d.id=a.id
  LEFT JOIN profile_details details ON details.owner=a.id
  LEFT JOIN community_preferences p ON p.owner=a.id
  WHERE a.uid=$6 AND a.profile
 ), written AS MATERIALIZED (
- SELECT r.id,r.created_at,t.kind,t.public_id,
-   CASE WHEN $4::text='popular' THEN
+ SELECT r.id,r.status,r.created_at,t.kind,t.public_id,
+   CASE WHEN $4::text='popular' AND r.status='published' THEN
     (SELECT count(*) FROM review_likes l JOIN community_authors a ON a.id=l.person WHERE l.review=r.id) END AS popularity
  FROM person p JOIN community_reviews r ON r.author=p.id
  JOIN community_targets t ON t.public_id=coalesce(r.site,r.game) AND (t.kind='site')=(r.site IS NOT NULL)
- WHERE p.history AND r.status='published' AND r.body<>''
+ WHERE p.history AND r.status IN ('published','banned') AND r.body<>''
 ), credited AS MATERIALIZED (
  SELECT s.ticket,s.kind,s.accepted_at,array_agg(x ORDER BY x.public_id) AS targets
  FROM person p JOIN support_tickets t ON t.owner=p.id JOIN submissions s ON s.ticket=t.id
@@ -198,7 +198,7 @@ WITH person AS MATERIALIZED (
 ), counts AS (
  SELECT p.id, p.history, p.credits, p.details, w.reviews, w.site_reviews, c.contributions, c.site_contributions
  FROM person p
- CROSS JOIN (SELECT count(*) AS reviews,count(*) FILTER(WHERE kind='site') AS site_reviews FROM written) w
+ CROSS JOIN (SELECT count(*) FILTER(WHERE status='published') AS reviews,count(*) FILTER(WHERE kind='site' AND status='published') AS site_reviews FROM written) w
  CROSS JOIN (SELECT count(*) AS contributions,count(*) FILTER(WHERE kind IN ('site','site_fix')) AS site_contributions FROM credited) c
 ), selected AS (
  SELECT c.id, c.history, c.credits, c.details, c.reviews, c.site_reviews, c.contributions, c.site_contributions, CASE
@@ -208,7 +208,7 @@ WITH person AS MATERIALIZED (
    WHEN c.credits THEN 'contributions' END AS active
  FROM counts c
 ), filtered_reviews AS (
- SELECT id, created_at, kind, public_id, popularity FROM written w WHERE $8::text='' OR w.kind=$8::text
+ SELECT id, status, created_at, kind, public_id, popularity FROM written w WHERE $8::text='' OR w.kind=$8::text
 ), filtered_credits AS (
  SELECT ticket, kind, accepted_at, targets FROM credited f WHERE $8::text='' OR f.kind IN ($8::text,$8::text||'_fix')
 )
@@ -217,11 +217,11 @@ SELECT (s.details || coalesce(profile_relationship(s.id,$1::uuid),'{}'::jsonb) |
   || CASE WHEN s.credits THEN jsonb_build_object('contributions',s.contributions,'site_contributions',s.site_contributions) ELSE '{}'::jsonb END
   || CASE s.active
     WHEN 'reviews' THEN jsonb_build_object('total',(SELECT count(*) FROM filtered_reviews),'items',coalesce((
-      SELECT jsonb_agg((community_review_item(r,$1::uuid,$2::text)
+      SELECT jsonb_agg((public_review(r,$1::uuid,$2::text)
          -ARRAY['author','reason','status','revision']) ||
          jsonb_build_object('target',community_label(t,$3::text,true))
          ORDER BY b.popularity DESC,CASE WHEN $4::text='oldest' THEN b.created_at END,b.created_at DESC,b.id DESC)
-      FROM (SELECT id, created_at, kind, public_id, popularity FROM filtered_reviews ORDER BY popularity DESC,CASE WHEN $4::text='oldest' THEN created_at END,created_at DESC,id DESC LIMIT 12 OFFSET $5::int) b
+      FROM (SELECT id, status, created_at, kind, public_id, popularity FROM filtered_reviews ORDER BY popularity DESC,CASE WHEN $4::text='oldest' THEN created_at END,created_at DESC,id DESC LIMIT 12 OFFSET $5::int) b
       JOIN community_reviews r ON r.id=b.id JOIN community_targets t ON t.public_id=b.public_id AND t.kind=b.kind
      ),'[]'))
     WHEN 'contributions' THEN jsonb_build_object('total',(SELECT count(*) FROM filtered_credits),'items',coalesce((

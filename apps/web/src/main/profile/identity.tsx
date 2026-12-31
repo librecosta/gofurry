@@ -122,7 +122,22 @@ export function ProfileHeader({
           {own && !preview ? (
             <CoverManager profile={profile} onChanged={refresh} />
           ) : (
-            <ProfileActions uid={author.uid} name={name} />
+            <ProfileActions
+              uid={author.uid}
+              name={name}
+              available={
+                own || preview
+                  ? undefined
+                  : ([
+                      author.avatar && 'avatar',
+                      author.name !== 'UID ' + author.uid && 'name',
+                      cover && 'cover',
+                      bio && 'bio',
+                      website && 'website',
+                      'behavior',
+                    ].filter(Boolean) as string[])
+              }
+            />
           )}
         </div>
         <div className={s.identity}>

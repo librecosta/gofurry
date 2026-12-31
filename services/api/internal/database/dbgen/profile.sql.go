@@ -65,18 +65,20 @@ func (q *Queries) ProfileLock(ctx context.Context, person uuid.UUID) error {
 }
 
 const profileRestricted = `-- name: ProfileRestricted :one
-SELECT EXISTS(SELECT FROM community_limits WHERE person=$1 AND (until_at IS NULL OR until_at>now()))
+SELECT (service_status($1,'main')<>'active')::boolean AS restricted
 `
 
-func (q *Queries) ProfileRestricted(ctx context.Context, person uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, profileRestricted, person)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+func (q *Queries) ProfileRestricted(ctx context.Context, who uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, profileRestricted, who)
+	var restricted bool
+	err := row.Scan(&restricted)
+	return restricted, err
 }
 
 const readPresentation = `-- name: ReadPresentation :one
-SELECT (p.presentation || jsonb_build_object('website',d.website,'revision',p.revision))::jsonb AS details
+SELECT (p.presentation || jsonb_build_object('bio_hidden',field_blocked(p.id,'bio',d.bio),'website_hidden',field_blocked(p.id,'website',d.website),
+ 'restricted_cover',CASE WHEN field_blocked(p.id,'cover',d.cover_prefix) THEN split_part(d.cover_prefix,'/',3) END,
+ 'website',CASE WHEN NOT field_blocked(p.id,'website',d.website) THEN d.website END,'revision',p.revision))::jsonb AS details
 FROM profile_presentation p LEFT JOIN profile_details d ON d.owner=p.id WHERE p.id=$1
 `
 
@@ -171,7 +173,7 @@ func (q *Queries) SaveWebsite(ctx context.Context, arg SaveWebsiteParams) error 
 
 const visibleCover = `-- name: VisibleCover :one
 SELECT d.cover_prefix FROM profile_details d JOIN community_authors a ON a.id=d.owner
- WHERE a.uid=$1 AND (CASE WHEN $2::uuid IS NULL THEN a.profile ELSE a.id=$2::uuid END) AND split_part(d.cover_prefix,'/',3)=$3::text
+ WHERE a.uid=$1 AND (CASE WHEN $2::uuid IS NULL THEN a.profile ELSE a.id=$2::uuid END) AND NOT field_blocked(d.owner,'cover',d.cover_prefix) AND split_part(d.cover_prefix,'/',3)=$3::text
 `
 
 type VisibleCoverParams struct {

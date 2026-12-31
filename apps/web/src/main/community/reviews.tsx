@@ -1,10 +1,11 @@
+import { ReviewLock, ServiceLink } from './services'
 import { signIn } from '../../account/current'
 import { accountPath } from '@gofurry/account/profile'
 import { useEffect, useState, useRef } from 'react'
 import { LoadingRegion, EmptyState, Spinner } from '../ui/feedback'
 import { Link, useLocation } from '@tanstack/react-router'
 import { Button } from '../ui/actions'
-import { useReviewRefresh } from './visibility'
+import { useReviewRefresh, usePublicRefresh } from './visibility'
 import { TargetImage } from './target'
 import { ThumbsUpIcon } from '@phosphor-icons/react/dist/ssr/ThumbsUp'
 import { ThumbsDownIcon } from '@phosphor-icons/react/dist/ssr/ThumbsDown'
@@ -29,12 +30,15 @@ import {
 
 type Summary = { yes: number; no: number; texts: number }
 export const statuses = {
+  banned: ['已封禁', 'Restricted'],
   pending: ['待审核', 'Pending'],
   hidden: ['已隐藏', 'Hidden'],
   rejected: ['未通过', 'Declined'],
   published: ['已发布', 'Published'],
 }
 export type Review = {
+  lock?: 'review' | 'account'
+  paused?: boolean
   id: string
   body: string
   positive: boolean
@@ -93,10 +97,11 @@ export function CommunityHeader({ kind, target, open }: { open: boolean } & Deta
 }
 export function Contributors({ kind, target }: Detail) {
   const { t } = useCommunity()
-  const { data } = useRead<Page<Author & { recommended: boolean; corrected: boolean }>>(
+  const { data, reload } = useRead<Page<Author & { recommended: boolean; corrected: boolean }>>(
     { action: 'contributors', kind, target },
     true,
   )
+  usePublicRefresh(reload)
   const [all, expand] = useState(false)
   if (!data?.items.length) return null
   return (
@@ -232,6 +237,16 @@ function Report({ id, cancel }: { id: string; cancel: () => void }) {
 
 function ReviewRow({ review: r, detail }: { review: Review; detail: Detail }) {
   const { t, locale } = useCommunity()
+  if (r.lock)
+    return (
+      <article id={'review-' + r.id} className={s.entry}>
+        <div className={s.spread}>
+          {r.author && <AuthorLabel user={r.author} />}
+          <time>{new Date(r.created).toLocaleString(locale)}</time>
+        </div>
+        <ReviewLock kind={r.lock} />
+      </article>
+    )
   return (
     <article id={'review-' + r.id} className={s.entry}>
       <div className={s.spread}>
@@ -440,14 +455,16 @@ export function Editor({
   done: () => void
 }) {
   const { t, session, zh } = useCommunity()
+  const restricted = useCommunity().main !== 'active' || own?.status === 'banned' || !!own?.paused
   const [editing, edit] = useState(!own)
   const [confirm, ask] = useState(false)
   const form = useReviewForm(own)
   const { run, error, busy } = form
   // Refresh open detail pages without replacing work in progress.
-  useReviewRefresh(!personal && session ? detail.target : undefined, () => {
+  function refresh() {
     if (!busy && !form.dirty && !confirm) done()
-  })
+  }
+  useReviewRefresh(!personal && session ? detail.target : undefined, refresh)
   if (!session)
     return (
       <>
@@ -473,7 +490,9 @@ export function Editor({
           )}
         </div>
       )}
-      {editing ? (
+      {restricted && !own ? (
+        <ServiceLink />
+      ) : editing && !restricted ? (
         <ReviewForm
           form={form}
           detail={detail}
@@ -510,9 +529,16 @@ export function Editor({
               )}
               {!confirm ? (
                 <>
-                  <Button variant="secondary" size="compact" onClick={() => edit(true)}>
-                    {t('编辑', 'Edit')}
-                  </Button>
+                  {restricted ? (
+                    <>
+                      {own.paused && <small>{t('账号已封禁，暂停展示', 'Hidden during account ban')}</small>}
+                      <ServiceLink review={own.status === 'banned' ? own.id : 'main'} />
+                    </>
+                  ) : (
+                    <Button variant="secondary" size="compact" onClick={() => edit(true)}>
+                      {t('编辑', 'Edit')}
+                    </Button>
+                  )}
                   <Button size="compact" className={s.remove} variant="ghost" onClick={() => ask(true)}>
                     {t('删除', 'Delete')}
                   </Button>
@@ -585,6 +611,13 @@ function Feed({ detail, focus }: { detail: Detail; focus: string }) {
     if (focus && firstLoaded) document.getElementById('review-' + focus)?.scrollIntoView({ block: 'center' })
   }, [focus, firstLoaded])
   const [initial, retain] = useState<List>()
+  usePublicRefresh(() => {
+    // Keep the owner editor mounted while replacing the public projection.
+    next(0)
+    keep([])
+    retain(value)
+    reload()
+  })
   const value = data ?? initial
   const rows = [...new Map([...previous, ...(data?.items ?? [])].map(r => [r.id, r])).values()]
   function reset() {

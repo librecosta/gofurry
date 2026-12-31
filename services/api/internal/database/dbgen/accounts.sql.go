@@ -371,7 +371,7 @@ func (q *Queries) RemoveUser(ctx context.Context, id uuid.UUID) error {
 
 const renameUser = `-- name: RenameUser :one
 UPDATE users SET display_name = $2, display_name_changed_at = clock_timestamp(), updated_at = clock_timestamp()
-WHERE id = $1 AND (display_name_changed_at IS NULL OR display_name_changed_at <= clock_timestamp() - interval '720 hours')
+WHERE id = $1 AND (field_blocked(id,'name',display_name) OR display_name_changed_at IS NULL OR display_name_changed_at <= clock_timestamp() - interval '720 hours')
 RETURNING id, uid, display_name, display_name_changed_at, created_at, updated_at, avatar_prefix, avatar_day, avatar_changes, membership_tier
 `
 

@@ -114,6 +114,9 @@ func (a *avatars) change(ctx context.Context, q *dbgen.Queries, u dbgen.User, op
 	}
 	prefix := fmt.Sprintf("%d/avatar/%s/", u.Uid, op.id)
 	if u.AvatarPrefix.Valid && u.AvatarPrefix.String == prefix {
+		if e := checkField(ctx, q, u.ID, "avatar", prefix); e != nil {
+			return nil, e
+		}
 		return fiber.Map{"avatar": a.urls(u.AvatarPrefix)}, nil
 	}
 	n, err := q.ConsumeAvatarUpload(ctx, dbgen.ConsumeAvatarUploadParams{ID: op.id, UserID: u.ID, ObjectPrefix: prefix, ConfirmBefore: timestamp(before)})
@@ -124,6 +127,9 @@ func (a *avatars) change(ctx context.Context, q *dbgen.Queries, u dbgen.User, op
 		return nil, errAvatarStale
 	}
 	if err := q.QueueAvatar(ctx, u.ID); err != nil {
+		return nil, err
+	}
+	if err = a.indexImage(ctx, q, u.ID, "avatar", prefix, true); err != nil {
 		return nil, err
 	}
 	updated, err := q.ConfirmAvatar(ctx, dbgen.ConfirmAvatarParams{ID: u.ID, AvatarPrefix: pgtype.Text{String: prefix, Valid: true}})

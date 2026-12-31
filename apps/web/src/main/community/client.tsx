@@ -28,6 +28,7 @@ export function useCommunity() {
     root: zh ? '/zh' : '',
     t: (cn: string, en: string) => (zh ? cn : en),
     session,
+    main: account?.entry.profile?.services?.main ?? 'active',
     mode: contentPreference,
     checking: account?.entry.checking,
   }

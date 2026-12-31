@@ -228,10 +228,24 @@ and operation. A State failure denies the write.
   removes likes. Edit with the original ID and current revision. The first
   20 written reviews load on tab selection. Only published ratings count.
   Show the rounded positive percentage from five ratings.
-- Review reports use dedicated `review` tickets. Moderation and interaction
-  limits are independent of account access and feedback. Like notices are
+- Review reports use dedicated `review` tickets and identify a revision.
+  Use `profile_report` for a visible profile field and `service_appeal` for
+  the current viewer’s own enforcement decision. Share appeals keep their
+  original contract. Like notices are
   optional and deduplicated per user and review. Staff decisions use the
   inbox. Submission outcomes use the original ticket notification.
+
+### Product access and content visibility
+
+`services` returns active restrictions and open appeals for the current user.
+`GET /api/v1/me` exposes effective product states. Product restrictions leave
+Identity, sessions, membership and the original privacy settings intact.
+Main freezes pause new interactions. Main bans also suspend public profiles,
+bylines and ratings. The text list can include non-interactive lock rows.
+Use the list's `more` or `total` for loading and the eligible rating counts
+for statistics. Workspace protects reads and withdrawals independently of Main.
+See the [implementation notes](community-p3-e3-bc-implementation.md) for scope,
+evidence retention, migration prerequisites and signed URL windows.
 
 ### Profile presentation
 

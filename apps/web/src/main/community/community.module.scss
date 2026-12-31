@@ -439,3 +439,15 @@
   border-radius: var(--radius-large);
   button { flex: none; }
 }
+
+.restricted {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px 12px;
+  border-radius: 12px;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-size: 14px;
+}

@@ -119,7 +119,7 @@ export function Overview({ photo }: { photo: ReactNode }) {
           <Navigate to={accountPath(locale, 'profile')} size="compact" variant="secondary">
             {t('编辑资料', 'Edit profile')}
           </Navigate>
-          {data?.profile ? (
+          {data?.profile && profile.services?.main !== 'banned' ? (
             <ButtonLink
               size="compact"
               variant="ghost"

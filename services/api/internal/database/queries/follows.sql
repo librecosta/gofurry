@@ -23,7 +23,7 @@ SELECT coalesce((SELECT profile_relationship(u.id,sqlc.arg(viewer)::uuid)
 -- before expanding edges. The stable cursor never contains a database key.
 WITH subject AS (
  SELECT sqlc.arg(manage)::boolean AS manage, sqlc.narg(viewer)::uuid AS viewer,
-  NOT EXISTS(SELECT FROM community_limits WHERE person=sqlc.narg(viewer) AND (until_at IS NULL OR until_at>now())) AS allowed,
+  service_status(sqlc.narg(viewer),'main')='active' AS allowed,
   u.id FROM users u LEFT JOIN community_preferences p ON p.owner=u.id
  WHERE (sqlc.arg(manage) AND u.id=sqlc.narg(viewer)) OR
   (NOT sqlc.arg(manage) AND sqlc.narg(viewer) IS NOT NULL AND u.uid=sqlc.arg(uid)
@@ -55,7 +55,7 @@ WITH subject AS (
  jsonb_build_object('uid',b.uid,'stamp',b.created_at)
  || CASE WHEN b.name IS NULL THEN '{}'::jsonb ELSE jsonb_build_object(
    'name',b.name,'avatar',nullif(sqlc.arg(avatar_base)::text,'')||b.avatar_prefix||'64.webp',
-   'bio',left(split_part(d.bio,E'\n',1),100)) END
+   'bio',CASE WHEN NOT field_blocked(b.id,'bio',d.bio) THEN left(split_part(d.bio,E'\n',1),100) END) END
  || CASE WHEN s.viewer IS NULL THEN '{}'::jsonb ELSE jsonb_build_object(
    'following',outgoing.follower_id IS NOT NULL,
    'follows_you',b.name IS NOT NULL AND incoming.follower_id IS NOT NULL,

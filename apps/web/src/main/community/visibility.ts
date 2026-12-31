@@ -41,3 +41,15 @@ function useRefresh(topic: string | undefined, reload: () => void) {
     }
   }, [topic])
 }
+
+// Management changes come from another origin and cannot use our browser channel.
+export function usePublicRefresh(reload: () => void) {
+  const refresh = useEffectEvent(reload)
+  useEffect(() => {
+    const visible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', visible)
+    return () => document.removeEventListener('visibilitychange', visible)
+  }, [])
+}
