@@ -3,15 +3,9 @@
 }
 
 .container {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
   border-block-end: 1px solid var(--divider);
   container-type: inline-size;
 }
-.actions { display: flex; flex: none; align-items: center; gap: var(--space-4); }
-.random { white-space: nowrap; }
 
 @mixin compact-channel-nav {
   --channel-nav-gap: var(--space-8);
@@ -26,8 +20,8 @@
   .container > nav { @include compact-channel-nav; }
 }
 
-@container (400px <= inline-size < 600px) {
-  .container:has(.actions) > nav { @include compact-channel-nav; }
+@container (400px <= inline-size < 520px) {
+  [data-channel='games'] .container > nav { @include compact-channel-nav; }
 }
 
 @supports not (container-type: inline-size) {

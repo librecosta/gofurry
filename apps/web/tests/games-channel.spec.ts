@@ -128,9 +128,12 @@ test('desktop search with IME, next page, and Back restoration', async ({ page, 
   await search.press('Enter')
   await expect(page).toHaveURL(/\/games\/directory\?q=Fox$/)
   const cards = page.locator('[data-game-id]')
-  await expect(cards).toHaveCount(32)
+  await expect(cards).toHaveCount(48)
+  const next = page.waitForRequest(request => request.url().includes('/api/v1/games/directory?'))
   await cards.last().scrollIntoViewIfNeeded()
-  await expect(cards).toHaveCount(37)
+  expect(new URL((await next).url()).searchParams.get('limit')).toBe('48')
+  await expect(cards).toHaveCount(53)
+  expect(new Set(await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-game-id')))).size).toBe(53)
   const current = page.url()
   const link = cards.last().getByRole('link')
   const name = await link.locator('strong').textContent()
@@ -140,7 +143,7 @@ test('desktop search with IME, next page, and Back restoration', async ({ page, 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name!)
   await page.goBack()
   await expect(page).toHaveURL(current)
-  await expect(cards).toHaveCount(37)
+  await expect(cards).toHaveCount(53)
   await expect(cards.last().getByRole('link').locator('strong')).toHaveText(name!)
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(Math.max(0, before - 16))
   await page.getByRole('button', { name: 'Preferences' }).click()
@@ -206,6 +209,7 @@ test('game discovery changes lanes locally and keeps the destination in sync', a
 test('overview links open the same fixed charts and search preserves positions', async ({ page, request }) => {
   await page.route('https://**', route => route.abort())
   await page.goto(sfw + '/games')
+  await expect(page.getByRole('button', { name: 'Random Game' })).toHaveCount(0)
   for (const view of ['players', 'discount', 'released', 'rising']) {
     const table = page.locator('table[data-view=' + view + ']')
     await table.scrollIntoViewIfNeeded()
@@ -214,6 +218,13 @@ test('overview links open the same fixed charts and search preserves positions',
     const data = await response.json()
     const ids = data.items.slice(0, 10).map((item: { public_id: string }) => item.public_id)
     await expect(table.locator('tbody tr')).toHaveCount(ids.length)
+    const aligned = await table.locator('tbody tr').evaluateAll(rows => rows.every((row, i) => {
+      const cover = row.querySelector('[data-ratio="game"]')!.getBoundingClientRect()
+      const name = row.querySelector('th a > span')!.getBoundingClientRect()
+      return cover.height === row.getBoundingClientRect().height && name.width > 0 &&
+        (!i || cover.top === rows[i - 1].querySelector('[data-ratio="game"]')!.getBoundingClientRect().bottom)
+    }))
+    expect(aligned).toBe(true)
     expect(await table.locator('tbody a').evaluateAll(links => links.map(link => link.getAttribute('href')!.split('/')[2]))).toEqual(ids)
     await expect(table.locator('thead a')).toHaveAttribute('href', '/games/rankings?view=' + view)
   }
@@ -245,6 +256,7 @@ test('directory tag roles move atomically and restore from history', async ({ pa
   const sidebar = page.getByRole('complementary', { name: '筛选条件' })
   const choice = (name: string) => sidebar.getByRole('radio', { name, exact: true })
   const chip = (name: string) => sidebar.getByRole('button', { name, exact: true })
+  await expect(sidebar.locator('details[open] summary')).toHaveText(['核心类型', '角色形态'])
   await expect(choice('任一')).toBeChecked()
   await expect(sidebar.getByRole('radiogroup', { name: '内容分级' })).toHaveCount(0)
   const requests: string[] = []
@@ -279,6 +291,25 @@ test('directory tag roles move atomically and restore from history', async ({ pa
   await expect(chip('解谜')).toHaveAttribute('data-match', 'none')
   await page.getByRole('button', { name: '清除筛选' }).click()
   await expect(page).toHaveURL(/\/games\/directory$/)
+})
+
+test('mobile game filters keep drafts local until applied', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(sfw + '/zh/games/directory')
+  const trigger = page.getByRole('button', { name: '筛选条件', exact: true })
+  const dialog = page.getByRole('dialog')
+  await trigger.click()
+  await expect(dialog.locator('details[open] summary')).toHaveText(['核心类型', '角色形态'])
+  const adventure = dialog.getByRole('button', { name: '冒险探索', exact: true })
+  await adventure.click()
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(page).toHaveURL(/games\/directory$/)
+  await trigger.click()
+  await expect(adventure).toHaveAttribute('data-match', 'none')
+  await adventure.click()
+  await dialog.getByRole('button', { name: '应用筛选' }).click()
+  await expect(page).toHaveURL(/\?tags=adventure$/)
+  await expect(dialog).toBeHidden()
 })
 
 test('directory ratings only narrow a confirmed scope and shared links retain their tags', async ({ request }) => {

@@ -4,4 +4,12 @@
   color: var(--text);
 }
 
+@media (min-width: 1024px) {
+  .content[data-kind='directory'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-block-size: 100%;
+  }
+}
+
 .missing { margin: 3rem max(1rem, 6vw); }

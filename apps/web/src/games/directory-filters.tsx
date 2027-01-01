@@ -58,8 +58,7 @@ function FilterGroup({ label, children }: { label: string; children: ReactNode }
 }
 
 function Disclosure({ title, count, initialOpen, children }: { title: string; count: number; initialOpen?: boolean; children: ReactNode }) {
-  const [openOnMount] = useState(initialOpen)
-  return <details className={styles.disclosure} open={openOnMount || undefined}>
+  return <details className={styles.disclosure} open={initialOpen}>
     <summary>{title}{count > 0 && <span className={styles.badge}>{count}</span>}<CaretDownIcon aria-hidden /></summary>
     <div className={styles.disclosureBody}>{children}</div>
   </details>
@@ -79,7 +78,7 @@ export function GameDirectoryFilters({ value, taxonomy, locale, onChange }: Filt
     <RatingFilter locale={locale} value={value.rating} onChange={rating => onChange({ rating })} />
     <TagFilters groups={taxonomy} locale={locale} value={terms} onChange={next => onChange(taxonomyPatch(next))}
       disclosure={props => <Disclosure {...props} />} />
-    <Disclosure title={m.business} count={businessCount} initialOpen={businessCount > 0}>
+    <Disclosure title={m.business} count={businessCount}>
       <FilterGroup label={copy.phase}><SegmentedControl label={copy.phase} value={value.phase ?? 'all'}
         choices={(['all', 'released', 'upcoming'] as const).map(key => ({ value: key, label: copy[key] }))}
         onChange={phase => onChange({ phase: phase === 'all' ? undefined : phase })} /></FilterGroup>
@@ -92,7 +91,7 @@ export function GameDirectoryFilters({ value, taxonomy, locale, onChange }: Filt
       }} />
       <PriceFilter value={value} locale={locale} onChange={onChange} />
     </Disclosure>
-    <Disclosure title={m.dates} count={datesCount} initialOpen={datesCount > 0}>
+    <Disclosure title={m.dates} count={datesCount}>
       {(['released', 'playable', 'planned'] as const).map(kind => <FilterGroup label={m[kind]} key={kind}>
         <RangeFields lower={value[`${kind}_from`] ?? ''} upper={value[`${kind}_to`] ?? ''} locale={locale}
           label={m[kind]} date onCommit={(low, high) => onChange({ [`${kind}_from`]: low, [`${kind}_to`]: high })} />

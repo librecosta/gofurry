@@ -17,6 +17,9 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 		var filters catalog.ChannelCriteria
 		market := defaultMarket
 		filters.Locale = "en"
+		if view == "directory" {
+			filters.Limit = catalog.GameDirectoryPageSize
+		}
 		seen := map[string]bool{}
 		invalid := false
 		c.Request().URI().QueryArgs().VisitAll(func(rawKey, rawValue []byte) {
@@ -132,19 +135,6 @@ func gameChannelTTL(view string, f catalog.ChannelCriteria) time.Duration {
 		return 10 * time.Minute
 	}
 	return maincache.Prices
-}
-
-func RandomGame(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {
-	return func(c fiber.Ctx) error {
-		args, ok := gameProfileParams(c, "locale", "exclude", "regions")
-		market, valid := market.WithRegions(args["regions"])
-		ok = ok && valid
-		if !ok {
-			return catalogResponse(c, nil, catalog.ErrInvalid)
-		}
-		data, err := service.RandomGame(c.Context(), market, profileLocale(args["locale"]), args["exclude"])
-		return navigationResponse(c, data, err)
-	}
 }
 
 func GameRankings(service *catalog.Service, market catalog.ChannelMarket, players bool) fiber.Handler {

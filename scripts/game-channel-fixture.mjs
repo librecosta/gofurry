@@ -12,7 +12,7 @@ WITH rows AS (
    CASE WHEN n IN (29,30) THEN 'draft' ELSE 'published' END,
    CASE WHEN n<>30 THEN statement_timestamp()-make_interval(hours=>n) END,
    CASE WHEN n<>30 THEN statement_timestamp()-make_interval(hours=>n) END,CASE WHEN n IN (29,30) THEN 'unreviewed' ELSE 'sfw' END
- FROM generate_series(0,38) n RETURNING id,public_id
+ FROM generate_series(0,54) n RETURNING id,public_id
 )
 INSERT INTO game_localizations (game_id,locale,name,summary)
 SELECT id,'en',CASE right(public_id,2)::int

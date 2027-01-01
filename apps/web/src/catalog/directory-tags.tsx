@@ -68,7 +68,7 @@ export function TagFilters({ groups, locale, value, onChange, disclosure }: {
       })}</div>
       return <div key={group.code}>{disclosure ? disclosure({ title: group.name, children,
         count: group.terms.filter(term => roleOf(value, term.code)).length,
-        initialOpen: ['genre', 'character', 'play-mode'].includes(group.code) }) : children}</div>
+        initialOpen: ['genre', 'character'].includes(group.code) }) : children}</div>
     })}
   </div>
 }

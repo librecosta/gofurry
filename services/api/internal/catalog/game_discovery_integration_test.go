@@ -513,12 +513,6 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	}) {
 		t.Fatalf("observed peak %+v", peak)
 	}
-	random, err := s.RandomGame(ctx, market, "en", full.PublicID)
-	ok(t, err)
-	if random.PublicID == full.PublicID || random.PublicID == hidden.PublicID {
-		t.Fatalf("invalid random candidate %+v", random)
-	}
-
 	t.Run("homepage fills each lane after excluding higher priority picks", func(t *testing.T) {
 		// The highest discounts belong to picks and recent releases. None of
 		// the first eight discounts may consume a slot in the offers grid.

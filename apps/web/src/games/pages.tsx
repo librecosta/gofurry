@@ -9,7 +9,7 @@ import styles from './games.module.scss'
 export function GameChannelPage({ page, children }: { page: Page; children: ReactNode }) {
   const m = text[page.locale]
   const router = useRouter()
-  return <div className={styles.content}>
+  return <div className={styles.content} data-kind={page.kind}>
     {page.state === 'ready' ? children : <ErrorState heading="h1" title={page.state === 'invalid' ? m.invalid : m.unavailable}
       action={page.state === 'invalid'
         ? <InternalLink variant="section" to={page.path}>{m.reset}</InternalLink>

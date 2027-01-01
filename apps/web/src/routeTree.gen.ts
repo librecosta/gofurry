@@ -55,7 +55,6 @@ import { Route as Char123LanguageChar125UsersUidRouteImport } from './routes/{-$
 import { Route as ApiV1AdvertisingInteractionsRouteImport } from './routes/api.v1.advertising.interactions'
 import { Route as ApiV1GamesCollectionsRouteImport } from './routes/api.v1.games.collections'
 import { Route as ApiV1GamesDirectoryRouteImport } from './routes/api.v1.games.directory'
-import { Route as ApiV1GamesRandomRouteImport } from './routes/api.v1.games.random'
 import { Route as ApiV1PreferencesContentRouteImport } from './routes/api.v1.preferences.content'
 import { Route as ApiV1SitesDirectoryRouteImport } from './routes/api.v1.sites.directory'
 import { Route as ApiV1SitesRandomRouteImport } from './routes/api.v1.sites.random'
@@ -339,11 +338,6 @@ const ApiV1GamesDirectoryRoute = ApiV1GamesDirectoryRouteImport.update({
   path: '/api/v1/games/directory',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiV1GamesRandomRoute = ApiV1GamesRandomRouteImport.update({
-  id: '/api/v1/games/random',
-  path: '/api/v1/games/random',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiV1PreferencesContentRoute = ApiV1PreferencesContentRouteImport.update({
   id: '/api/v1/preferences/content',
   path: '/api/v1/preferences/content',
@@ -517,7 +511,6 @@ export interface FileRoutesByFullPath {
   '/api/v1/advertising/interactions': typeof ApiV1AdvertisingInteractionsRoute
   '/api/v1/games/collections': typeof ApiV1GamesCollectionsRoute
   '/api/v1/games/directory': typeof ApiV1GamesDirectoryRoute
-  '/api/v1/games/random': typeof ApiV1GamesRandomRoute
   '/api/v1/preferences/content': typeof ApiV1PreferencesContentRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
@@ -586,7 +579,6 @@ export interface FileRoutesByTo {
   '/api/v1/advertising/interactions': typeof ApiV1AdvertisingInteractionsRoute
   '/api/v1/games/collections': typeof ApiV1GamesCollectionsRoute
   '/api/v1/games/directory': typeof ApiV1GamesDirectoryRoute
-  '/api/v1/games/random': typeof ApiV1GamesRandomRoute
   '/api/v1/preferences/content': typeof ApiV1PreferencesContentRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
@@ -658,7 +650,6 @@ export interface FileRoutesById {
   '/api/v1/advertising/interactions': typeof ApiV1AdvertisingInteractionsRoute
   '/api/v1/games/collections': typeof ApiV1GamesCollectionsRoute
   '/api/v1/games/directory': typeof ApiV1GamesDirectoryRoute
-  '/api/v1/games/random': typeof ApiV1GamesRandomRoute
   '/api/v1/preferences/content': typeof ApiV1PreferencesContentRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
@@ -731,7 +722,6 @@ export interface FileRouteTypes {
     | '/api/v1/advertising/interactions'
     | '/api/v1/games/collections'
     | '/api/v1/games/directory'
-    | '/api/v1/games/random'
     | '/api/v1/preferences/content'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
@@ -800,7 +790,6 @@ export interface FileRouteTypes {
     | '/api/v1/advertising/interactions'
     | '/api/v1/games/collections'
     | '/api/v1/games/directory'
-    | '/api/v1/games/random'
     | '/api/v1/preferences/content'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
@@ -871,7 +860,6 @@ export interface FileRouteTypes {
     | '/api/v1/advertising/interactions'
     | '/api/v1/games/collections'
     | '/api/v1/games/directory'
-    | '/api/v1/games/random'
     | '/api/v1/preferences/content'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
@@ -934,7 +922,6 @@ export interface RootRouteChildren {
   Char123LanguageChar125SupportIndexRoute: typeof Char123LanguageChar125SupportIndexRoute
   ApiV1GamesCollectionsRoute: typeof ApiV1GamesCollectionsRoute
   ApiV1GamesDirectoryRoute: typeof ApiV1GamesDirectoryRoute
-  ApiV1GamesRandomRoute: typeof ApiV1GamesRandomRoute
   ApiV1PreferencesContentRoute: typeof ApiV1PreferencesContentRoute
   ApiV1SitesDirectoryRoute: typeof ApiV1SitesDirectoryRoute
   ApiV1SitesRandomRoute: typeof ApiV1SitesRandomRoute
@@ -1279,13 +1266,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1GamesDirectoryRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/v1/games/random': {
-      id: '/api/v1/games/random'
-      path: '/api/v1/games/random'
-      fullPath: '/api/v1/games/random'
-      preLoaderRoute: typeof ApiV1GamesRandomRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/v1/preferences/content': {
       id: '/api/v1/preferences/content'
       path: '/api/v1/preferences/content'
@@ -1578,7 +1558,6 @@ const rootRouteChildren: RootRouteChildren = {
     Char123LanguageChar125SupportIndexRoute,
   ApiV1GamesCollectionsRoute: ApiV1GamesCollectionsRoute,
   ApiV1GamesDirectoryRoute: ApiV1GamesDirectoryRoute,
-  ApiV1GamesRandomRoute: ApiV1GamesRandomRoute,
   ApiV1PreferencesContentRoute: ApiV1PreferencesContentRoute,
   ApiV1SitesDirectoryRoute: ApiV1SitesDirectoryRoute,
   ApiV1SitesRandomRoute: ApiV1SitesRandomRoute,

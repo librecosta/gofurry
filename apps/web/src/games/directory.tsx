@@ -2,8 +2,7 @@ import { SelectedConditions } from '../catalog/directory-tags'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { usePreferences } from '../preferences'
-import { useAdDelivery } from '../advertising/delivery'
-import { Placement } from '../advertising/placement'
+import { SitePromotion } from '../navigation/site-promotion'
 import { DirectoryFilterHeader } from '../catalog/directory-filter-header'
 import { useDirectoryHistory, useDirectoryPages, useDirectoryRefresh } from '../catalog/use-directory-pages'
 import { Button } from '../main/ui/actions'
@@ -18,7 +17,8 @@ import { activeDirectoryFilters, clearDirectoryFilters, directoryLabels, GameDir
 import { GameCard } from './game-card'
 import type { Page } from './load'
 import { text } from './messages'
-import styles from './directory.module.scss'
+import styles from '../catalog/directory.module.scss'
+import games from './directory.module.scss'
 
 function cardPresentation(game: Game, sort?: string) {
   if (game.release_state === 'upcoming' && game.release && !['tba', 'unknown'].includes(game.release.precision)) return 'upcoming'
@@ -117,62 +117,61 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
   const filters = pending ?? criteria
   const chips = activeDirectoryFilters(filters, data.taxonomy, locale, store)
   const reset = () => commit(clearDirectoryFilters())
-  const ads = useAdDelivery(locale, 'games.directory')
   const sortOptions = sorts.map(value => ({ value, label: value === 'updated_desc' || value === 'discount_desc' ? m[value] : content[value] }))
   const selectedSort = criteria.sort ?? 'added_desc'
   return <div className={styles.directory}>
-    <h1 className={styles.title}>{content.directory}</h1>
-    <aside className={styles.sidebar} aria-label={m.filters}>
-      <div className={styles.advertisement} data-directory-ad>
-        <Placement items={ads} placement="games.directory" format="compact" tablet locale={locale} />
-      </div>
-      <div className={styles.sticky}>
+    <h1 className={styles.status}>{content.directory}</h1>
+    <aside className={`${styles.sidebar} ${games.scrollable}`} aria-label={m.filters}>
+      <div className={games.sticky}>
         <DirectoryFilterHeader locale={locale} active={chips.length > 0} onReset={reset} />
         <GameDirectoryFilters value={filters} taxonomy={data.taxonomy} locale={locale} onChange={commit} />
       </div>
     </aside>
-    <form role="search" action={path} onSubmit={submit} className={styles.search}>
-      {[...new URLSearchParams(criteriaQuery({ ...criteria, q: undefined, after: undefined }))].map(([name, value]) =>
-        <input key={name} type="hidden" name={name} value={value} />)}
-      <SearchField label={content.search} placeholder={m.searchHint} value={query} name="q" maxLength={100} autoComplete="off" hideLabel
-        onValueChange={search} clearLabel={locale === 'zh' ? '清除搜索' : 'Clear search'}
-        onCompositionStart={() => { setComposing(true); clearTimeout(debounce.current); listing.cancel() }}
-        onCompositionEnd={() => setComposing(false)} />
-    </form>
-    <section className={styles.results} aria-label={content.directory}>
-      <div ref={resultsStart} className={styles.resultsHeader}>
-        <div className={styles.filterTrigger}>
-          <GameDirectoryFilterDialog value={filters} taxonomy={data.taxonomy} locale={locale} onApply={commit} />
+    <div className={styles.listing}>
+      <SitePromotion locale={locale} placement="games.directory" />
+      <form role="search" action={path} onSubmit={submit} className={styles.search}>
+        {[...new URLSearchParams(criteriaQuery({ ...criteria, q: undefined, after: undefined }))].map(([name, value]) =>
+          <input key={name} type="hidden" name={name} value={value} />)}
+        <SearchField label={content.search} placeholder={m.searchHint} value={query} name="q" maxLength={100} autoComplete="off" hideLabel
+          onValueChange={search} clearLabel={locale === 'zh' ? '清除搜索' : 'Clear search'}
+          onCompositionStart={() => { setComposing(true); clearTimeout(debounce.current); listing.cancel() }}
+          onCompositionEnd={() => setComposing(false)} />
+      </form>
+      <section aria-label={content.directory}>
+        <div ref={resultsStart} className={styles.resultsHeader}>
+          <div className={styles.filterTrigger}>
+            <GameDirectoryFilterDialog value={filters} taxonomy={data.taxonomy} locale={locale} onApply={commit} />
+          </div>
+          <p className={styles.resultCount} aria-live="polite">{m.count(data.total)}</p>
+          <div className={styles.sort}>
+            <span aria-hidden>{content.order}</span>
+            <SelectField label={content.order} hideLabel size="compact" options={sortOptions} value={filters.sort ?? 'added_desc'}
+              onValueChange={sort => { if (sort) commit({ sort }) }} />
+          </div>
         </div>
-        <p className={styles.resultCount} aria-live="polite">{m.count(data.total)}</p>
-        <div className={styles.sort}>
-          <span aria-hidden>{content.order}</span>
-          <SelectField label={content.order} hideLabel size="compact" options={sortOptions} value={filters.sort ?? 'added_desc'}
-            onValueChange={sort => { if (sort) commit({ sort }) }} />
+        {chips.length > 0 && <div className={styles.selected}>
+          <SelectedConditions locale={locale}>
+            {chips.map(chip => <FilterChip key={chip.key} label={chip.label} palette={chip.palette} removeLabel={m.remove(chip.label)} onRemove={() => commit(chip.remove)} />)}
+          </SelectedConditions>
+          <Button variant="ghost" size="compact" onClick={reset}>{m.clear}</Button>
+        </div>}
+        <div aria-busy={listing.loading || changing || refreshing} onClickCapture={listing.rememberPosition}>
+          {listing.results.length ? <div className={`${styles.grid} ${games.cards}`}>{listing.results.map(game => <article key={game.public_id} data-game-id={game.public_id}>
+            <GameCard game={game} locale={locale} presentation={cardPresentation(game, selectedSort)} />
+          </article>)}</div> : <EmptyState heading="h3" title={content.emptyGames} />}
+          {listing.showSkeleton && <div className={styles.skeletonRow} aria-hidden>{[0, 1, 2].map(index => <div key={index} className={games.skeleton}>
+            <Skeleton className={games.coverSkeleton} /><Skeleton className={games.titleSkeleton} /><Skeleton className={games.metaSkeleton} />
+          </div>)}</div>}
         </div>
-      </div>
-      {chips.length > 0 && <div className={styles.selected}>
-        <SelectedConditions locale={locale}>
-          {chips.map(chip => <FilterChip key={chip.key} label={chip.label} palette={chip.palette} removeLabel={m.remove(chip.label)} onRemove={() => commit(chip.remove)} />)}
-        </SelectedConditions>
-        <Button variant="ghost" size="compact" onClick={reset}>{m.clear}</Button>
-      </div>}
-      <div aria-busy={listing.loading || changing || refreshing} onClickCapture={listing.rememberPosition}>
-        {listing.results.length ? <div className={styles.grid}>{listing.results.map(game => <article key={game.public_id} data-game-id={game.public_id}>
-          <GameCard game={game} locale={locale} presentation={cardPresentation(game, selectedSort)} />
-        </article>)}</div> : <EmptyState heading="h3" title={content.emptyGames} />}
-        {listing.showSkeleton && <div className={styles.skeletonRow} aria-hidden>{[0, 1, 2, 3].map(index => <div key={index} className={styles.skeleton}>
-          <Skeleton className={styles.coverSkeleton} /><Skeleton className={styles.titleSkeleton} /><Skeleton className={styles.metaSkeleton} />
-        </div>)}</div>}
-      </div>
-      {criteria.after && <Button variant="secondary" size="compact" onClick={() => commit({})}>{content.first}</Button>}
-      {listing.next && <div ref={listing.sentinel} className={styles.sentinel} aria-hidden />}
-      {listing.issue && <div className={styles.pageStatus}>
-        <p role="status">{listing.issue === 'stale' ? m.stale : m.loadFailed}</p>
-        {listing.issue === 'stale' ? <Button size="compact" variant="secondary" disabled={refreshing} onClick={() => void refreshResults()}>{m.refresh}</Button>
-          : <Button size="compact" variant="secondary" onClick={listing.loadMore}>{content.retry}</Button>}
-      </div>}
-      <span className={styles.status} role="status">{listing.loading ? m.loading : ''}</span>
-    </section>
+        {criteria.after && <Button variant="secondary" size="compact" onClick={() => commit({})}>{content.first}</Button>}
+        {listing.next && <div ref={listing.sentinel} className={styles.sentinel} aria-hidden />}
+        {listing.issue && <div className={styles.pageStatus}>
+          <p role="status">{listing.issue === 'stale' ? m.stale : m.loadFailed}</p>
+          {listing.issue === 'stale' ? <Button size="compact" variant="secondary" disabled={refreshing} onClick={() => void refreshResults()}>{m.refresh}</Button>
+            : <Button size="compact" variant="secondary" onClick={listing.loadMore}>{content.retry}</Button>}
+        </div>}
+        <span className={styles.status} role="status">{listing.loading ? m.loading : ''}</span>
+      </section>
+    </div>
   </div>
 }

@@ -50,7 +50,7 @@ export type CollectionSummary = Summary & { member_count: number; preview_games:
 export type CollectionList = List<CollectionSummary> & { total: number }
 export type TaxonomyGroup = EditorialLabel & { terms: EditorialLabel[] }
 export type Directory = List<Game> & { total: number; genre_options: EditorialLabel[]; taxonomy: TaxonomyGroup[] }
-export const directoryPageSize = 32
+export const directoryPageSize = 48
 export type Home = {
   recent: Game[]; upcoming: Game[]; released: Game[]; offers: Game[]; free: Game[]; trending: Game[]
   genres: EditorialLabel[]

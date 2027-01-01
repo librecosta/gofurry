@@ -27,29 +27,6 @@ func (s *Service) WithGameInteractions(enabled bool) *Service {
 	return s
 }
 
-func (s *Service) RandomGame(ctx context.Context, market ChannelMarket, locale, exclude string) (GameCard, error) {
-	if locale != "en" && locale != "zh" || exclude != "" && !ValidPublicID(exclude) {
-		return GameCard{}, ErrInvalid
-	}
-	if s.pool == nil {
-		return GameCard{}, ErrUnavailable
-	}
-	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
-	defer cancel()
-	country, _, egress := market.scope()
-	raw, err := database.PublicQueries(ctx, s.pool).RandomPublicGame(ctx, dbgen.RandomPublicGameParams{
-		Locale: locale, Language: steamLocale(locale), Country: country, Egress: egress, ExcludeID: exclude,
-	})
-	if err != nil {
-		return GameCard{}, classify(err)
-	}
-	game, err := s.decodeGameCard(raw)
-	if err == nil {
-		err = s.ReferencePrices(ctx, market, locale, []*GameCard{&game})
-	}
-	return game, err
-}
-
 type GameRankingFilter struct {
 	Locale, Sort, Market, After string
 	Limit                       int32

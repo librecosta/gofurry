@@ -126,9 +126,14 @@ func (c *ChannelCriteria) NormalizeTags() error {
 	return NormalizeTagSets(92, ValidEditorialCode, &c.Terms, &c.TagsAll, &c.TagsExclude)
 }
 
+const GameDirectoryPageSize = 48
+
 func (c *ChannelCriteria) normalize(kind string) error {
 	if c.Limit == 0 {
 		c.Limit = 24
+		if kind == "directory" {
+			c.Limit = GameDirectoryPageSize
+		}
 	}
 	if c.Limit < 1 || c.Limit > 48 || (c.Locale != "en" && c.Locale != "zh") || !validText(c.Keyword, 0, 100, false) ||
 		c.Tag != "" && (kind != "directory" || !ValidEditorialCode(c.Tag)) {

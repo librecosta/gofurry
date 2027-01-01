@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import type { Locale } from '../locale-path'
 import { entityPath } from '../catalog/public-path'
@@ -71,7 +72,9 @@ function RankingTable({ view, locale, rows, compact = false }: {
     <thead><tr>
       {!compact && <th scope="col" className={styles.rank}>{t.rank}</th>}
       <th scope="col" className={styles.name}>{compact
-        ? <InternalLink variant="section" to={rankingPath(locale)} search={{ view }}>{t[view]}</InternalLink> : t.game}</th>
+        ? <InternalLink variant="footer" to={rankingPath(locale)} search={{ view }}>
+          {t[view]} <ArrowRightIcon aria-hidden size="0.85em" />
+        </InternalLink> : t.game}</th>
       {fields.map(key => <th key={key} data-field={key} scope="col">{t[key]}</th>)}
     </tr></thead>
     <tbody>{rows.map(item => {

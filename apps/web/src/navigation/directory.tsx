@@ -20,7 +20,7 @@ import { categories, copy } from './messages'
 import { operatingCopy } from './site-operating'
 import type { OperatingFilter } from './contracts'
 import type { Page } from './load'
-import styles from './directory.module.scss'
+import styles from '../catalog/directory.module.scss'
 
 export function DirectoryPage({ page, data: initial }: { page: Page; data: Directory }) {
   const { locale, path } = page

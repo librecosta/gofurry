@@ -184,7 +184,7 @@ export function GameGenreSpecimen() {
   }))
 
   return <Specimen id="game-genres" title="Game genres and navigation"
-    description="Resize the browser to preview the compact Random Game action."
+    description="Preview the genre shortcuts and games channel navigation in both languages."
     usage={'<GenreLinks genres={genres} locale={locale} />'}
     sources={[[ 'Core genre palettes', 'games/genre-palette.ts' ], [ 'GenreLinks', 'games/genre-links.tsx' ], [ 'ChannelNavigation', 'main/channel-navigation.tsx' ]]}>
     <div className={styles.stage} lang={locale}>
