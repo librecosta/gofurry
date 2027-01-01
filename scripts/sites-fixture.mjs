@@ -42,6 +42,10 @@ WITH fixture AS MATERIALIZED (
 )
 UPDATE site_navigation_editorial
 SET featured_sites=ARRAY(SELECT public_id FROM fixture WHERE i<=4 ORDER BY i),revision=revision+1;
+INSERT INTO game_interaction_days(game_id,utc_day,detail_views,outbound_clicks)
+SELECT g.id,(now() AT TIME ZONE 'UTC')::date-d,20,2
+FROM (SELECT id FROM game_channel_public ORDER BY public_id LIMIT 8) g CROSS JOIN generate_series(0,1) d
+ON CONFLICT DO NOTHING;
 UPDATE homepage_editorial SET
  featured_sites=ARRAY(SELECT public_id FROM site_public_navigation WHERE discoverable ORDER BY public_id LIMIT 24),
  featured_games=ARRAY(SELECT public_id FROM game_channel_public ORDER BY public_id LIMIT 20),

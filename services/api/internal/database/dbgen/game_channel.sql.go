@@ -512,7 +512,7 @@ WITH settings AS (
  SELECT 'trending','',row_number() OVER (ORDER BY h.score DESC,g.public_id),g.id
  FROM (SELECT h.game_id,h.score FROM game_current_heat h JOIN game_channel_public g ON g.id=h.game_id
   WHERE NOT $5::boolean OR round(h.score::numeric/64000000)>0
-  ORDER BY h.score DESC,g.public_id LIMIT CASE WHEN $5::boolean THEN 5 ELSE 6 END) h JOIN game_channel_public g ON g.id=h.game_id
+  ORDER BY h.score DESC,g.public_id LIMIT 6) h JOIN game_channel_public g ON g.id=h.game_id
 )
 SELECT l.kind,l.slot::text AS slot,l.ranking,(game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,
  p.locale,f.genres,f.systems,f.release_state,f.release,

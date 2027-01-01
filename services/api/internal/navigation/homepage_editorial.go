@@ -23,7 +23,7 @@ func (s *Service) HomepageEditorial(ctx context.Context, locale string, market c
 		return HomepageEditorial{}, catalog.ErrInvalid
 	}
 	now := s.now().UTC()
-	out, err := maincache.Read(ctx, maincache.Policy{Scope: maincache.Home, Name: "discovery-v6", TTL: maincache.Prices}, []any{market, locale, now.Format(time.DateOnly)}, func(ctx context.Context) (HomepageEditorial, error) {
+	out, err := maincache.Read(ctx, maincache.Policy{Scope: maincache.Home, Name: "discovery-v7", TTL: maincache.Prices}, []any{market, locale, now.Format(time.DateOnly)}, func(ctx context.Context) (HomepageEditorial, error) {
 		maincache.LimitExpiry(ctx, now.Truncate(24*time.Hour).Add(24*time.Hour))
 		return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (HomepageEditorial, error) {
 			layout, err := q.ReadHomepageEditorial(ctx)

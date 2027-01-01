@@ -13,7 +13,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-8);
-  min-block-size: var(--control-compact);
+  min-block-size: 34px;
   border-radius: var(--radius-small);
   font-size: var(--type-ui-size);
   color: var(--text);

@@ -163,7 +163,7 @@ WITH featured AS (
   round(h.score::numeric / 64000000)::bigint AS heat_score
  FROM site_navigation_heat h JOIN site_public_navigation s ON s.id=h.site_id
  WHERE sqlc.arg(use_heat)::boolean AND s.discoverable AND (NOT sqlc.arg(homepage)::boolean OR round(h.score::numeric/64000000)>0)
- ORDER BY h.score DESC,s.public_id LIMIT CASE WHEN sqlc.arg(homepage)::boolean THEN 5 ELSE 6 END
+ ORDER BY h.score DESC,s.public_id LIMIT 6
 ), recent AS (
  SELECT s.id,row_number() OVER (ORDER BY s.first_published_at DESC NULLS LAST,s.public_id)::integer AS rank
  FROM site_public_navigation s WHERE NOT sqlc.arg(homepage)::boolean AND s.first_published_at IS NOT NULL AND s.discoverable

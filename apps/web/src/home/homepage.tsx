@@ -87,7 +87,7 @@ export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
         </div>}
       {!!editorial?.recent.length && <section className={styles.recent} aria-labelledby="homepage-recent">
         <h2 id="homepage-recent">{locale === 'zh' ? '最新收录' : 'Recently Added'}</h2>
-        <ul role="list">{editorial.recent.slice(0, 6).map(item => <li key={item.kind + item.public_id}>
+        <ul role="list">{editorial.recent.map(item => <li key={item.kind + item.public_id}>
           <Link className={styles.row} to={entityPath(item.kind, item.public_id, item.slug, locale)} preload={false}>
             <Tag palette={item.kind === 'games' ? 'violet' : 'blue'}>
               {item.kind === 'games' ? text.game : text.site}
