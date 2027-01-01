@@ -54,6 +54,14 @@
   .gauge { inset-inline-end: env(safe-area-inset-right); }
 }
 
+.gauge[data-home] {
+  inset-inline-end: auto;
+  inset-inline-start: calc(50% + var(--center-width) / 2);
+  .percent { right: auto; left: calc(100% + 8px); }
+  // Leave room for the track, the full percentage and a native scrollbar.
+  @media (max-width: 1359px) { display: none; }
+}
+
 .gauge[data-compact-edge] {
   inset-inline-end: env(safe-area-inset-right);
   inline-size: 24px;

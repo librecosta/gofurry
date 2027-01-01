@@ -258,7 +258,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       </main>
       {!workspace && <><GlobalFooter locale={locale} />
       <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
-        compactEdge={path === '/games/directory' || path === '/games/collections'} /></>}
+        home={channel === 'home'} compactEdge={path === '/games/directory' || path === '/games/collections'} /></>}
     </div>
     {((renewing && !legalPage) || unlock) && <Suspense fallback={null}>
       <ContentUnlockDialog locale={locale} acceptedBefore={Boolean(contentExpiresAt)} renewal={renewing}

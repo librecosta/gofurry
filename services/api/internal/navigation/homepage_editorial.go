@@ -23,7 +23,7 @@ func (s *Service) HomepageEditorial(ctx context.Context, locale string, market c
 		return HomepageEditorial{}, catalog.ErrInvalid
 	}
 	now := s.now().UTC()
-	out, err := maincache.Read(ctx, maincache.Policy{Scope: maincache.Home, Name: "discovery-v5", TTL: maincache.Prices}, []any{market, locale, now.Format(time.DateOnly)}, func(ctx context.Context) (HomepageEditorial, error) {
+	out, err := maincache.Read(ctx, maincache.Policy{Scope: maincache.Home, Name: "discovery-v6", TTL: maincache.Prices}, []any{market, locale, now.Format(time.DateOnly)}, func(ctx context.Context) (HomepageEditorial, error) {
 		maincache.LimitExpiry(ctx, now.Truncate(24*time.Hour).Add(24*time.Hour))
 		return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (HomepageEditorial, error) {
 			layout, err := q.ReadHomepageEditorial(ctx)
@@ -40,7 +40,7 @@ func (s *Service) HomepageEditorial(ctx context.Context, locale string, market c
 				if err := json.Unmarshal(row, &site); err != nil {
 					return out, err
 				}
-				out.FeaturedSites = append(out.FeaturedSites, s.homepageSite(site, locale, true))
+				out.FeaturedSites = append(out.FeaturedSites, s.homepageSite(site, locale))
 			}
 			out.Recent, err = q.HomepageRecent(ctx, locale)
 			if err != nil {
@@ -61,7 +61,7 @@ func (s *Service) HomepageEditorial(ctx context.Context, locale string, market c
 					if err := json.Unmarshal(row.Item, &site); err != nil {
 						return out, err
 					}
-					out.Trending = append(out.Trending, s.homepageSite(site, locale, false))
+					out.Trending = append(out.Trending, s.homepageSite(site, locale))
 				}
 			}
 			out.Games, err = catalog.New(s.pool).WithAssets(s.assets).ReadDiscovery(ctx, q, market, locale, append([]string{}, layout.FeaturedGames...))
@@ -84,7 +84,7 @@ func (s *Service) HomepageEditorial(ctx context.Context, locale string, market c
 	return out, err
 }
 
-func (s *Service) homepageSite(site cardProjection, locale string, featured bool) Card {
+func (s *Service) homepageSite(site cardProjection, locale string) Card {
 	card := s.project(site)
 	for _, text := range card.Localizations {
 		if text.Locale == locale {
@@ -92,10 +92,8 @@ func (s *Service) homepageSite(site cardProjection, locale string, featured bool
 			break
 		}
 	}
-	if !featured {
-		for i := range card.Localizations {
-			card.Localizations[i].Summary = ""
-		}
+	for i := range card.Localizations {
+		card.Localizations[i].Summary = ""
 	}
 	return card
 }

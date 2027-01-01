@@ -2,59 +2,27 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  > li { min-inline-size: 0; }
   display: grid;
-  gap: var(--space-8) var(--space-16);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-16);
+  @container (max-width: 303px) { grid-template-columns: minmax(0, 1fr); }
 }
 
 .siteLink {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--control-compact);
+  border-radius: var(--radius-small);
+  font-size: var(--type-ui-size);
   color: var(--text);
   text-decoration: none;
+
+  > span[lang] { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  &:hover { background: var(--surface); color: var(--link); }
+  &:active { background: var(--selected); }
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-12);
-  min-block-size: 100%;
-  padding: var(--space-4);
-  border-radius: var(--radius-large);
-  &:hover { background: var(--surface); }
 }
 
-.siteLogo.siteLogo {
-  inline-size: 56px;
-  block-size: 56px;
-  border-radius: var(--radius-large);
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-  img { padding: 0; }
-}
-
-.siteCopy {
-  min-inline-size: 0;
-  h3 {
-    margin: 0;
-    overflow-wrap: anywhere;
-    font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans);
-  }
-}
-
-.category, .summary { margin: 0; color: var(--text-secondary); }
-.category { font: var(--type-caption-weight) var(--type-caption-size)/var(--type-caption-line) var(--font-sans); }
-.summary {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
-}
-
-.toggle.toggle { display: none; }
-
-@media (max-width: 1119px) {
-  .siteList[data-expanded='false'] > li:nth-child(n+7) { display: none; }
-  .toggle.toggle {
-    display: flex;
-    inline-size: fit-content;
-    margin: var(--space-16) auto 0;
-  }
-}
+.siteLogo.siteLogo { inline-size: 24px; block-size: 24px; }

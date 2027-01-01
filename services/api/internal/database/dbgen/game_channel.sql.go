@@ -473,6 +473,7 @@ WITH settings AS (
 ), featured AS MATERIALIZED (
  SELECT g.id,w.position FROM unnest($7::text[]) WITH ORDINALITY w(public_id,position)
  JOIN game_channel_public g ON g.public_id=w.public_id
+ ORDER BY w.position LIMIT 16
 ), released AS MATERIALIZED (
  SELECT id,release_day,public_id FROM facts WHERE release_state='released'
  AND release_day BETWEEN (statement_timestamp() AT TIME ZONE 'UTC')::date-90 AND (statement_timestamp() AT TIME ZONE 'UTC')::date
