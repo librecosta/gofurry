@@ -47,7 +47,7 @@ export function SitesOverview({ page, home }: { page: Page; home: Home }) {
       </section>
       <RandomDiscovery key={locale + ':' + random.map(site => site.public_id).join(',')} initial={random} avoid={avoid} ctx={ctx} />
     </div>
-    <SitePromotion locale={locale} />
+    <SitePromotion locale={locale} placement="sites.overview" />
     <section aria-labelledby="sites-recent">
       <SectionHeader title={m.recent} id="sites-recent" variant="compact" action={{ href: latest, label: m.viewAll, internal: true }} />
       {home.recent.length ? <div className={styles.recentGrid}>

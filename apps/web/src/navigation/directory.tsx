@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { Placement } from '../advertising/placement'
+import { SitePromotion } from './site-promotion'
 import { usePreferences } from '../preferences'
-import { useAdDelivery } from '../advertising/delivery'
 import { DirectoryFilterHeader } from '../catalog/directory-filter-header'
 import { Button } from '../main/ui/actions'
 import { FilterChip } from '../main/ui/choices'
@@ -10,7 +9,7 @@ import { EmptyState } from '../main/ui/feedback'
 import { SearchField } from '../main/ui/fields'
 import { SelectField } from '../main/ui/picker-fields'
 import { useToast } from '../main/ui/toast'
-import { apiQuery, criteriaParams, criteriaQuery, decodeDirectory, directoryPageSize, directorySort, emptyCriteria, normalizeCriteria, normalizeKeyword, sorts, type Criteria, type Directory } from './data'
+import { apiQuery, criteriaParams, criteriaQuery, decodeDirectory, directorySort, emptyCriteria, normalizeCriteria, normalizeKeyword, sorts, type Criteria, type Directory } from './data'
 import { DirectoryCard, DirectoryCardSkeleton } from './directory-card'
 import { DirectoryFilterDialog, DirectoryFilters, directoryFilterCount, emptyDirectoryFilters, toggleFilter, type DirectoryFilterValues, type FilterDimension } from './directory-filters'
 import { siteLanguageName } from './site-language'
@@ -42,12 +41,12 @@ export function DirectoryPage({ page, data: initial }: { page: Page; data: Direc
   const resultCount = useRef<HTMLParagraphElement>(null)
   const pageStatus = useRef<HTMLDivElement>(null)
   const load = useCallback(async (cursor: string | undefined, signal: AbortSignal) => {
-    const response = await fetch('/api/v1/sites/directory?' + apiQuery({ ...criteria, sort: directorySort(criteria) }, locale, cursor, directoryPageSize), {
+    const response = await fetch('/api/v1/sites/directory?' + apiQuery({ ...criteria, sort: directorySort(criteria) }, locale, cursor), {
       signal, redirect: 'error', credentials: 'same-origin',
     })
     if (response.status === 400) return 'stale' as const
     if (!response.ok || response.headers.get('x-gofurry-content-mode') !== contentPreference) throw new Error()
-    return decodeDirectory(await response.json(), directoryPageSize)
+    return decodeDirectory(await response.json())
   }, [criteria, locale, contentPreference])
   const { data, refreshing, refresh } = useDirectoryRefresh(initial, async signal => {
     const batch = await load(undefined, signal)
@@ -136,75 +135,74 @@ export function DirectoryPage({ page, data: initial }: { page: Page; data: Direc
   const order = sorts.filter(sort => sort !== 'relevance' || criteria.q).map(value => ({ value, label: m[value] }))
   const ctx = { locale, interactions: data.interactions, tags: data.tag_registry }
   const sort = data.effective_sort
-  const ads = useAdDelivery(locale, 'sites.directory')
   const waiting = listing.loading || changing || refreshing
   const hasFilters = directoryFilterCount(filters) > 0
   const clearFilters = () => applyFilters(emptyDirectoryFilters)
 
   return <div className={styles.directory}>
-    <h1 className={styles.title}>{m.directory}</h1>
+    <h1 className={styles.status}>{m.directory}</h1>
     <aside className={styles.sidebar} aria-label={m.filters}>
-      <Placement items={ads} placement="sites.directory" format="compact" tablet locale={locale} />
-      <div className={styles.stickyFilters}>
-        <DirectoryFilterHeader locale={locale} active={hasFilters} onReset={clearFilters} />
-        <DirectoryFilters onPatch={patch => applyFilters({ ...filters, ...patch })} filters={filters} tags={data.tag_registry} locale={locale} onToggle={toggle} onOperating={changeOperating} />
-      </div>
+      <DirectoryFilterHeader locale={locale} active={hasFilters} onReset={clearFilters} />
+      <DirectoryFilters onPatch={patch => applyFilters({ ...filters, ...patch })} filters={filters} tags={data.tag_registry} locale={locale} onToggle={toggle} onOperating={changeOperating} />
     </aside>
-    <form role="search" action={path} onSubmit={submit} className={styles.search}>
-      {Object.entries(criteriaParams(criteria)).filter(([name, value]) => name !== 'q' && value).map(([name, value]) =>
-        <input key={name} type="hidden" name={name} value={value} />)}
-      <SearchField label={m.search} placeholder={m.placeholder} value={query} name="q" maxLength={siteQueryInputLimit} autoComplete="off" hideLabel
-        clearLabel={m.clearSearch} onValueChange={search}
-        onCompositionStart={() => { setComposing(true); clearTimeout(debounce.current); listing.cancel() }}
-        onCompositionEnd={() => setComposing(false)} />
-    </form>
-    <section className={styles.results} aria-label={m.directory}>
-      <div ref={resultsStart} className={styles.resultsHeader}>
-        <div className={styles.filterTrigger}>
-          <DirectoryFilterDialog filters={criteria} tags={data.tag_registry} locale={locale} onApply={applyFilters} />
+    <div className={styles.listing}>
+      <SitePromotion locale={locale} placement="sites.directory" />
+      <form role="search" action={path} onSubmit={submit} className={styles.search}>
+        {Object.entries(criteriaParams(criteria)).filter(([name, value]) => name !== 'q' && value).map(([name, value]) =>
+          <input key={name} type="hidden" name={name} value={value} />)}
+        <SearchField label={m.search} placeholder={m.placeholder} value={query} name="q" maxLength={siteQueryInputLimit} autoComplete="off" hideLabel
+          clearLabel={m.clearSearch} onValueChange={search}
+          onCompositionStart={() => { setComposing(true); clearTimeout(debounce.current); listing.cancel() }}
+          onCompositionEnd={() => setComposing(false)} />
+      </form>
+      <section aria-label={m.directory}>
+        <div ref={resultsStart} className={styles.resultsHeader}>
+          <div className={styles.filterTrigger}>
+            <DirectoryFilterDialog filters={criteria} tags={data.tag_registry} locale={locale} onApply={applyFilters} />
+          </div>
+          <p ref={resultCount} tabIndex={-1} className={styles.resultCount} aria-live="polite">{m.results(data.total)}</p>
+          <div className={styles.sort}>
+            <span aria-hidden>{m.sort}</span>
+            <SelectField label={m.sort} hideLabel size="compact" options={order} value={data.sort} onValueChange={value => {
+              const next = sorts.find(sort => sort === value)
+              if (next) commit({ ...(submitted.current?.criteria ?? criteria), q: query, sort: next })
+            }} />
+          </div>
         </div>
-        <p ref={resultCount} tabIndex={-1} className={styles.resultCount} aria-live="polite">{m.results(data.total)}</p>
-        <div className={styles.sort}>
-          <span aria-hidden>{m.sort}</span>
-          <SelectField label={m.sort} hideLabel size="compact" options={order} value={data.sort} onValueChange={value => {
-            const next = sorts.find(sort => sort === value)
-            if (next) commit({ ...(submitted.current?.criteria ?? criteria), q: query, sort: next })
-          }} />
-        </div>
-      </div>
-      {hasFilters && <div className={styles.selected}>
-        <SelectedConditions locale={locale}>
-          {chips.map(({ dimension, code, label }) => <FilterChip key={dimension + code} label={label} removeLabel={m.remove(label)}
-            onRemove={() => toggle(dimension, code)} />)}
-          {filters.rating && <FilterChip label={filters.rating.toUpperCase()} removeLabel={m.remove(filters.rating.toUpperCase())}
-            onRemove={() => applyFilters({ ...filters, rating: undefined })} />}
-          {filters.operating_status && <FilterChip label={operatingCopy[locale][filters.operating_status]}
-            removeLabel={m.remove(operatingCopy[locale][filters.operating_status])} onRemove={() => changeOperating()} />}
-        </SelectedConditions>
-        <Button variant="ghost" size="compact" onClick={clearFilters}>{m.clear}</Button>
-      </div>}
-      {data.sort === 'heat_7d' && sort === 'published_desc' && <p className={styles.notice} role="status">{m.fallback}</p>}
-      <div aria-busy={waiting} onClickCapture={listing.rememberPosition}>
-        {listing.results.length ? <div className={styles.grid}>{listing.results.map(site =>
-          <DirectoryCard key={site.public_id} site={site} ctx={ctx} sort={sort} />)}</div>
-          : <EmptyState heading="h3" title={m.empty} description={m.emptyHint} />}
-        {listing.showSkeleton && <div className={styles.skeletonRow} aria-hidden>
-          {[0, 1, 2, 3].map(i => <DirectoryCardSkeleton key={i} showFact={sort === 'published_desc' || sort === 'heat_7d'} />)}
+        {hasFilters && <div className={styles.selected}>
+          <SelectedConditions locale={locale}>
+            {chips.map(({ dimension, code, label }) => <FilterChip key={dimension + code} label={label} removeLabel={m.remove(label)}
+              onRemove={() => toggle(dimension, code)} />)}
+            {filters.rating && <FilterChip label={filters.rating.toUpperCase()} removeLabel={m.remove(filters.rating.toUpperCase())}
+              onRemove={() => applyFilters({ ...filters, rating: undefined })} />}
+            {filters.operating_status && <FilterChip label={operatingCopy[locale][filters.operating_status]}
+              removeLabel={m.remove(operatingCopy[locale][filters.operating_status])} onRemove={() => changeOperating()} />}
+          </SelectedConditions>
+          <Button variant="ghost" size="compact" onClick={clearFilters}>{m.clear}</Button>
         </div>}
-      </div>
-      {listing.next && <div ref={listing.sentinel} className={styles.sentinel} aria-hidden />}
-      <div ref={pageStatus} tabIndex={-1} className={styles.pageStatus}>
-        {listing.issue && <>
-          <p role="status">{listing.issue === 'stale' ? m.stale : m.pageError}</p>
-          {listing.issue === 'stale'
-            ? <Button size="compact" variant="secondary" onClick={() => void refreshResults()} disabled={waiting}>{m.refresh}</Button>
-            : <Button size="compact" variant="secondary" onClick={() => {
-              pageStatus.current?.focus({ preventScroll: true })
-              listing.loadMore()
-            }} disabled={!canAppend}>{m.retry}</Button>}
-        </>}
-      </div>
-      <span className={styles.status} role="status">{listing.loading ? m.loading : ''}</span>
-    </section>
+        {data.sort === 'heat_7d' && sort === 'published_desc' && <p className={styles.notice} role="status">{m.fallback}</p>}
+        <div aria-busy={waiting} onClickCapture={listing.rememberPosition}>
+          {listing.results.length ? <div className={styles.grid}>{listing.results.map(site =>
+            <DirectoryCard key={site.public_id} site={site} ctx={ctx} sort={sort} />)}</div>
+            : <EmptyState heading="h3" title={m.empty} description={m.emptyHint} />}
+          {listing.showSkeleton && <div className={styles.skeletonRow} aria-hidden>
+            {[0, 1, 2].map(i => <DirectoryCardSkeleton key={i} showFact={sort === 'published_desc' || sort === 'heat_7d'} />)}
+          </div>}
+        </div>
+        {listing.next && <div ref={listing.sentinel} className={styles.sentinel} aria-hidden />}
+        <div ref={pageStatus} tabIndex={-1} className={styles.pageStatus}>
+          {listing.issue && <>
+            <p role="status">{listing.issue === 'stale' ? m.stale : m.pageError}</p>
+            {listing.issue === 'stale'
+              ? <Button size="compact" variant="secondary" onClick={() => void refreshResults()} disabled={waiting}>{m.refresh}</Button>
+              : <Button size="compact" variant="secondary" onClick={() => {
+                pageStatus.current?.focus({ preventScroll: true })
+                listing.loadMore()
+              }} disabled={!canAppend}>{m.retry}</Button>}
+          </>}
+        </div>
+        <span className={styles.status} role="status">{listing.loading ? m.loading : ''}</span>
+      </section>
+    </div>
   </div>
 }

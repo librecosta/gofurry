@@ -86,7 +86,8 @@ test('bilingual SSR, canonical URLs, ordered editorial layout and projected data
   const directoryResponse = await request.get(api + '/api/v1/sites/directory?locale=en')
   const directoryBytes = (await directoryResponse.body()).length
   const directory = await directoryResponse.json()
-  expect(directory.items).toHaveLength(24)
+  expect(directoryPageSize).toBe(48)
+  expect(directory.items).toHaveLength(directoryPageSize)
   expect(directory.sort).toBe('published_desc')
   expect(directory).not.toHaveProperty('language_registry')
   expect(directory.items.some((item: { cover_url?: string }) => item.cover_url)).toBeFalsy()
@@ -97,8 +98,11 @@ test('bilingual SSR, canonical URLs, ordered editorial layout and projected data
   expect(firstPage.next).toBeTruthy()
   const secondPage = await (await request.get(paged + '&cursor=' + firstPage.next)).json()
   expect(secondPage.items.length).toBeGreaterThan(0)
-  expect(secondPage.items.length).toBeLessThanOrEqual(directoryPageSize)
-  expect((await request.get(api + '/api/v1/sites/directory?locale=en&cursor=' + firstPage.next)).status()).toBe(400)
+  expect(secondPage.items).toHaveLength(firstPage.total - directoryPageSize)
+  expect(secondPage.total).toBe(firstPage.total)
+  expect(secondPage.next).toBeUndefined()
+  expect(new Set([...firstPage.items, ...secondPage.items].map(site => site.public_id)).size).toBe(firstPage.total)
+  expect((await request.get(api + '/api/v1/sites/directory?locale=en&page_size=24&cursor=' + firstPage.next)).status()).toBe(400)
   console.log(`Sites payload: discovery ${homeBytes} B, directory ${directoryBytes} B, two local API reads ${(performance.now() - start).toFixed(1)} ms`)
 })
 
@@ -146,6 +150,46 @@ test('discovery links, reviewed images, safe native visit and locale fallback', 
   await expect(page.getByRole('checkbox', { name: '作品展示', exact: true })).toBeChecked()
   await page.goto(preview + '/sites/directory?sort=heat_7d')
   await expect(page.getByRole('status').filter({ hasText: 'Weekly heat is unavailable.' })).toBeVisible()
+})
+
+test('Sites directory uses one centered listing and a 48-site batch across breakpoints', async ({ page, context }) => {
+  await assets(context)
+  await page.route('**/api/v1/advertising?*', route => route.fulfill({ json: [] }))
+  await page.goto(edge + '/sites/directory')
+  const main = page.locator('main')
+  const cards = main.locator('article[data-site-id]')
+  await expect(cards).toHaveCount(48)
+  await expect(main.locator('h1')).toHaveCSS('clip-path', 'inset(50%)')
+  await expect(main.locator('[data-promotion] + form[role="search"]')).toHaveCount(1)
+  await expect(page.locator('[data-variant="channel"]').locator('..')).toHaveCSS('border-bottom-width', '1px')
+  await expect(main.locator('aside')).toHaveCSS('border-inline-end-width', '1px')
+  for (const [width, columns] of [[1920, 3], [1024, 3], [820, 2], [390, 1], [320, 1]]) {
+    await page.setViewportSize({ width, height: 850 })
+    const bounds = await cards.evaluateAll(rows => rows.map(row => row.getBoundingClientRect().top))
+    expect(new Set(bounds).size).toBe(48 / columns)
+    expect((await main.locator(':scope > div').boundingBox())!.width).toBe(Math.min(width, 1200))
+    await expect(main.locator('aside')).toBeVisible({ visible: width >= 1024 })
+    await expect(main.getByRole('button', { name: 'Filters', exact: true })).toBeVisible({ visible: width < 1024 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+})
+
+test('Sites directory retains compact and tablet campaign delivery above search', async ({ page }) => {
+  await page.route('**/api/v1/advertising?*', route => {
+    const placement = new URL(route.request().url()).searchParams.get('placements')
+    return route.fulfill({ json: ['compact', 'wide'].map(format => ({
+      placement, campaign_id: 'campaign', creative_id: format, format, title: 'Directory ' + format,
+      target: 'https://example.org/', image: '/brand/gofurry-favicon.png',
+    })) })
+  })
+  await page.route('**/api/v1/advertising/interactions', route => route.fulfill({ status: 204 }))
+  await page.goto(edge + '/sites/directory')
+  const ad = page.locator('main [data-advertisement]')
+  for (const width of [1440, 768, 390]) {
+    await page.setViewportSize({ width, height: 850 })
+    await expect(ad).toContainText(width === 768 ? 'Directory wide' : 'Directory compact')
+    await expect(page.locator('[data-advertisement] + form[role="search"]')).toHaveCount(1)
+  }
 })
 
 test('directory appends each Public ID once and restores depth and scroll after detail', async ({ page, context }) => {
@@ -239,7 +283,7 @@ test('IME debounce, page failure, stale refresh and typing cancellation', async 
     await route.fulfill({ status: 503 })
   })
   await page.locator('[class*="sentinel"]').scrollIntoViewIfNeeded()
-  await expect(page.locator('[data-directory-skeleton]:visible')).toHaveCount(4)
+  await expect(page.locator('[data-directory-skeleton]:visible')).toHaveCount(3)
   showFailure!()
   await expect(page.getByText('More sites could not be loaded.')).toBeVisible()
   await expect(cards).toHaveCount(directoryPageSize)

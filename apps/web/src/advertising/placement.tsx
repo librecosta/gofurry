@@ -15,10 +15,14 @@ const tabletScreen = () => window.matchMedia(tabletQuery).matches
 const serverScreen = () => false
 const noSubscription = () => () => {}
 
+export function useWidePlacement(tablet = false) {
+  return useSyncExternalStore(tablet ? subscribeTablet : noSubscription, tablet ? tabletScreen : serverScreen, serverScreen)
+}
+
 export function Placement({ items, placement, format, tablet, locale }: {
   items: Delivery[]; placement: string; format: AdvertisementFormat; tablet?: boolean; locale: Locale;
 }) {
-  const wide = useSyncExternalStore(tablet ? subscribeTablet : noSubscription, tablet ? tabletScreen : serverScreen, serverScreen)
+  const wide = useWidePlacement(tablet)
   const size = wide ? 'wide' : format
   const creative = items.find(item => item.placement === placement && item.format === size)
   const fallback = houseAdvertisement(format, locale)

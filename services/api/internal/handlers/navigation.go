@@ -107,7 +107,7 @@ func NavigationDirectory(service *navigation.Service) fiber.Handler {
 				cursor = text
 			case "page_size":
 				n, err := strconv.ParseInt(text, 10, 32)
-				invalid = invalid || err != nil || n < 1 || n > 48
+				invalid = invalid || err != nil || n < 1 || n > navigation.DirectoryPageSize
 				f.PageSize = int32(n)
 			default:
 				invalid = true

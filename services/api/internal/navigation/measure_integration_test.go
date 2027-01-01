@@ -82,7 +82,7 @@ INSERT INTO site_interaction_days SELECT id,$2::date-d,4+i%19,1+i%3 FROM fixture
 		for range iterations {
 			out, err := svc.Directory(ctx, Filters{Locale: "zh", Keyword: "测量", Categories: []string{"resources"}, Sort: "heat_7d"}, "")
 			must(t, err)
-			if out.Total != int64(n) || len(out.Items) != 24 || !out.Items[0].HeatQualified {
+			if out.Total != int64(n) || len(out.Items) != DirectoryPageSize || !out.Items[0].HeatQualified {
 				t.Fatal("warm filtered ranking is incorrect")
 			}
 		}

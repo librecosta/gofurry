@@ -14,7 +14,6 @@ export const copy = {
     empty: '没有符合条件的网站。', emptyHint: '试试其他关键词或减少筛选条件。', unavailable: '暂时无法加载网站。',
     invalid: '无法应用这些筛选条件。', stale: '目录已更新。刷新结果后可继续浏览。', pageError: '暂时无法加载更多网站。',
     refresh: '刷新结果', results: (n: number) => `${n.toLocaleString('zh-CN')} 个网站`, remove: (label: string) => `移除${label}`,
-    filterHint: '分类与语言组内任选，标签按所选方式匹配。',
   },
   en: {
     uncategorized: 'Uncategorized',
@@ -29,7 +28,6 @@ export const copy = {
     empty: 'No sites match these filters.', emptyHint: 'Try a different keyword or fewer filters.', unavailable: 'Sites are temporarily unavailable.',
     invalid: 'These filters could not be applied.', stale: 'The directory has changed. Refresh results to continue.', pageError: 'More sites could not be loaded.',
     refresh: 'Refresh results', results: (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'site' : 'sites'}`, remove: (label: string) => `Remove ${label}`,
-    filterHint: 'Match any selected category and language. Tags use the selected rules.',
   },
 }
 

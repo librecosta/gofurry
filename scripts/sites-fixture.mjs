@@ -3,7 +3,7 @@ export function sitesFixtureSQL(mode, logo, cover) {
   return `
 UPDATE sites SET status='archived',archived_at=now() WHERE status='published';
 WITH fixture AS MATERIALIZED (
- SELECT i,uuidv7() id,'0000000000001'||lpad(to_hex(i),3,'0') AS public_id FROM generate_series(1,40) i
+ SELECT i,uuidv7() id,'0000000000001'||lpad(to_hex(i),3,'0') AS public_id FROM generate_series(1,64) i
 ), sites_written AS (
  INSERT INTO sites(id,public_id,slug,status,published_at,first_published_at,archived_at,content_rating,primary_category,secondary_categories,
    navigation_tags,logo_asset_key,featured_cover_asset_key)

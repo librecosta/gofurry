@@ -101,6 +101,8 @@ type Home struct {
 	Tags         []catalog.NavigationTerm `json:"tag_registry"`
 }
 
+const DirectoryPageSize = 48
+
 type Filters struct {
 	Keyword, Sort, Locale, OperatingStatus string
 	Rating                                 string   `json:",omitzero"`
@@ -181,9 +183,9 @@ func normalize(f Filters) (Filters, error) {
 		return f, catalog.ErrInvalid
 	}
 	if f.PageSize == 0 {
-		f.PageSize = 24
+		f.PageSize = DirectoryPageSize
 	}
-	if f.PageSize < 1 || f.PageSize > 48 {
+	if f.PageSize < 1 || f.PageSize > DirectoryPageSize {
 		return f, catalog.ErrInvalid
 	}
 	if f.Categories, valid = cleanCodes(f.Categories, 8, catalog.NavigationCategory); !valid {

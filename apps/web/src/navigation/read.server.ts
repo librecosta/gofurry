@@ -31,11 +31,11 @@ export async function readHome(signal?: AbortSignal) {
   return decodeHome(await response.json())
 }
 
-export async function readDirectory(criteria: Criteria, locale: Locale, { pageSize, signal }: { pageSize?: number; signal?: AbortSignal } = {}) {
-  const response = await navigationAPI('directory', apiQuery(criteria, locale, undefined, pageSize), signal)
+export async function readDirectory(criteria: Criteria, locale: Locale, signal?: AbortSignal) {
+  const response = await navigationAPI('directory', apiQuery(criteria, locale), signal)
   if (response.status === 400) { await response.body?.cancel(); return null }
   if (!response.ok) { await response.body?.cancel(); throw new Error('Directory unavailable') }
-  return decodeDirectory(await response.json(), pageSize)
+  return decodeDirectory(await response.json())
 }
 
 export async function readSiteSearch(q: string, locale: Locale, limit: 4 | 12, signal: AbortSignal) {
@@ -57,13 +57,12 @@ export async function relayDirectory(request: Request) {
       return new Response(null, { status: 400, headers: { 'Cache-Control': 'no-store' } })
     }
     const criteria = normalizeCriteria(Object.fromEntries(params))
-    const pageSize = size === null ? undefined : directoryPageSize
-    const response = await navigationAPI('directory', apiQuery(criteria, params.get('locale') as Locale, cursor, pageSize), request.signal)
+    const response = await navigationAPI('directory', apiQuery(criteria, params.get('locale') as Locale, cursor), request.signal)
     if (!response.ok) {
       await response.body?.cancel()
       return relayReadError(response)
     }
-    return Response.json(decodeDirectory(await response.json(), pageSize), {
+    return Response.json(decodeDirectory(await response.json()), {
       headers: { 'Cache-Control': 'no-store', 'X-GoFurry-Content-Mode': response.headers.get('x-gofurry-content-mode')! },
     })
   } catch {

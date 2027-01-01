@@ -7,7 +7,7 @@ import { errorHead, websiteMetadata } from '../catalog/metadata'
 import { pageContext, type PageContext } from '../catalog/public-origin.server'
 import { defaultLocale, localizedPath } from '../locale-path'
 import type { Locale } from '../locale-path'
-import { criteriaQuery, directoryPageSize, directorySort, normalizeCriteria, type Criteria, type Directory, type Home } from './data'
+import { criteriaQuery, directorySort, normalizeCriteria, type Criteria, type Directory, type Home } from './data'
 import { readDirectory, readHome } from './read.server'
 
 type PageType = 'home' | 'directory'
@@ -26,7 +26,7 @@ const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => 
     const normalized = normalizeCriteria(criteria ?? {})
     const signal = getRequest().signal
     const data = input.page === 'home' ? await readHome(signal) : await readDirectory({ ...normalized, sort: directorySort(normalized) },
-      input.locale, { pageSize: directoryPageSize, signal })
+      input.locale, signal)
     if (!data) {
       setResponseStatus(400)
       return { state: 'invalid' }
