@@ -8,6 +8,8 @@ Operators create and review entries through Admin. Check existing primary and al
 
 A published site can stop operating. Keep eligible profiles and historical yearbooks available while enforcing visit and discovery restrictions. Directory filters, feature eligibility, popularity and editorial order have separate roles. [Homepage picks](homepage-editorial.md) reference entities and resolve against current visibility.
 
+The Sites overview has its own ordered list of up to 12 candidates. Show the first six discoverable picks visible in the authorized mode, six seven-day leaders and eight recent additions. Each live random batch returns up to six distinct sites, preferring alternatives to the previous six and the other 20 displayed entries. The compact `sites.overview` placement uses the existing delivery and measurement endpoints. GoFurry Start supplies the house promotion when no campaign is returned.
+
 Game profiles combine reviewed localizations and channels with [source facts](collection.md) and [published media](game-unified-asset-library.md). Collections resolve eligible members from rules and editorial choices. Timeline and editorial order use the same visible members. Preserve date precision, the UTC snapshot and stable tie breakers. Keep release claims, observed availability and first publication distinct.
 
 ## Official publications

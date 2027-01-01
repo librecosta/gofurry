@@ -366,11 +366,14 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
 	sites := all[:26]
 	channel, err := service.ManagementSiteFeatures(ctx)
 	ok(t, err)
-	_, err = service.SaveSiteFeatures(ctx, SiteFeaturesEdit{Revision: channel.Revision, FeaturedSites: sites[:8]})
+	if _, err = service.SaveSiteFeatures(ctx, SiteFeaturesEdit{Revision: channel.Revision, FeaturedSites: sites[:13]}); err != ErrInvalid {
+		t.Fatal("accepted more than twelve Sites channel picks")
+	}
+	_, err = service.SaveSiteFeatures(ctx, SiteFeaturesEdit{Revision: channel.Revision, FeaturedSites: sites[:12]})
 	ok(t, err)
-	sitePreview, err := service.PreviewEditorial(ctx, "channel-sites", sites[:8])
+	sitePreview, err := service.PreviewEditorial(ctx, "channel-sites", sites[:12])
 	ok(t, err)
-	if !slices.Equal(sitePreview.SFW, []string{sites[0], sites[2], sites[4], sites[5]}) || !slices.Equal(sitePreview.NSFW, sites[:4]) {
+	if !slices.Equal(sitePreview.SFW, []string{sites[0], sites[2], sites[4], sites[5], sites[6], sites[7]}) || !slices.Equal(sitePreview.NSFW, sites[:6]) {
 		t.Fatal(sitePreview)
 	}
 	edit := HomepageEditorialEdit{Revision: saved.Revision, FeaturedGames: ids[:6], FeaturedSites: sites}

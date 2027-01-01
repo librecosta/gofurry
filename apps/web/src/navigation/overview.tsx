@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { ShuffleIcon } from '@phosphor-icons/react/dist/ssr/Shuffle'
-import { Placement } from '../advertising/placement'
-import { useAdDelivery } from '../advertising/delivery'
+import { SitePromotion } from './site-promotion'
 import { InternalLink, Button } from '../main/ui/actions'
 import { SectionHeader } from '../main/ui/editorial'
 import { useToast } from '../main/ui/toast'
@@ -18,43 +17,37 @@ export function SitesOverview({ page, home }: { page: Page; home: Home }) {
   const { locale } = page
   const m = copy[locale]
   const ctx: CardContext = { locale, interactions: home.interactions, tags: home.tag_registry }
-  const directory = directoryHref(locale)
   const ranking = directoryHref(locale, { ...emptyCriteria, sort: 'heat_7d' })
   const latest = directoryHref(locale, { ...emptyCriteria, sort: 'published_desc' })
   const trending = home.trending
-  const random = home.random.slice(0, 1)
+  const random = home.random
   const avoid = [...new Set([...home.featured, ...trending, ...home.recent].map(site => site.public_id))]
-  const ads = useAdDelivery(locale, 'sites.overview')
   return <div className={styles.overview}>
-    <header className={styles.title}>
-      <h1>{m.homeTitle}</h1>
-      <InternalLink to={directory} variant="section">{m.browse}</InternalLink>
-    </header>
-    <div className={styles.columns}>
-      <div className={styles.sections}>
-        <section aria-labelledby="sites-topics">
-          <SectionHeader title={m.topics} id="sites-topics" variant="compact" />
-          <ul className={styles.categoryGrid}>{categoryCodes.map(code => <li key={code}>
-            <CategoryTile code={code} count={home.categories.find(category => category.code === code)?.count ?? 0} locale={locale} />
-          </li>)}</ul>
-        </section>
-        {home.featured.length > 0 && <section aria-labelledby="sites-featured">
-          <SectionHeader title={m.editorial} id="sites-featured" variant="compact" />
-          <div className={styles.featuredGrid}>
-            {home.featured.map(site => <OverviewSiteCard key={site.public_id} site={site} ctx={ctx} variant="featured" />)}
-          </div>
-        </section>}
+    <h1 className={styles.accessible}>{m.homeTitle}</h1>
+    <section aria-labelledby="sites-topics">
+      <h2 id="sites-topics" className={styles.accessible}>{m.topics}</h2>
+      <ul className={styles.categoryGrid}>{categoryCodes.map(code => <li key={code}>
+        <CategoryTile code={code} count={home.categories.find(category => category.code === code)?.count ?? 0} locale={locale} />
+      </li>)}</ul>
+    </section>
+    {home.featured.length > 0 && <section aria-labelledby="sites-featured">
+      <h2 id="sites-featured" className={styles.accessible}>{m.editorial}</h2>
+      <div className={styles.featuredGrid}>
+        {home.featured.map(site => <OverviewSiteCard key={site.public_id} site={site} ctx={ctx} variant="featured" />)}
       </div>
-      <div className={styles.aside}>
-        <section aria-labelledby="sites-trending">
-          <SectionHeader title={m.trending} id="sites-trending" variant="compact" action={{ href: ranking, label: m.ranking, internal: true }} />
-          {trending.length ? <RankedSiteList sites={trending} ctx={ctx} />
-            : <p className={styles.empty}>{home.heat.status === 'cold' ? m.heatWaiting : home.heat.status === 'stale' ? m.heatStale : m.noTrend}</p>}
-        </section>
-        <Placement items={ads} placement="sites.overview" format="compact" locale={locale} />
-        <RandomDiscovery key={locale + ':' + (random[0]?.public_id ?? '')} initial={random} avoid={avoid} ctx={ctx} />
-      </div>
+    </section>}
+    <div className={styles.discovery}>
+      <section aria-labelledby="sites-trending">
+        <div className={styles.listHeader}>
+          <h2 id="sites-trending">{m.trending}</h2>
+          <InternalLink to={ranking} variant="section">{m.ranking}</InternalLink>
+        </div>
+        {trending.length ? <RankedSiteList sites={trending} ctx={ctx} />
+          : <p className={styles.empty}>{home.heat.status === 'cold' ? m.heatWaiting : home.heat.status === 'stale' ? m.heatStale : m.noTrend}</p>}
+      </section>
+      <RandomDiscovery key={locale + ':' + random.map(site => site.public_id).join(',')} initial={random} avoid={avoid} ctx={ctx} />
     </div>
+    <SitePromotion locale={locale} />
     <section aria-labelledby="sites-recent">
       <SectionHeader title={m.recent} id="sites-recent" variant="compact" action={{ href: latest, label: m.viewAll, internal: true }} />
       {home.recent.length ? <div className={styles.recentGrid}>
@@ -83,7 +76,7 @@ function RandomDiscovery({ initial, avoid, ctx }: { initial: Card[]; avoid: stri
         await response.body?.cancel()
         throw new Error('Random sites unavailable')
       }
-      setSites(decodeRandomSites(await response.json()).slice(0, 1))
+      setSites(decodeRandomSites(await response.json()))
       setBatch(batch => batch + 1)
     } catch {
       notify({ title: m.shuffleError, tone: 'danger' })
@@ -93,7 +86,7 @@ function RandomDiscovery({ initial, avoid, ctx }: { initial: Card[]; avoid: stri
   }
 
   return <section aria-labelledby="sites-random">
-    <div className={styles.randomHeader}>
+    <div className={styles.listHeader}>
       <h2 id="sites-random">{m.random}</h2>
       <Button type="button" size="compact" variant="ghost" onClick={() => void shuffle()} disabled={pending}>
         <ShuffleIcon size={15} aria-hidden />{m.shuffle}

@@ -9,21 +9,22 @@
   flex: 1;
   min-inline-size: 0;
   padding-block-start: var(--page-section-gap);
-  &[data-channel='home'] {
+  &[data-centered] {
     display: flex;
     padding-block-start: 0;
-    > div {
-      inline-size: min(100%, var(--center-width));
-      padding-inline: clamp(var(--space-16), 3vw, var(--space-32));
-      background: var(--page-background);
-    }
     + footer { margin-block-start: 0; }
   }
 }
 
-.content[data-channel='home'], .shell[data-workspace] {
+.shell > [data-centered], .shell[data-workspace] {
   background: var(--surface-hover);
   background: color-mix(in srgb, var(--page-background) 30%, var(--chart-grid));
+}
+
+.shell > [data-centered] > div {
+  inline-size: min(100%, var(--center-width));
+  padding-inline: clamp(var(--space-16), 3vw, var(--space-32));
+  background: var(--page-background);
 }
 
 .shell[data-workspace] {

@@ -11,7 +11,7 @@ import { PageContainer } from './ui/page-container'
 import { useToast } from './ui/toast'
 import styles from './channel-navigation.module.scss'
 
-export function ChannelNavigation({ pathname, locale }: { pathname: string; locale: Locale }) {
+export function ChannelNavigation({ pathname, locale, centered }: { pathname: string; locale: Locale; centered?: boolean }) {
   const path = localizedPath(pathname, defaultLocale()).replace(/\/+$/, '')
   const [, channel, section] = path.split('/')
   if (channel !== 'sites' && channel !== 'games') return null
@@ -23,7 +23,7 @@ export function ChannelNavigation({ pathname, locale }: { pathname: string; loca
     : `/${channel}/directory`
   const { label, items } = channelDestinations[channel]
 
-  return <div className={styles.surface} lang={locale === 'zh' ? 'zh-Hans' : 'en'}>
+  return <div className={styles.surface} data-centered={centered || undefined} lang={locale === 'zh' ? 'zh-Hans' : 'en'}>
     <PageContainer className={styles.container}>
       <PageNav label={label[locale]} variant="channel" items={items.map(item => ({
         href: localizedPath(item.path, locale),

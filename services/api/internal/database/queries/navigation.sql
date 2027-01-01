@@ -157,7 +157,7 @@ WITH featured AS (
  FROM site_navigation_editorial e
  CROSS JOIN LATERAL unnest(e.featured_sites) WITH ORDINALITY AS chosen(public_id,position)
  JOIN site_public_navigation s ON s.public_id=chosen.public_id AND s.discoverable
- WHERE NOT sqlc.arg(homepage)::boolean ORDER BY chosen.position LIMIT 4
+ WHERE NOT sqlc.arg(homepage)::boolean ORDER BY chosen.position LIMIT 6
 ), trending AS (
  SELECT s.id,row_number() OVER (ORDER BY h.score DESC,s.public_id)::integer AS rank,
   round(h.score::numeric / 64000000)::bigint AS heat_score
@@ -186,7 +186,7 @@ ORDER BY x.section,x.rank;
 WITH candidates AS MATERIALIZED (
  SELECT v.id,row_number() OVER (ORDER BY v.public_id=ANY(sqlc.arg(previous_ids)::text[]),
   v.public_id=ANY(sqlc.arg(avoid_ids)::text[]),random(),v.public_id) AS position
- FROM site_public_navigation v WHERE v.discoverable ORDER BY position LIMIT 3
+ FROM site_public_navigation v WHERE v.discoverable ORDER BY position LIMIT sqlc.arg(batch_size)::integer
 )
 SELECT jsonb_build_object('public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,
  'secondary_categories',s.secondary_categories,'tags',s.navigation_tags,'first_published_at',s.first_published_at,

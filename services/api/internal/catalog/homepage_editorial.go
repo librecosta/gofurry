@@ -117,7 +117,7 @@ func (s *Service) PreviewEditorial(ctx context.Context, kind string, ids []strin
 	limit, maxIDs := len(ids), len(ids)
 	switch kind {
 	case "channel-sites":
-		limit, maxIDs = 4, 8
+		limit, maxIDs = siteFeatureLimit, 2*siteFeatureLimit
 	case "sites", "games":
 	default:
 		return EditorialPreview{}, ErrInvalid

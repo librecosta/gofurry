@@ -163,8 +163,8 @@ export function decodeHome(value: unknown): Home {
   const tags = data.tag_registry ?? []
   assert(Array.isArray(tags) && tags.length <= tagCodes.length && tags.every(term))
   return {
-    version: 2, featured: decodeCards(data.featured, 4),
-    recent: decodeCards(data.recent, 8), trending: decodeCards(data.trending, 6), random: decodeCards(data.random, 3), categories,
+    version: 2, featured: decodeCards(data.featured, 6),
+    recent: decodeCards(data.recent, 8), trending: decodeCards(data.trending, 6), random: decodeCards(data.random, 6), categories,
     heat: heat(data.heat), interactions: data.interactions === true, tag_registry: tags,
   }
 }
@@ -188,5 +188,5 @@ export function decodeRelated(value: unknown) {
 }
 
 export function decodeRandomSites(value: unknown) {
-  return decodeCards(object(value).items, 3)
+  return decodeCards(object(value).items, 6)
 }

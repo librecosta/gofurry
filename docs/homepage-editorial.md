@@ -19,7 +19,7 @@ Use the authenticated private Management listener at `/internal/v1/ops/homepage/
 
 The saved lists hold up to 48 sites and 32 games across all ratings. GoFurry checks both lists against the locked revision. A list still over capacity may only retain, reorder or remove existing IDs. No automatic trim or migration changes saved selections.
 
-The editor resolves unsaved selections via `GET /internal/v1/ops/homepage/editorial/preview?kind=games&ids=…`. Send comma-separated Public IDs in batches of 20 for `sites` and `games`. Each response contains eligible IDs under `sfw` and `nsfw`. Combine each mode’s batches in order before taking the first 24 sites or 16 games. The separate `channel-sites` preview takes up to eight candidates and shows four.
+The editor resolves unsaved selections via `GET /internal/v1/ops/homepage/editorial/preview?kind=games&ids=…`. Send comma-separated Public IDs in batches of 20 for `sites` and `games`. Each response contains eligible IDs under `sfw` and `nsfw`. Combine each mode’s batches in order before taking the first 24 sites or 16 games. The separate `channel-sites` preview takes up to twelve candidates and shows six.
 
 ## Public reads
 

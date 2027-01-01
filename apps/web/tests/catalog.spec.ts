@@ -37,14 +37,14 @@ test('sitemap, canonical metadata and robots use the same anonymous public origi
   expect(new Set(locations).size).toBe(locations.length)
   expect(locations.every(location => new URL(location).origin === origin && !new URL(location).search)).toBe(true)
   const year = new Date().getUTCFullYear()
-  for (const path of ['/', '/zh', '/about', '/zh/advertising', '/contact', '/sites/directory', '/zh/games/directory',
+  for (const path of ['/', '/zh', '/about', '/contact', '/sites/directory', '/zh/games/directory',
     '/games/collections', '/zh/games/calendar', `/sites/yearbook/${year}`, `/zh/games/yearbook/${year}`,
     sitePath, '/zh' + sitePath, gamePath, sitePath + '/yearbook/2025',
     '/games/000000000000000k/restricted-fixture', '/sites/000000000000000m/island-archive']) {
     expect(locations).toContain(origin + path)
   }
   expect(entries.find(entry => entry.location === origin + sitePath + '/yearbook/2025')?.modified).toMatch(/^\d{4}-\d{2}-\d{2}T/)
-  expect(xml).not.toMatch(/untrusted\.example|000000000000000[fc]|(?:\/zh)?\/(?:account|search|lab|api|_serverFn)(?:[/<]|$)/)
+  expect(xml).not.toMatch(/untrusted\.example|000000000000000[fc]|(?:\/zh)?\/(?:account|search|lab|advertising|api|_serverFn)(?:[/<]|$)/)
   expect(locations).not.toContain(origin + '/zh' + gamePath)
   expect(locations).not.toContain(origin + '/sites/yearbook')
   expect(locations).not.toContain(origin + '/games/yearbook')

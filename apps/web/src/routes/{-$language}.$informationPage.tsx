@@ -6,7 +6,6 @@ import { createServerFn } from '@tanstack/react-start'
 import { pageTitle, websiteMetadata } from '../catalog/metadata'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { About, aboutDescription } from '../information/about'
-import { AdvertisingPage, advertisingDescription } from '../information/advertising'
 import { Contact, contactDescription } from '../information/contact'
 import { InformationLayout } from '../information/layout'
 import { Legal } from '../information/legal-copy'
@@ -24,10 +23,6 @@ type InformationDocument = {
 }
 const documents: Record<(typeof pages)[number]['path'], InformationDocument> = {
   '/about': { Content: About, description: aboutDescription },
-  '/advertising': {
-    Content: AdvertisingPage, description: advertisingDescription,
-    keywords: { zh: ['广告合作', '赞助'], en: ['advertising', 'sponsorships'] },
-  },
   '/contact': { Content: Contact, description: contactDescription, keywords: { zh: ['官方联系'], en: ['contact'] } },
   '/terms': {
     Content: Terms, legal: true, description: {

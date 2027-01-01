@@ -164,7 +164,6 @@ test('information and legal pages publish localized metadata', async ({ request 
   const defaultLanguage = 'en'
   const descriptions = {
     '/about': { zh: '了解 GoFurry。我们为 Furry 社群提供内容发现与服务', en: 'Learn about GoFurry, a discovery and services platform' },
-    '/advertising': { zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作', en: 'GoFurry offers display advertising and sponsorships for the furry community' },
     '/contact': { zh: '联系 GoFurry，咨询商务合作', en: 'Contact GoFurry about partnerships, listings and corrections' },
     '/terms': { en: 'These Terms of Service govern', zh: '本服务条款适用于' },
     '/privacy': { en: 'We value your privacy', zh: '我们重视您的隐私' },
@@ -241,94 +240,11 @@ test('legal metadata and document navigation are available without JavaScript', 
   await context.close()
 })
 
-test('advertising previews show the live placement formats without requesting or tracking ads', async ({ page }) => {
-  const englishPrefix = ''
-  const requests: string[] = []
-  page.on('request', request => {
-    if (new URL(request.url()).pathname.startsWith('/api/v1/advertising')) requests.push(request.url())
-  })
-  await page.goto(englishPrefix + '/advertising')
-  const main = page.getByRole('main')
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Advertising')
-  const panel = main.getByRole('tabpanel')
-  const dimensions = panel.locator('dd')
-  const compact = '1080 × 360 px · 3:1'
-  const wide = '1200 × 300 px · 4:1'
-  await expect(main.getByRole('tab', { name: 'Home display' })).toHaveCount(0)
-
-  const picker = main.getByRole('combobox', { name: 'Preview placement' })
-  const choose = async (name: string) => {
-    await picker.click()
-    await page.getByRole('option', { name, exact: true }).click()
-  }
-
-  await main.getByRole('tab', { name: 'Sites channel' }).click()
-  await expect(dimensions).toHaveText([compact, wide])
-  await choose('Sites Overview')
-  await expect(dimensions).toHaveText([compact])
-  await choose('Site Profile')
-  await expect(dimensions).toHaveText([compact, wide])
-  await choose('Individual Site Yearbook')
-  await expect(panel.getByText(/individual site yearbook rail/)).toBeVisible()
-  await expect(dimensions).toHaveText([compact, wide])
-
-  await main.getByRole('tab', { name: 'Games channel' }).click()
-  await expect(dimensions).toHaveText([compact, wide])
-  await choose('Games Overview rail')
-  await expect(dimensions).toHaveText([compact])
-  await choose('Game Profile')
-  await expect(dimensions).toHaveText([compact, wide])
-
-  await main.getByRole('tab', { name: 'Sponsored content' }).click()
-  await expect(panel.getByText('Sponsored', { exact: true })).toBeVisible()
-  await expect(dimensions).toHaveText([wide])
-  await expect(picker).toHaveCount(0)
-  await expect(panel.getByText(/Games Overview showcase/)).toBeVisible()
-  await expect(dimensions).toHaveText([wide])
-  await expect(main.locator('[data-advertisement], iframe')).toHaveCount(0)
-  expect(requests).toEqual([])
-})
-
-test('advertising jumps to business inquiries and copies the email address in both languages', async ({ page, context }) => {
-
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  const email = 'contact@librecosta.com'
-  for (const { path, action, title, copyButton, copied, send, subject } of [
-    {
-      path: ('') + '/advertising', action: 'Get in touch', title: 'Work with GoFurry',
-      copyButton: 'Copy email address', copied: 'Email address copied', send: 'Send email', subject: 'GoFurry Advertising Inquiry',
-    },
-    {
-      path: ('/zh') + '/advertising', action: '联系合作', title: '与 GoFurry 合作',
-      copyButton: '复制邮箱地址', copied: '邮箱地址已复制', send: '发送邮件', subject: 'GoFurry 广告合作',
-    },
-  ]) {
-    await page.goto(path)
-    const main = page.getByRole('main')
-    await expect(main.getByText(path.startsWith('/zh') ? '面向国际 Furry 社群' : 'International Audience', { exact: true })).toBeVisible()
-    await expect(main).not.toContainText(/Regional Reach|Preferred regions|国内站|双区域/)
-    const contact = main.getByRole('region', { name: title })
-    const jump = main.getByRole('link', { name: action })
-    await expect(jump).toHaveAttribute('href', path + '#advertising-contact')
-    await jump.focus()
-    await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(new RegExp(path + '#advertising-contact$'))
-    await expect(contact.getByRole('heading', { name: title })).toBeInViewport()
-    await expect(contact).toBeFocused()
-
-    const mailto = `mailto:${email}?subject=${encodeURIComponent(subject)}`
-    const address = contact.getByRole('link', { name: email })
-    await expect(address).toHaveAttribute('href', mailto)
-    await expect(contact.getByRole('link', { name: send })).toHaveAttribute('href', mailto)
-    await page.evaluate(() => navigator.clipboard.writeText(''))
-    await page.keyboard.press('Tab')
-    await expect(address).toBeFocused()
-    await page.keyboard.press('Tab')
-    await expect(contact.getByRole('button', { name: copyButton })).toBeFocused()
-    await page.keyboard.press('Enter')
-    await expect(page.getByText(copied, { exact: true })).toBeVisible()
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(email)
+test('retired advertising URLs use the normal missing page in both languages', async ({ request }) => {
+  for (const path of ['/advertising', '/zh/advertising', '/en/advertising']) {
+    const response = await request.get(path)
+    expect(response.status()).toBe(404)
+    expect(await response.text()).not.toMatch(/rel="canonical"|hrefLang=|advertising-contact|advertising-placements/i)
   }
 })
 
@@ -362,7 +278,7 @@ test('contact connects each topic to the official mailbox and shares community l
   for (const text of [
     {
       prefix: '', title: 'Contact', official: 'Official contact email', copy: 'Copy email address',
-      copied: 'Email address copied', send: 'Send email', advertising: 'Advertising', topicHeading: 'Contact topics',
+      copied: 'Email address copied', send: 'Send email', topicHeading: 'Contact topics',
       community: 'Community & social media', footer: 'GoFurry community',
       topics: [
         ['Business Inquiries', 'GoFurry Business Inquiry'], ['Listings & Corrections', 'GoFurry Content Feedback'],
@@ -371,7 +287,7 @@ test('contact connects each topic to the official mailbox and shares community l
     },
     {
       prefix: '/zh', title: '联系我们', official: '官方联系邮箱', copy: '复制邮箱地址',
-      copied: '邮箱地址已复制', send: '发送邮件', advertising: '广告合作', topicHeading: '联系事项',
+      copied: '邮箱地址已复制', send: '发送邮件', topicHeading: '联系事项',
       community: '社区与社交媒体', footer: 'GoFurry 社区',
       topics: [
         ['商务合作', 'GoFurry 商务合作'], ['内容收录与纠错', 'GoFurry 内容反馈'],
@@ -403,8 +319,7 @@ test('contact connects each topic to the official mailbox and shares community l
         'href', `mailto:${email}?subject=${encodeURIComponent(subject)}`,
       )
     }
-    await expect(topics.getByRole('article', { name: text.topics[0][0] }).getByRole('link', { name: text.advertising }))
-      .toHaveAttribute('href', text.prefix + '/advertising')
+    await expect(page.locator('a[href$="/advertising"]')).toHaveCount(0)
 
     const community = main.getByRole('region', { name: text.community })
     const footer = page.getByRole('contentinfo').getByRole('navigation', { name: text.footer })
@@ -426,7 +341,7 @@ test('information navigation and About product destinations work in both languag
   const main = page.getByRole('main')
   const nav = main.getByRole('navigation', { name: 'Information and legal' })
 
-  await expect(nav.getByRole('link')).toHaveCount(8)
+  await expect(nav.getByRole('link')).toHaveCount(7)
   await expect(nav.getByRole('link', { name: 'Announcements' })).toHaveAttribute('href', '/announcements')
   await expect(nav.getByRole('link', { name: 'Help & feedback' })).toHaveAttribute('href', '/support')
   await expect(nav.getByRole('link', { name: 'User Guide' })).toHaveCount(0)
@@ -448,7 +363,7 @@ test('information navigation and About product destinations work in both languag
   await expect(main.getByRole('link', { name: /^Tool4Furry A browser-based/ })).toHaveAttribute('href', `https://tool4furry.${domain}/`)
 
   for (const [name, path] of [
-    ['About', '/about'], ['Advertising', '/advertising'], ['Contact', '/contact'],
+    ['About', '/about'], ['Contact', '/contact'],
     ['Terms of Service', '/terms'], ['Privacy Policy', '/privacy'], ['Legal Notice', '/legal'],
   ]) {
     const link = nav.getByRole('link', { name, exact: true })

@@ -30,7 +30,8 @@ func NavigationRandom(service *navigation.Service) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		args := c.Request().URI().QueryArgs()
 		var previous, avoid []string
-		valid := len(c.Request().URI().QueryString()) <= 440
+		// Six previous IDs and twenty other picks, including percent-encoded commas.
+		valid := len(c.Request().URI().QueryString()) <= 512
 		args.VisitAll(func(key, value []byte) {
 			switch string(key) {
 			case "previous":

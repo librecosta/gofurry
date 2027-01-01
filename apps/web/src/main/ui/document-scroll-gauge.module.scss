@@ -54,7 +54,7 @@
   .gauge { inset-inline-end: env(safe-area-inset-right); }
 }
 
-.gauge[data-home] {
+.gauge[data-alongside] {
   inset-inline-end: auto;
   inset-inline-start: calc(50% + var(--center-width) / 2);
   .percent { right: auto; left: calc(100% + 8px); }

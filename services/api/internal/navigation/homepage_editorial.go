@@ -79,7 +79,7 @@ func (s *Service) HomepageEditorial(ctx context.Context, locale string, market c
 		}
 	}
 	out.Random, err = read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) ([]Card, error) {
-		return s.randomSites(ctx, q, []string{}, avoid)
+		return s.randomSites(ctx, q, []string{}, avoid, 3)
 	})
 	return out, err
 }

@@ -150,7 +150,6 @@ export const termsEn = [
     "Apart from expressly identified promotional material, a commercial relationship does not automatically give a partner the right to alter independent editorial content, historical records, or recorded observations.",
     "Placements, campaign periods, fees, settlement arrangements, and the rights and obligations of each party are governed by the commercial agreement lawfully confirmed by both parties.",
     "Unless expressly agreed otherwise, advertising services do not guarantee particular sales figures, conversion rates, or commercial returns.",
-    "For more information, see [Advertising and Sponsorships](/advertising).",
   ] },
   { id: "intellectual-property", title: "Intellectual Property and Trademarks", blocks: [
     { heading: "11.1 Platform and Third-party Content", id: "intellectual-property-1" },

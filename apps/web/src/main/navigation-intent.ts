@@ -7,7 +7,7 @@ function destination(link: HTMLAnchorElement) {
   if (link.origin !== location.origin || link.target || link.hasAttribute('download') || link.relList.contains('sponsored') ||
       link.search || link.hash || link.pathname === location.pathname) return
   const path = link.pathname.replace(/^\/zh(?=\/|$)/, '') || '/'
-  if (/^\/(?:about|advertising|contact|legal|privacy|terms|games\/(?:calendar|collections)|(?:games|sites)(?:\/directory|\/yearbook\/\d{4})?)?$/.test(path)) return link.pathname
+  if (/^\/(?:about|contact|legal|privacy|terms|games\/(?:calendar|collections)|(?:games|sites)(?:\/directory|\/yearbook\/\d{4})?)?$/.test(path)) return link.pathname
   if (/^\/(?:games|sites)\/yearbook$/.test(path)) return link.pathname + '/' + new Date().getUTCFullYear()
   const detail = /^\/(?:games(?:\/collections)?|sites)\/([^/]+)\/[a-z0-9-]+$/.exec(path)
   if (detail && isPublicID(detail[1])) return link.pathname

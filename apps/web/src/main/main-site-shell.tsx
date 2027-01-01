@@ -43,6 +43,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const legalPage = ['/terms', '/privacy', '/legal'].includes(path)
   const section = path.split('/')[1]
   const workspace = section === 'messages' || section === 'account' || section === 'users'
+  const centered = path === '/' || path === '/sites'
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
   const links = useMatches({ select: matches => matches[matches.length - 1]?.links })
@@ -252,13 +253,13 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     <div className={styles.shell} data-workspace={workspace || undefined}>
       <NavigationProgressBar />
       <GlobalHeader account={account.entry} onLogout={logout} signingOut={signingOut} channel={channel} {...controls} />
-      <ChannelNavigation pathname={pathname} locale={locale} />
-      <main className={styles.content} data-channel={channel}>
+      <ChannelNavigation pathname={pathname} locale={locale} centered={centered} />
+      <main className={styles.content} data-channel={channel} data-centered={centered || undefined}>
         <PageContainer><ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}><ReadingProvider><BrowserPreferences value={controls}>{children}</BrowserPreferences></ReadingProvider></CurrentAccount.Provider></ContentAccess></PageContainer>
       </main>
       {!workspace && <><GlobalFooter locale={locale} />
       <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
-        home={channel === 'home'} compactEdge={path === '/games/directory' || path === '/games/collections'} /></>}
+        centered={centered} compactEdge={path === '/games/directory' || path === '/games/collections'} /></>}
     </div>
     {((renewing && !legalPage) || unlock) && <Suspense fallback={null}>
       <ContentUnlockDialog locale={locale} acceptedBefore={Boolean(contentExpiresAt)} renewal={renewing}

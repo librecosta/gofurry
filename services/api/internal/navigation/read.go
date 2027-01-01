@@ -368,7 +368,7 @@ func (s *Service) Search(ctx context.Context, keyword, locale string, limit int3
 }
 
 func (s *Service) Home(ctx context.Context) (Home, error) {
-	out, err := maincache.Read(ctx, maincache.Policy{Scope: maincache.Sites, Name: "discovery", TTL: 15 * time.Minute}, s.interactions, s.home)
+	out, err := maincache.Read(ctx, maincache.Policy{Scope: maincache.Sites, Name: "discovery-v2", TTL: 15 * time.Minute}, s.interactions, s.home)
 	if err != nil {
 		return Home{}, err
 	}
@@ -379,7 +379,7 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 		}
 	}
 	out.Random, err = read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) ([]Card, error) {
-		return s.randomSites(ctx, q, []string{}, avoid)
+		return s.randomSites(ctx, q, []string{}, avoid, 6)
 	})
 	return out, err
 }
@@ -441,11 +441,11 @@ type RandomBatch struct {
 }
 
 func (s *Service) Random(ctx context.Context, previous, avoid []string) (RandomBatch, error) {
-	if !validRandomIDs(previous, 3) || !validRandomIDs(avoid, 18) {
+	if !validRandomIDs(previous, 6) || !validRandomIDs(avoid, 20) {
 		return RandomBatch{}, catalog.ErrInvalid
 	}
 	return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (RandomBatch, error) {
-		sites, err := s.randomSites(ctx, q, previous, avoid)
+		sites, err := s.randomSites(ctx, q, previous, avoid, 6)
 		return RandomBatch{Items: sites}, err
 	})
 }
@@ -454,8 +454,8 @@ func validRandomIDs(ids []string, max int) bool {
 	return len(ids) <= max && !slices.ContainsFunc(ids, func(id string) bool { return !catalog.ValidPublicID(id) })
 }
 
-func (s *Service) randomSites(ctx context.Context, q *dbgen.Queries, previous, avoid []string) ([]Card, error) {
-	rows, err := q.NavigationRandom(ctx, dbgen.NavigationRandomParams{PreviousIds: previous, AvoidIds: avoid})
+func (s *Service) randomSites(ctx context.Context, q *dbgen.Queries, previous, avoid []string, size int32) ([]Card, error) {
+	rows, err := q.NavigationRandom(ctx, dbgen.NavigationRandomParams{PreviousIds: previous, AvoidIds: avoid, BatchSize: size})
 	if err != nil {
 		return nil, err
 	}
