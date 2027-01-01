@@ -203,7 +203,8 @@ test('published yearbook is indexed in its own locale and linked from the Site',
     await page.goto(sfw + yearbook)
     await expect(page.getByRole('heading', { level: 1, name: 'Example Community' })).toBeVisible()
     await expect(page.getByText('14 / 365', { exact: true })).toBeVisible()
-    await expect(page.locator('[aria-labelledby=archive-info-heading] + [data-advertisement] + #about-this-archive')).toHaveCount(1)
+    await expect(page.locator('[aria-labelledby=archive-info-heading] + #about-this-archive')).toHaveCount(1)
+    await expect(page.locator('[data-promotion] + #year-in-review')).toHaveCount(1)
     await expect(page.locator('nav [data-advertisement]')).toHaveCount(0)
     await page.locator('nav a[href="#year-end-observations"]').click()
     await expect(page.locator('#year-end-observations')).toBeInViewport()
@@ -214,6 +215,29 @@ test('published yearbook is indexed in its own locale and linked from the Site',
   } finally {
     await context.close()
   }
+})
+
+test('single site yearbook keeps a square year mark and sizes months to the content column', async ({ page }) => {
+  await page.goto(sfw + yearbook)
+  const back = page.getByRole('link', { name: 'Site details', exact: true })
+  await expect(back).toHaveAttribute('href', site)
+  await expect(back).toHaveCSS('text-decoration-line', 'none')
+  const mark = page.locator('main header > [aria-hidden=true]')
+  await expect(mark).toHaveText('2025')
+  const months = page.locator('#observation-coverage [role=group]')
+  await expect(months).toHaveCount(12)
+  for (const [width, columns] of [[1440, 4], [1024, 3], [390, 2], [320, 1]]) {
+    await page.setViewportSize({ width, height: 820 })
+    await expect(mark).toBeVisible()
+    expect(await mark.evaluate(el => el.clientWidth === el.clientHeight)).toBe(true)
+    expect(await months.evaluateAll(items => new Set(items.map(item => item.getBoundingClientRect().left)).size)).toBe(columns)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  const first = months.first().locator('[data-day="1"]')
+  await first.press('ArrowRight')
+  await expect(months.first().locator('[data-day="2"]')).toBeFocused()
+  await back.press('Enter')
+  await expect(page).toHaveURL(sfw + site)
 })
 
 test('yearbook routing, revision visibility and public data allowlist', async ({ request }) => {

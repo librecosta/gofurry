@@ -189,11 +189,11 @@ function SiteInformation({ site, locale, outbound }: Context & {
   if (site.access && (site.access.content !== 'unknown' || !['unknown', 'not_applicable'].includes(site.access.registration))) {
     items.push({ label: information.access, value: <SiteAccessConditions access={site.access} locale={locale} /> })
   }
-  if (site.officialLinks.length) items.push({ label: information.links, value: <SiteOfficialLinks links={site.officialLinks} locale={locale} /> })
+  if (site.officialLinks.length) items.push({ label: information.links, value: <SiteOfficialLinks links={site.officialLinks} locale={locale} variant="footer" /> })
   if (listed) items.push({ label: m.added, value: <time dateTime={site.firstPublishedAt}>{listed}</time> })
   if (alternates.length > 0) items.push({ label: m.alternates, value: <ul className={styles.alternates}>
     {alternates.map(({ url }) => <li key={url}>{site.visitAllowed
-      ? <ExternalLink href={url} variant="external" target="_blank" referrerPolicy="strict-origin"
+      ? <ExternalLink href={url} variant="footer" externalIcon target="_blank" referrerPolicy="strict-origin"
         aria-description={channel.newTab} onClick={outbound} onAuxClick={outbound}>{url}</ExternalLink>
       : url}</li>)}
   </ul> })

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -182,6 +182,36 @@ test('site information and compact promotion survive a missing screenshot', asyn
   }
 })
 
+async function expectProfileDivider(page: Page) {
+  const rail = page.locator('main aside:has(#site-information)')
+  await expect(rail).toHaveCSS('border-inline-start-width', '1px')
+  const bounds = await rail.evaluate(node => {
+    const { top, bottom } = node.getBoundingClientRect()
+    return [top - document.querySelector('main article > header')!.getBoundingClientRect().bottom,
+      bottom - document.querySelector('main')!.getBoundingClientRect().bottom]
+  })
+  expect(bounds).toEqual([0, 0])
+}
+
+test('site divider reaches the footer on short pages and alternate links retain keyboard feedback', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1800 })
+  await page.goto(edge + lantern)
+  await expectProfileDivider(page)
+  await page.goto(edge + path)
+  const link = page.getByRole('link', { name: 'https://mirror.field-guide.example.com/browse?view=community' })
+  await expect(link).toHaveCSS('text-decoration-line', 'none')
+  await link.hover()
+  await expect(link).toHaveCSS('--underline-size', '1')
+  await page.mouse.move(0, 0)
+  await link.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(link).toBeFocused()
+  await expect(link).toHaveCSS('outline-style', 'solid')
+  await page.setViewportSize({ width: 320, height: 720 })
+  await expect(page.locator('main aside:has(#site-information)')).toHaveCSS('display', 'contents')
+  expect(await link.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true)
+})
+
 test('mobile site content precedes reviews in DOM and focus order, including after a direct fragment load', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -239,8 +269,10 @@ test('continuous site reviews load on demand, append once and keep the same stre
   await expect(section.locator('article')).toHaveCount(12)
   await expect(section.getByRole('button', { name: 'Sign in to review' })).toBeInViewport()
   await page.setViewportSize({ width: 1440, height: 800 })
+  await expectProfileDivider(page)
   await section.locator('article').last().scrollIntoViewIfNeeded()
   await expect(section.locator('article')).toHaveCount(13)
+  await expectProfileDivider(page)
   await expect(section.getByText('No more content')).toBeVisible()
   expect(batches).toEqual([0, 1])
   await expect(page.locator('#site-about')).toBeVisible()

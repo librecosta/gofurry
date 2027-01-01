@@ -8,7 +8,7 @@ import { startIllustration, startMessage } from '../home/advertisements'
 import { localizedPath, type Locale } from '../locale-path'
 import styles from './site-promotion.module.scss'
 
-type Placement = 'sites.overview' | 'sites.directory' | 'sites.profile'
+type Placement = 'sites.overview' | 'sites.directory' | 'sites.profile' | 'sites.yearbook'
 
 export function SitePromotion({ locale, placement }: { locale: Locale; placement: Placement }) {
   return useSitePromotion(locale, placement)

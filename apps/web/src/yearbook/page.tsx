@@ -1,6 +1,6 @@
 import type { PageContext } from '../catalog/public-origin.server'
 import { withCampaign } from '../catalog/campaign'
-import { notFound, redirect } from '@tanstack/react-router'
+import { createLink, notFound, redirect } from '@tanstack/react-router'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { errorHead, excludedHead, pageTitle, websiteMetadata } from '../catalog/metadata'
 import { isPublicID } from '../catalog/public-path'
@@ -8,15 +8,16 @@ import { entityPath } from '../catalog/public-path'
 import { defaultLocale, localizedPath } from '../locale-path'
 import type { Locale } from '../locale-path'
 import { validYear, yearbookPath } from './path'
-import { Placement } from '../advertising/placement'
-import { useAdDelivery } from '../advertising/delivery'
-import { InternalLink } from '../main/ui/actions'
+import { SitePromotion } from '../navigation/site-promotion'
+import { ButtonLink } from '../main/ui/actions'
 import { Metadata, SectionHeader } from '../main/ui/editorial'
 import { Breadcrumb } from '../main/ui/navigation'
 import { readYearbook, type Snapshot } from './read'
 import { yearbookCopy as copy } from './messages'
 import { ArchiveContents, ArchiveCoverage, RecordedChanges, YearEndObservations, YearInReview, archiveDate } from './sections'
 import styles from './yearbook.module.scss'
+
+const BackLink = createLink(ButtonLink)
 
 type Params = { language?: string; publicId: string; slug: string; year: string }
 type Page = { state: 'unavailable'; locale: Locale } | (PageContext & { state: 'available'; snapshot: Snapshot; locale: Locale })
@@ -83,7 +84,6 @@ export function YearbookView({ data }: { data: Page }) {
   const display = localized ?? d.names[0]
   const current = y.current_names.find(n => n.locale === locale)
   const profile = entityPath('sites', y.public_id, y.slug, locale)
-  const ads = useAdDelivery(locale, 'sites.yearbook')
   const info = [
     [m.year, y.year],
     [m.from, archiveDate(d.coverage.recorded_from, locale)],
@@ -94,7 +94,7 @@ export function YearbookView({ data }: { data: Page }) {
   return <article className={styles.sheet}>
     <Breadcrumb label={m.breadcrumb} items={yearbookBreadcrumbs(y, locale, display.name)} current={m.yearbook(y.year)} />
     <header className={styles.header}>
-      <div className={styles.cover} aria-hidden><span>{m.cover}</span><strong>{y.year}</strong></div>
+      <div className={styles.cover} aria-hidden><strong>{y.year}</strong></div>
       <div className={styles.identity}>
         <h1 lang={display.locale}>{display.name}</h1>
         <p>{m.yearbook(y.year)}</p>
@@ -107,12 +107,13 @@ export function YearbookView({ data }: { data: Page }) {
         {!localized && <Metadata items={[{ text: m.untranslated }]} />}
         {current && current.name !== display.name && <Metadata items={[{ text: `${m.currentName} · ${current.name}` }]} />}
       </div>
-      <InternalLink className={styles.back} to={profile}><ArrowLeftIcon size={14} aria-hidden />{m.back}</InternalLink>
+      <BackLink variant="ghost" size="compact" className={styles.back} to={profile}><ArrowLeftIcon size={14} aria-hidden />{m.back}</BackLink>
     </header>
 
     <div className={styles.columns}>
       <ArchiveContents locale={locale} current={Boolean(through)} />
       <div className={styles.body}>
+        <SitePromotion locale={locale} placement="sites.yearbook" />
         <YearInReview document={d} locale={locale} current={Boolean(through)} />
         <ArchiveCoverage data={d.coverage} locale={locale} year={y.year} through={through} />
         <RecordedChanges document={d} locale={locale} />
@@ -123,7 +124,6 @@ export function YearbookView({ data }: { data: Page }) {
           <SectionHeader id="archive-info-heading" title={m.archive} variant="compact" />
           <dl>{info.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         </section>
-        <Placement items={ads} placement="sites.yearbook" format="compact" tablet locale={locale} />
         <section id="about-this-archive" tabIndex={-1} aria-labelledby="archive-about-heading">
           <SectionHeader id="archive-about-heading" title={m.about} variant="compact" />
           <p className={styles.note}>{m.aboutText}</p>

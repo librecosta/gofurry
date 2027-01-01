@@ -2,7 +2,7 @@ export const yearbookCopy = {
   en: {
     description: (name: string, year: number) => `Confirmed observations of ${name} in ${year}, with coverage, recorded changes and their evidence.`,
     yearbook: (year: number) => `${year} Site Yearbook`,
-    cover: 'Yearbook', directory: 'Site directory', breadcrumb: 'Breadcrumb', back: 'Site details',
+    directory: 'Site directory', breadcrumb: 'Breadcrumb', back: 'Site details',
     unavailable: 'The yearbook is temporarily unavailable.', missing: 'Yearbook not found.',
     untranslated: 'The archived site name is unavailable in English.', currentName: 'Current name',
     inProgress: 'In progress', updated: (date: string) => `Updated ${date}`, weekly: 'Current-year records are updated weekly.',
@@ -45,7 +45,7 @@ export const yearbookCopy = {
   zh: {
     description: (name: string, year: number) => `${name} 在 ${year} 年的观测覆盖、变化记录与出处。`,
     yearbook: (year: number) => `${year} 年站点年鉴`,
-    cover: '年鉴', directory: '网站目录', breadcrumb: '当前位置', back: '站点详情',
+    directory: '网站目录', breadcrumb: '当前位置', back: '站点详情',
     unavailable: '年鉴暂时无法加载。', missing: '找不到此年鉴。',
     untranslated: '归档站点名称暂无中文译名。', currentName: '当前名称',
     inProgress: '记录中', updated: (date: string) => `更新于 ${date}`, weekly: '本年度记录每七日更新。',
