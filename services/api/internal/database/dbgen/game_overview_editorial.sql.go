@@ -40,37 +40,35 @@ func (q *Queries) GameOverviewGenreOptions(ctx context.Context) ([]GameOverviewG
 }
 
 const readGameOverviewEditorial = `-- name: ReadGameOverviewEditorial :one
-SELECT revision, genre_codes, resources FROM game_overview_editorial WHERE singleton
+SELECT revision, genre_codes FROM game_overview_editorial WHERE singleton
 `
 
 type ReadGameOverviewEditorialRow struct {
 	Revision   int64    `json:"revision"`
 	GenreCodes []string `json:"genre_codes"`
-	Resources  []byte   `json:"resources"`
 }
 
 func (q *Queries) ReadGameOverviewEditorial(ctx context.Context) (ReadGameOverviewEditorialRow, error) {
 	row := q.db.QueryRow(ctx, readGameOverviewEditorial)
 	var i ReadGameOverviewEditorialRow
-	err := row.Scan(&i.Revision, &i.GenreCodes, &i.Resources)
+	err := row.Scan(&i.Revision, &i.GenreCodes)
 	return i, err
 }
 
 const saveGameOverviewEditorial = `-- name: SaveGameOverviewEditorial :one
 UPDATE game_overview_editorial
-SET genre_codes = $1, resources = $2, revision = revision + 1
-WHERE singleton AND revision = $3
+SET genre_codes = $1, revision = revision + 1
+WHERE singleton AND revision = $2
 RETURNING revision
 `
 
 type SaveGameOverviewEditorialParams struct {
 	GenreCodes       []string `json:"genre_codes"`
-	Resources        []byte   `json:"resources"`
 	ExpectedRevision int64    `json:"expected_revision"`
 }
 
 func (q *Queries) SaveGameOverviewEditorial(ctx context.Context, arg SaveGameOverviewEditorialParams) (int64, error) {
-	row := q.db.QueryRow(ctx, saveGameOverviewEditorial, arg.GenreCodes, arg.Resources, arg.ExpectedRevision)
+	row := q.db.QueryRow(ctx, saveGameOverviewEditorial, arg.GenreCodes, arg.ExpectedRevision)
 	var revision int64
 	err := row.Scan(&revision)
 	return revision, err

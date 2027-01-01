@@ -100,6 +100,10 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 		}
 		id := strings.Clone(c.Params("publicID"))
 		params := []any{market, filters, id, time.Now().UTC().Format(time.DateOnly)}
+		if view == "home" {
+			// Do not serve the previous lane sizes or retired resource links after rollout.
+			params = append(params, "discovery-v2")
+		}
 		return publicJSON(c, maincache.Games, "games-"+view, ttl, params, func(ctx context.Context) (any, error) {
 			switch view {
 			case "home":
@@ -177,6 +181,37 @@ func GameRankings(service *catalog.Service, market catalog.ChannelMarket, player
 				return service.PlayerRankings(ctx, market, f)
 			}
 			return service.MarketRankings(ctx, market, f)
+		})
+	}
+}
+
+func GameChart(service *catalog.Service, defaults catalog.ChannelMarket) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		args, ok := gameProfileParams(c, "locale", "view", "q", "page", "regions")
+		market, valid := defaults.WithRegions(args["regions"])
+		if !ok || !valid {
+			return catalogResponse(c, nil, catalog.ErrInvalid)
+		}
+		page := 1
+		if raw := args["page"]; raw != "" {
+			n, err := strconv.Atoi(raw)
+			if err != nil || n < 1 {
+				return catalogResponse(c, nil, catalog.ErrInvalid)
+			}
+			page = n
+		}
+		locale, view, query := profileLocale(args["locale"]), args["view"], args["q"]
+		at := time.Now().UTC()
+		ttl := maincache.Prices
+		if view == "rising" {
+			ttl = 24 * time.Hour
+		}
+		if page != 1 || query != "" {
+			ttl = 0
+		}
+		// The overview takes its ten rows from the same cached first page.
+		return publicJSON(c, maincache.Games, "charts", ttl, []any{market, locale, view, at.Format(time.DateOnly)}, func(ctx context.Context) (any, error) {
+			return service.GameChart(ctx, market, locale, view, query, page, at)
 		})
 	}
 }

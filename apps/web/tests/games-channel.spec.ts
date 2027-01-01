@@ -183,95 +183,59 @@ test('touch, dark, reduced motion, cover fallback and Start menu at 390px', asyn
   }
 })
 
-test('market rankings share the four-page limit and reset cursors with each region and band', async ({ page }) => {
-  const requests: URLSearchParams[] = []
-  await page.route('**/api/v1/games/rankings/market?*', route => {
-    const query = new URL(route.request().url()).searchParams
-    requests.push(query)
-    const offset = Number(query.get('after') ?? 0)
-    const items = Array.from({ length: 15 }, (_, index) => ({
-      public_id: String(offset + index + 1).padStart(16, '0'), slug: 'fixture',
-      localizations: [{ locale: 'en', name: 'Rank ' + (offset + index + 1) }],
-      quote: { amounts: { currency: query.get('market') === 'jp' ? 'JPY' : 'CNY', initial: 2000, final: 1000, discount_percent: 50 } },
-    }))
-    return route.fulfill({ json: { items, after: String(offset + 15) } })
-  })
-  await page.goto(sfw + '/zh/games')
-  const panel = page.locator('section[aria-label="市场"]')
-  await panel.scrollIntoViewIfNeeded()
-  const next = panel.getByLabel('下一页')
-  const rows = panel.locator('tbody tr')
-  const first = rows.first().locator('a > span[lang]')
-  const price = panel.getByRole('button', { name: '现价' })
-  await expect(rows).toHaveCount(15)
-  await expect(panel.locator('[aria-sort]')).toHaveText('折扣')
-  await expect(rows.first().locator('td')).toHaveText(['−50%', '¥20.00', '¥10.00'])
-  await expect(panel.locator('thead button')).toHaveCount(2)
-  expect(requests[0].get('market')).toBe('cn')
-  expect(requests[0].get('limit')).toBe('15')
-  for (const start of [16, 31, 46]) {
-    await next.click()
-    await expect(first).toHaveText('Rank ' + start)
+test('game discovery changes lanes locally and keeps the destination in sync', async ({ page, request }) => {
+  await page.route('https://**', route => route.abort())
+  const home = await (await request.get(api + '/discovery?locale=en&regions=us,de,jp')).json()
+  expect(home).not.toHaveProperty('resources')
+  await page.goto(sfw + '/games')
+  await expect(page.getByRole('radio', { name: 'Recently Released' })).toBeChecked()
+  for (const [title, key, target] of [
+    ['Recently Released', 'released', '?phase=released&sort=release_desc'],
+    ['Recently Added', 'recent', ''], ['Free to Play', 'free', '?price=free'], ['Special Offers', 'offers', '?price=discount'],
+  ]) {
+    await page.getByRole('radio', { name: title }).click()
+    const section = page.getByRole('region', { name: title, exact: true })
+    await expect(section.getByRole('link', { name: 'View all' })).toHaveAttribute('href', '/games/directory' + target)
+    expect(home[key].length).toBeLessThanOrEqual(8)
+    await expect(section.locator('[data-shape=horizontal]')).toHaveCount(home[key].length)
   }
-  await expect(next).toBeDisabled()
-  await price.press('Enter')
-  await expect(first).toHaveText('Rank 1')
-  expect(requests.at(-1)?.get('sort')).toBe('price')
-  await expect(panel.locator('[aria-sort]')).toHaveAttribute('aria-sort', 'descending')
-  await price.click()
-  await expect(panel.locator('[aria-sort]')).toHaveAttribute('aria-sort', 'ascending')
-  await expect(first).toHaveText('Rank 1')
-  await next.click()
-  await expect(first).toHaveText('Rank 16')
-  await panel.getByRole('combobox', { name: '价格区间' }).click()
-  await page.getByRole('option', { name: /10.*15/ }).click()
-  await expect(first).toHaveText('Rank 1')
-  expect(requests.at(-1)?.get('budget')).toBe('1500')
-  await panel.getByRole('combobox', { name: '商店市场' }).click()
-  await page.getByRole('option', { name: 'JP / JPY' }).click()
-  await expect(first).toHaveText('Rank 1')
-  expect(Object.fromEntries(requests.at(-1)!)).toEqual({ locale: 'zh', limit: '15', sort: 'budget', budget: '50000', market: 'jp' })
+  await expect(page.locator('#overview-resources')).toHaveCount(0)
+  await expect(page.locator('main :is([data-promotion], [data-advertisement]) + #steam-rankings')).toHaveCount(1)
 })
 
-test('player rankings compare samples, cancel obsolete sorts and keep the other panel independent', async ({ page }) => {
-  let resolvePeak!: () => void
-  const peak = new Promise<void>(resolve => { resolvePeak = resolve })
-  let marketRequests = 0
-  let averageRequests = 0
-  await page.route('**/api/v1/games/rankings/market?*', route => {
-    marketRequests++
-    return route.fulfill({ json: { items: [] } })
-  })
-  await page.route('**/api/v1/games/rankings/players?*', async route => {
-    const params = new URL(route.request().url()).searchParams
-    const sort = params.get('sort')
-    if (sort === 'peak_24h') await peak
-    if (sort === 'average_30d' && ++averageRequests === 1) return route.fulfill({ status: 503 })
-    return route.fulfill({ json: { items: [{
-      public_id: atlas, slug: 'atlas', localizations: [{ locale: 'en', name: sort + (params.get('after') ?? '') }],
-      latest: 0, observed_average_30d: 1256.25,
-    }], after: params.has('after') ? undefined : 'next' } })
-  })
+test('overview links open the same fixed charts and search preserves positions', async ({ page, request }) => {
+  await page.route('https://**', route => route.abort())
   await page.goto(sfw + '/games')
-  await expect(page.locator('[data-lane=trending] [data-ranked=true]')).toHaveCount(0)
-  const panel = page.locator('section[aria-label="Players"]')
-  await panel.scrollIntoViewIfNeeded()
-  const table = panel.getByRole('table')
-  await expect(table.locator('td')).toHaveText(['0', '—', '1,256.25'])
-  await page.locator('section[aria-label="Market"]').scrollIntoViewIfNeeded()
-  await expect(page.getByText('No qualifying Steam data.')).toBeVisible()
-  await panel.getByLabel('Next page').click()
-  await expect(table.locator('a > span[lang]')).toHaveText('latestnext')
-  const pending = page.waitForRequest(/rankings\/players\?.*sort=peak_24h/)
-  await table.getByRole('button', { name: '24-hour peak' }).click()
-  await pending
-  await expect(table.locator('tbody')).toHaveAttribute('aria-busy', 'true')
-  await table.getByRole('button', { name: '30-day average' }).press('Enter')
-  await panel.getByRole('button', { name: 'Retry' }).click()
-  resolvePeak()
-  await expect(table.locator('a > span[lang]')).toHaveText('average_30d')
-  await expect(table.locator('[aria-sort]')).toHaveText('30-day average')
-  expect(marketRequests).toBe(1)
+  for (const view of ['players', 'discount', 'released', 'rising']) {
+    const table = page.locator('table[data-view=' + view + ']')
+    await table.scrollIntoViewIfNeeded()
+    const response = await request.get(api + '/rankings?locale=en&regions=us,de,jp&view=' + view)
+    expect(response.status()).toBe(200)
+    const data = await response.json()
+    const ids = data.items.slice(0, 10).map((item: { public_id: string }) => item.public_id)
+    await expect(table.locator('tbody tr')).toHaveCount(ids.length)
+    expect(await table.locator('tbody a').evaluateAll(links => links.map(link => link.getAttribute('href')!.split('/')[2]))).toEqual(ids)
+    await expect(table.locator('thead a')).toHaveAttribute('href', '/games/rankings?view=' + view)
+  }
+  await page.locator('table[data-view=released] thead a').click()
+  await expect(page).toHaveURL(sfw + '/games/rankings?view=released')
+  const row = page.locator('tbody tr').first()
+  await expect(row).toBeVisible()
+  const position = await row.locator('td').first().innerText()
+  const name = await row.locator('a').innerText()
+  const input = page.getByRole('searchbox', { name: 'Search game names' })
+  await input.fill(name)
+  await input.press('Enter')
+  await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(name)
+  await expect(row.locator('td').first()).toHaveText(position)
+  await page.getByRole('radio', { name: 'Rising', exact: true }).click()
+  await expect(page.locator('table[data-view=rising]')).toBeVisible()
+  await input.fill('no-such-title-suite')
+  await input.press('Enter')
+  await expect(page.getByText('No matches in this ranking.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('radio', { name: 'Rising', exact: true })).toBeChecked()
+  await expect(input).toHaveValue('no-such-title-suite')
 })
 
 test('directory tag roles move atomically and restore from history', async ({ page }) => {
@@ -344,10 +308,7 @@ test('genre navigation is shared without a visible header or legacy query', asyn
     }
     await expect(page.getByRole('heading', { name: 'Browse by Genre' })).toHaveCount(0)
     if (path === '/games') {
-      const order = await page.locator('[data-lane=free], nav:has(a[href*="?tags="]), [data-lane=offer]')
-        .evaluateAll(nodes => nodes.map(node => node.getAttribute('data-lane') ?? 'genres'))
-      expect(order).toEqual([...(channel.free.length ? ['free'] : []), 'genres', ...(channel.offers.length ? ['offer'] : [])])
-      if (channel.upcoming.length) await expect(page.locator('[data-lane=upcoming] + div [data-advertisement]')).toHaveCount(1)
+      await expect(page.locator('[data-lane=released] + nav:has(a[href*="?tags="])')).toHaveCount(1)
     }
     if (path === '/' && !channel.offers.length) await expect(page.locator('#offers-games')).toHaveCount(0)
   }

@@ -333,17 +333,16 @@ type ChannelNews struct {
 	GameCover     *PublicGalleryItem `json:"game_cover,omitempty"`
 }
 type GameChannel struct {
-	Featured    []GameCard             `json:"featured,omitzero"`
-	Recent      []GameCard             `json:"recent,omitzero"`
-	Upcoming    []GameCard             `json:"upcoming"`
-	Released    []GameCard             `json:"released"`
-	Offers      []GameCard             `json:"offers"`
-	Free        []GameCard             `json:"free"`
-	Trending    []GameCard             `json:"trending"`
-	Genres      []EditorialLabel       `json:"genres"`
-	Resources   []GameOverviewResource `json:"resources,omitzero"`
-	Collections []CollectionSummary    `json:"collections,omitzero"`
-	News        []ChannelNews          `json:"news"`
+	Featured    []GameCard          `json:"featured,omitzero"`
+	Recent      []GameCard          `json:"recent,omitzero"`
+	Upcoming    []GameCard          `json:"upcoming"`
+	Released    []GameCard          `json:"released"`
+	Offers      []GameCard          `json:"offers"`
+	Free        []GameCard          `json:"free"`
+	Trending    []GameCard          `json:"trending"`
+	Genres      []EditorialLabel    `json:"genres"`
+	Collections []CollectionSummary `json:"collections,omitzero"`
+	News        []ChannelNews       `json:"news"`
 }
 type ChannelPage[T any] struct {
 	Items    []T    `json:"items"`
@@ -648,10 +647,10 @@ func (s *Service) ReadDiscovery(ctx context.Context, q *dbgen.Queries, market Ch
 		return GameChannel{}, classify(err)
 	}
 	result := GameChannel{Recent: []GameCard{}, Upcoming: []GameCard{}, Released: []GameCard{}, Offers: []GameCard{}, Free: []GameCard{}, Trending: []GameCard{},
-		Collections: []CollectionSummary{}, News: []ChannelNews{}, Genres: []EditorialLabel{}, Resources: []GameOverviewResource{}}
+		Collections: []CollectionSummary{}, News: []ChannelNews{}, Genres: []EditorialLabel{}}
 	if homepage {
 		result.Featured = []GameCard{}
-		result.Recent, result.Resources, result.Collections = nil, nil, nil
+		result.Recent, result.Collections = nil, nil
 	}
 	lanes := map[string]*[]GameCard{"featured": &result.Featured, "recent": &result.Recent, "upcoming": &result.Upcoming, "released": &result.Released, "offers": &result.Offers, "free": &result.Free, "trending": &result.Trending}
 	for _, r := range rows {
@@ -689,23 +688,28 @@ func (s *Service) ReadDiscovery(ctx context.Context, q *dbgen.Queries, market Ch
 	if err := market.referencePrices(ctx, q, locale, time.Now(), cards); err != nil {
 		return GameChannel{}, err
 	}
-	genres, resources, err := readPublicGameOverviewEditorial(ctx, q, locale)
+	genres, err := readPublicGameOverviewEditorial(ctx, q, locale)
 	if err != nil {
 		return GameChannel{}, classify(err)
 	}
 	result.Genres = genres
 	if !homepage {
-		result.Resources = resources
 		collections, err := q.FeaturedGameCollections(ctx)
 		if err != nil {
 			return GameChannel{}, classify(err)
 		}
 		for _, r := range collections {
+			if !r.HasMembers {
+				continue
+			}
 			item, err := collectionSummary(r.PublicID, r.Slug, r.Localizations, r.FirstPublishedAt)
 			if err != nil {
 				return GameChannel{}, err
 			}
 			result.Collections = append(result.Collections, item)
+			if len(result.Collections) == 4 {
+				break
+			}
 		}
 	}
 	news, err := q.GameChannelNews(ctx, locale)
@@ -728,6 +732,9 @@ func (s *Service) ReadDiscovery(ctx context.Context, q *dbgen.Queries, market Ch
 			item.Localizations = homepageNames(item.Localizations, locale)
 		}
 		result.News = append(result.News, item)
+		if !homepage && len(result.News) == 4 {
+			break
+		}
 	}
 	return result, nil
 }

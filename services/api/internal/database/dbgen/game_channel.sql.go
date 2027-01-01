@@ -102,7 +102,10 @@ func (q *Queries) EffectivePublishedGameCollectionMembers(ctx context.Context, c
 }
 
 const featuredGameCollections = `-- name: FeaturedGameCollections :many
-SELECT c.public_id,c.slug,c.localizations,c.first_published_at FROM game_channel_features f
+SELECT c.public_id,c.slug,c.localizations,c.first_published_at,
+ EXISTS (SELECT 1 FROM game_collection_effective_members m JOIN game_channel_public g ON g.id=m.game_id
+  WHERE m.collection_id=c.id)::boolean AS has_members
+FROM game_channel_features f
 JOIN game_collections c ON c.id=f.entity_id AND c.status='published'
 ORDER BY f.slot
 `
@@ -112,6 +115,7 @@ type FeaturedGameCollectionsRow struct {
 	Slug             string             `json:"slug"`
 	Localizations    []byte             `json:"localizations"`
 	FirstPublishedAt pgtype.Timestamptz `json:"first_published_at"`
+	HasMembers       bool               `json:"has_members"`
 }
 
 func (q *Queries) FeaturedGameCollections(ctx context.Context) ([]FeaturedGameCollectionsRow, error) {
@@ -128,6 +132,7 @@ func (q *Queries) FeaturedGameCollections(ctx context.Context) ([]FeaturedGameCo
 			&i.Slug,
 			&i.Localizations,
 			&i.FirstPublishedAt,
+			&i.HasMembers,
 		); err != nil {
 			return nil, err
 		}
@@ -447,7 +452,7 @@ WITH settings AS (
  SELECT $1::text AS locale,$2::text AS country,$3::text AS currency,
   $4::text AS egress,$5::boolean AS homepage
 ), facts AS MATERIALIZED (
- SELECT g.id,g.public_id,f.genres,f.systems,f.release_state,f.release_day,f.release
+ SELECT g.id,g.public_id,g.first_published_at,f.genres,f.systems,f.release_state,f.release_day,f.release
  FROM game_channel_public g CROSS JOIN settings p
  CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,p.country,p.egress) f(genres,systems,developers,release_state,release_day,release)
 ), markets AS MATERIALIZED (
@@ -476,9 +481,10 @@ WITH settings AS (
  ORDER BY w.position LIMIT 16
 ), released AS MATERIALIZED (
  SELECT id,release_day,public_id FROM facts WHERE release_state='released'
- AND release_day BETWEEN (statement_timestamp() AT TIME ZONE 'UTC')::date-90 AND (statement_timestamp() AT TIME ZONE 'UTC')::date
+ AND release_day<=(statement_timestamp() AT TIME ZONE 'UTC')::date
+ AND (CASE WHEN $5::boolean THEN release_day>=(statement_timestamp() AT TIME ZONE 'UTC')::date-90 ELSE release->>'precision'='day' AND first_published_at<=statement_timestamp() END)
  AND id NOT IN (SELECT id FROM featured)
- ORDER BY release_day DESC,public_id LIMIT 4
+ ORDER BY release_day DESC,public_id LIMIT CASE WHEN $5::boolean THEN 4 ELSE 8 END
 ), offers AS MATERIALIZED (
  SELECT game_id,discount FROM discounts
  WHERE NOT $5::boolean OR (
@@ -507,7 +513,7 @@ WITH settings AS (
   WHERE (NOT $5::boolean OR g.id NOT IN (
    SELECT id FROM featured UNION ALL SELECT id FROM released UNION ALL SELECT game_id FROM offers)) AND
   (g.id IN (SELECT game_id FROM free_sources) OR EXISTS (SELECT 1 FROM markets q WHERE q.game_id=g.id AND q.price->>'state'='free'))
-  ORDER BY first_published_at DESC NULLS LAST,public_id LIMIT 4) x
+  ORDER BY first_published_at DESC NULLS LAST,public_id LIMIT CASE WHEN $5::boolean THEN 4 ELSE 8 END) x
  UNION ALL
  SELECT 'trending','',row_number() OVER (ORDER BY h.score DESC,g.public_id),g.id
  FROM (SELECT h.game_id,h.score FROM game_current_heat h JOIN game_channel_public g ON g.id=h.game_id

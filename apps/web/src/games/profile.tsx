@@ -103,7 +103,7 @@ function PublishedProfile({ page }: { page: ReadyProfile }) {
   const navigate = useNavigate()
   const location = useLocation()
   const params = new URLSearchParams(location.searchStr)
-  const market = usePageMarket('market')
+  const market = usePageMarket()
   const article = params.get('article')
   const articleID = newsArticleID(article) ? article : undefined
   const tab = articleID || location.hash === 'news' ? 'news' : profileTab(params.get('tab'))

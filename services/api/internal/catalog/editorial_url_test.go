@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestGameOverviewResourceURL(t *testing.T) {
+func TestEditorialURL(t *testing.T) {
 	for _, test := range []struct{ raw, want string }{
 		{"https://example.org/guide?tab=1#game%20catalog", "https://example.org/guide?tab=1#game%20catalog"},
 		{"https://EXAMPLE.org:443/guide", "https://example.org/guide"},
@@ -18,7 +18,7 @@ func TestGameOverviewResourceURL(t *testing.T) {
 	} {
 		got, err := normalizeEditorialURL(test.raw)
 		if got != test.want || (err == nil) != (test.want != "") {
-			t.Errorf("resource URL normalization wanted %q, got %q (%v)", test.want, got, err)
+			t.Errorf("editorial URL normalization wanted %q, got %q (%v)", test.want, got, err)
 		}
 	}
 }

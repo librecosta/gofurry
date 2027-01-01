@@ -43,6 +43,7 @@ import { Route as Char123LanguageChar125ArticlesSlugRouteImport } from './routes
 import { Route as Char123LanguageChar125GamesIndexRouteImport } from './routes/{-$language}.games.index'
 import { Route as Char123LanguageChar125GamesCalendarRouteImport } from './routes/{-$language}.games.calendar'
 import { Route as Char123LanguageChar125GamesDirectoryRouteImport } from './routes/{-$language}.games.directory'
+import { Route as Char123LanguageChar125GamesRankingsRouteImport } from './routes/{-$language}.games.rankings'
 import { Route as Char123LanguageChar125MessagesIndexRouteImport } from './routes/{-$language}.messages.index'
 import { Route as Char123LanguageChar125MessagesIdRouteImport } from './routes/{-$language}.messages.$id'
 import { Route as Char123LanguageChar125NotificationsIndexRouteImport } from './routes/{-$language}.notifications.index'
@@ -266,6 +267,12 @@ const Char123LanguageChar125GamesDirectoryRoute =
   Char123LanguageChar125GamesDirectoryRouteImport.update({
     id: '/{-$language}/games/directory',
     path: '/{-$language}/games/directory',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LanguageChar125GamesRankingsRoute =
+  Char123LanguageChar125GamesRankingsRouteImport.update({
+    id: '/{-$language}/games/rankings',
+    path: '/{-$language}/games/rankings',
     getParentRoute: () => rootRouteImport,
   } as any)
 const Char123LanguageChar125MessagesIndexRoute =
@@ -494,6 +501,7 @@ export interface FileRoutesByFullPath {
   '/{-$language}/articles/$slug': typeof Char123LanguageChar125ArticlesSlugRoute
   '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
+  '/{-$language}/games/rankings': typeof Char123LanguageChar125GamesRankingsRoute
   '/{-$language}/messages/$id': typeof Char123LanguageChar125MessagesIdRoute
   '/{-$language}/notifications/$id': typeof Char123LanguageChar125NotificationsIdRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
@@ -562,6 +570,7 @@ export interface FileRoutesByTo {
   '/{-$language}/articles/$slug': typeof Char123LanguageChar125ArticlesSlugRoute
   '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
+  '/{-$language}/games/rankings': typeof Char123LanguageChar125GamesRankingsRoute
   '/{-$language}/messages/$id': typeof Char123LanguageChar125MessagesIdRoute
   '/{-$language}/notifications/$id': typeof Char123LanguageChar125NotificationsIdRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
@@ -633,6 +642,7 @@ export interface FileRoutesById {
   '/{-$language}/articles/$slug': typeof Char123LanguageChar125ArticlesSlugRoute
   '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
+  '/{-$language}/games/rankings': typeof Char123LanguageChar125GamesRankingsRoute
   '/{-$language}/messages/$id': typeof Char123LanguageChar125MessagesIdRoute
   '/{-$language}/notifications/$id': typeof Char123LanguageChar125NotificationsIdRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
@@ -705,6 +715,7 @@ export interface FileRouteTypes {
     | '/{-$language}/articles/$slug'
     | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
+    | '/{-$language}/games/rankings'
     | '/{-$language}/messages/$id'
     | '/{-$language}/notifications/$id'
     | '/{-$language}/sites/directory'
@@ -773,6 +784,7 @@ export interface FileRouteTypes {
     | '/{-$language}/articles/$slug'
     | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
+    | '/{-$language}/games/rankings'
     | '/{-$language}/messages/$id'
     | '/{-$language}/notifications/$id'
     | '/{-$language}/sites/directory'
@@ -843,6 +855,7 @@ export interface FileRouteTypes {
     | '/{-$language}/articles/$slug'
     | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
+    | '/{-$language}/games/rankings'
     | '/{-$language}/messages/$id'
     | '/{-$language}/notifications/$id'
     | '/{-$language}/sites/directory'
@@ -908,6 +921,7 @@ export interface RootRouteChildren {
   Char123LanguageChar125ArticlesSlugRoute: typeof Char123LanguageChar125ArticlesSlugRoute
   Char123LanguageChar125GamesCalendarRoute: typeof Char123LanguageChar125GamesCalendarRoute
   Char123LanguageChar125GamesDirectoryRoute: typeof Char123LanguageChar125GamesDirectoryRoute
+  Char123LanguageChar125GamesRankingsRoute: typeof Char123LanguageChar125GamesRankingsRoute
   Char123LanguageChar125MessagesIdRoute: typeof Char123LanguageChar125MessagesIdRoute
   Char123LanguageChar125NotificationsIdRoute: typeof Char123LanguageChar125NotificationsIdRoute
   Char123LanguageChar125SitesDirectoryRoute: typeof Char123LanguageChar125SitesDirectoryRoute
@@ -1179,6 +1193,13 @@ declare module '@tanstack/react-router' {
       path: '/{-$language}/games/directory'
       fullPath: '/{-$language}/games/directory'
       preLoaderRoute: typeof Char123LanguageChar125GamesDirectoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$language}/games/rankings': {
+      id: '/{-$language}/games/rankings'
+      path: '/{-$language}/games/rankings'
+      fullPath: '/{-$language}/games/rankings'
+      preLoaderRoute: typeof Char123LanguageChar125GamesRankingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/{-$language}/messages/': {
@@ -1537,6 +1558,8 @@ const rootRouteChildren: RootRouteChildren = {
     Char123LanguageChar125GamesCalendarRoute,
   Char123LanguageChar125GamesDirectoryRoute:
     Char123LanguageChar125GamesDirectoryRoute,
+  Char123LanguageChar125GamesRankingsRoute:
+    Char123LanguageChar125GamesRankingsRoute,
   Char123LanguageChar125MessagesIdRoute: Char123LanguageChar125MessagesIdRoute,
   Char123LanguageChar125NotificationsIdRoute:
     Char123LanguageChar125NotificationsIdRoute,

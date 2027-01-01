@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
-import { adClick, useAdDelivery, useAdExposure } from '../advertising/delivery'
+import { adClick, useAdDelivery, useAdExposure, type Delivery } from '../advertising/delivery'
 import { useWidePlacement } from '../advertising/placement'
 import { ExternalLink, sponsoredRel } from '../external-links'
 import { externalURL } from '../external-url'
@@ -18,6 +18,10 @@ export function useSitePromotion(locale: Locale, placement: Placement) {
   const items = useAdDelivery(locale, placement)
   const format = useWidePlacement(placement !== 'sites.overview') ? 'wide' : 'compact'
   const ad = items.find(item => item.placement === placement && item.format === format)
+  return <PromotionStrip ad={ad} locale={locale} />
+}
+
+export function PromotionStrip({ ad, locale }: { ad?: Delivery; locale: Locale }) {
   const [element, setElement] = useState<HTMLAnchorElement | null>(null)
   const [loaded, setLoaded] = useState<string>()
   const [failed, setFailed] = useState<string>()

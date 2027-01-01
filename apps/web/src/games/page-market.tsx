@@ -5,14 +5,14 @@ import { countries, isMarket, marketOptions, type Country } from './markets'
 
 export type PageMarket = { selected?: Country; change: (market?: Country) => void }
 
-export function usePageMarket(field: 'market' | 'ranking_market'): PageMarket {
+export function usePageMarket(): PageMarket {
   const location = useLocation()
   const navigate = useNavigate()
-  const value = new URLSearchParams(location.searchStr).get(field)
+  const value = new URLSearchParams(location.searchStr).get('market')
   return {
     selected: isMarket(value) ? value : undefined,
     change: market => void navigate({
-      to: '.', search: { ...location.search, [field]: market }, hash: location.hash,
+      to: '.', search: { ...location.search, market }, hash: location.hash,
       state: true, resetScroll: false, hashScrollIntoView: false,
     }),
   }

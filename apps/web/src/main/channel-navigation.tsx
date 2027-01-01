@@ -18,6 +18,7 @@ export function ChannelNavigation({ pathname, locale, centered }: { pathname: st
 
   const currentSection = !section ? path
     : section === 'yearbook' ? `/${channel}/yearbook`
+    : channel === 'games' && section === 'rankings' ? '/games/rankings'
     : channel === 'games' && section === 'calendar' ? '/games/calendar'
     : channel === 'games' && section === 'collections' ? '/games/collections'
     : `/${channel}/directory`

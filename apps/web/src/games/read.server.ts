@@ -40,16 +40,6 @@ export function news(value: unknown) {
   return storyURL({ app_id: value.app_id, url: value.url }) !== undefined
 }
 
-function resource(value: unknown): boolean {
-  if (!record(value) || typeof value.name !== 'string' || !value.name.trim() || typeof value.url !== 'string') return false
-  try {
-    const url = new URL(value.url)
-    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
-  } catch {
-    return false
-  }
-}
-
 function decode(kind: Kind, value: unknown, view: Criteria['view']): Home | Directory | CollectionList | Collection {
   if (kind === 'directory') return decodeGameDirectory(value)
   if (kind === 'collections') return decodeCollectionList(value)
@@ -61,7 +51,6 @@ function decode(kind: Kind, value: unknown, view: Criteria['view']): Home | Dire
   if (kind === 'home' && record(value) &&
       (['recent','upcoming','released','offers','free','trending'] as const).every(key => Array.isArray(value[key]) && value[key].every(game)) &&
       Array.isArray(value.genres) && value.genres.length <= 8 && value.genres.every(editorialLabel) &&
-      Array.isArray(value.resources) && value.resources.length <= 12 && value.resources.every(resource) &&
       Array.isArray(value.collections) && value.collections.every(summary) &&
       Array.isArray(value.news) && value.news.every(news)) return value as Home
   throw new Error('Invalid game channel response')

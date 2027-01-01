@@ -15,7 +15,6 @@ import { Tag } from '../../main/ui/data-display'
 import { SectionHeader } from '../../main/ui/editorial'
 import { Specimen } from './main-specimen'
 import artworks from './games-artwork.json'
-import { budgets, countries, isMarket } from '../../games/markets'
 import styles from './main-games.module.scss'
 
 const variants = ['standard', 'offer', 'free', 'upcoming', 'released', 'added'] as const
@@ -236,36 +235,19 @@ export function ShowcaseSpecimen() {
   </Specimen>
 }
 
-const fixtureRankings: RankingRead = async (kind, query) => {
-  const locale = query.get('locale') === 'zh' ? 'zh' : 'en'
-  const sort = query.get('sort')
-  const after = Number(query.get('after')) || 0
-  const store = query.get('market')
-  const market = isMarket(store) ? store : 'us'
-  const currency = countries[market]
-  const caps = budgets[currency]
-  const budget = Number(query.get('budget')) || caps[0] * 100
-  const floor = (caps[caps.indexOf(budget / 100) - 1] ?? 0) * 100
-  return {
-    items: Array.from({ length: 15 }, (_, row) => {
-      const index = after + row
-      const game = sample(kind === 'market' ? (index + 5) % artworks.length : index, locale)
-      const latest = 18642 - index * 286
-      const final = sort === 'budget' ? floor + Math.floor((budget - floor) * (row + 1) / 15)
-        : (sort === 'price' ? 2600 - row * 90 : 600 + row * 50) * (market === 'us' ? 1 : 5)
-      const initial = sort === 'discount' ? final * (row < 4 ? 4 : row < 8 ? 3 : 2) : final
-      return { ...game, latest, observed_peak_24h: latest + 4000 - index * 12, observed_average_30d: latest * .81,
-        quote: { ...game.price_summary!, store_country: market, amounts: {
-          currency, initial, final, discount_percent: Math.round(100 * (initial - final) / initial),
-        } } }
-    }),
-    after: after < 45 ? String(after + 15) : undefined,
-  }
-}
+const fixtureRankings: RankingRead = async locale => ({
+  total: 10, as_of: '2026-12-20T12:00:00Z',
+  items: Array.from({ length: 10 }, (_, i) => {
+    const game = sample(i, locale)
+    return { ...game, position: i + 1, peak: 3100 - i * 185, average: 1320 - i * 82,
+      previous: 100, recent: 150 - i, growth: 50 - i, trend: [125, null, 130, 168, 154, 155, 168].map(n => n && n - i),
+      released: '2026-12-' + (20 - i), quote: game.price_summary }
+  }),
+})
 
 export function RankingsSpecimen() {
   const [locale, setLocale] = useState<Locale>('en')
-  return <Specimen id="steam-rankings" title="Steam Rankings" description="Sortable player and market tables with independent pagination."
+  return <Specimen id="steam-rankings" title="Steam Rankings" description="Four fixed rankings link to the complete searchable tables."
     usage={'<SteamRankings locale="en" />'} sources={[[ 'SteamRankings', 'games/steam-rankings.tsx' ]]}>
     <div className={styles.stage} lang={locale}>{localePicker(locale, setLocale)}
       <SteamRankings locale={locale} read={fixtureRankings} />

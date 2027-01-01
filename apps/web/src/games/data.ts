@@ -54,7 +54,6 @@ export const directoryPageSize = 32
 export type Home = {
   recent: Game[]; upcoming: Game[]; released: Game[]; offers: Game[]; free: Game[]; trending: Game[]
   genres: EditorialLabel[]
-  resources: { name: string; url: string }[]
   collections: Summary[]
   news: (Pick<Summary, "public_id" | "slug" | "localizations"> & { gid: string; app_id: string; title: string; url: string; published_at: string;
     article_id?: string; author?: string; cover_url?: string; game_cover?: Game["cover"] })[]
@@ -89,7 +88,6 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
     : kind === 'collections' ? ['q','sort','after'] : kind === 'members' ? ['view','after'] : []
   const seen = new Set<string>()
   for (const [key, value] of new URLSearchParams(businessQuery(raw))) {
-    if (kind === 'home' && key === 'ranking_market') continue
     if (kind === 'directory' && key === 'market' && !isMarket(value)) continue
     if (!allowed.includes(key) || seen.has(key) || /[\p{Cc}\uFFFD]/u.test(value)) return null
     seen.add(key)
