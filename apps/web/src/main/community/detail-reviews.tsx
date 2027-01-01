@@ -173,6 +173,7 @@ export function useDetailReviews(item: Target | undefined, open: boolean, activa
   const summary = read.data ?? (recent?.scope === scope && !read.error ? recent.value : undefined)
   const correction = t('资料纠错', 'Suggest a correction')
   return {
+    ready: !!read.data || !!read.error,
     correction: (
       <Tooltip
         trigger={
@@ -288,7 +289,7 @@ function Overview({ value, edit }: { value: Feed; edit: () => void }) {
   )
 }
 
-function Toolbar({ data, filters }: { data: Feed; filters: Filters }) {
+function Toolbar({ data, filters, kind }: { data: Feed; filters: Filters; kind: Target['kind'] }) {
   const { t } = useCommunity()
   const navigate = useNavigate()
   const { attitude, sort } = filters
@@ -305,7 +306,7 @@ function Toolbar({ data, filters }: { data: Feed; filters: Filters }) {
       hash: '',
       search: prev => ({
         ...prev,
-        tab: 'reviews',
+        tab: kind === 'game' ? 'reviews' : undefined,
         review: undefined,
         attitude: next || undefined,
         sort: order && order !== 'latest' ? order : undefined,
@@ -576,7 +577,7 @@ function Panel({
       {data ? (
         <>
           <Overview value={data} edit={() => open('edit')} />
-          {data.texts > 0 && <Toolbar data={data} filters={filters} />}
+          {data.texts > 0 && <Toolbar data={data} filters={filters} kind={item.kind} />}
           <Stream
             key={JSON.stringify([filters, stamp])}
             remember={remember}

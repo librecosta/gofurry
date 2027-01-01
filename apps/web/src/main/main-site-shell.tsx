@@ -43,7 +43,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const legalPage = ['/terms', '/privacy', '/legal'].includes(path)
   const section = path.split('/')[1]
   const workspace = section === 'messages' || section === 'account' || section === 'users'
-  const centered = path === '/' || path === '/sites' || path === '/sites/directory'
+  const centered = path === '/' || section === 'sites'
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
   const links = useMatches({ select: matches => matches[matches.length - 1]?.links })

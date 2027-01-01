@@ -8,9 +8,15 @@ import { startIllustration, startMessage } from '../home/advertisements'
 import { localizedPath, type Locale } from '../locale-path'
 import styles from './site-promotion.module.scss'
 
-export function SitePromotion({ locale, placement }: { locale: Locale; placement: 'sites.overview' | 'sites.directory' }) {
+type Placement = 'sites.overview' | 'sites.directory' | 'sites.profile'
+
+export function SitePromotion({ locale, placement }: { locale: Locale; placement: Placement }) {
+  return useSitePromotion(locale, placement)
+}
+
+export function useSitePromotion(locale: Locale, placement: Placement) {
   const items = useAdDelivery(locale, placement)
-  const format = useWidePlacement(placement === 'sites.directory') ? 'wide' : 'compact'
+  const format = useWidePlacement(placement !== 'sites.overview') ? 'wide' : 'compact'
   const ad = items.find(item => item.placement === placement && item.format === format)
   const [element, setElement] = useState<HTMLAnchorElement | null>(null)
   const [loaded, setLoaded] = useState<string>()

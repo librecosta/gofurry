@@ -25,7 +25,13 @@ export async function loadSiteDetail(params: CatalogParams, pathname: string, se
   if (result.state === 'unavailable') return { state: 'unavailable', locale }
   const { detail } = result
   const path = entityPath('sites', publicId, detail.slug, locale)
-  if (pathname !== path) throw redirect({ href: withCampaign(path, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+  if (pathname !== path) {
+    const params = new URLSearchParams(search)
+    const review = params.get('review') ?? ''
+    const target = isPublicID(review) ? path + '?review=' + review
+      : params.get('tab') === 'reviews' ? path + '#reviews' : path
+    throw redirect({ href: withCampaign(target, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+  }
   return { ...result, locale }
 }
 
