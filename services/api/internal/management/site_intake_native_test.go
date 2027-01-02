@@ -87,6 +87,14 @@ func TestNativeSiteIntake(t *testing.T) {
 	var created catalog.ManagementResult
 	request("POST", adminURL, mgmt, "developer", intake, 403, nil)
 	request("POST", adminURL, mgmt, "owner", intake, 200, &created)
+	const owner = "/internal/v1/ops/catalog/owner?platform="
+	var found struct {
+		PublicID string `json:"public_id"`
+	}
+	request("GET", adminURL, owner+"site&url=http://www.xn--fsqu00a.example/", "owner", nil, 200, &found)
+	if found.PublicID != created.Target {
+		t.Fatal("missing website owner")
+	}
 	var detail catalog.SiteManagement
 	request("GET", adminURL, mgmt+"/"+created.Target, "owner", nil, 200, &detail)
 	if detail.Status != catalog.Draft || detail.Slug != "xn-fsqu00a-example" || detail.Primary != "gallery" ||
@@ -274,6 +282,50 @@ WHERE d.reason LIKE 'System: Site%' AND m.target=$1 AND d.actor=m.actor_id::text
 		t.Fatalf("incorrect last candidate page: %+v", candidates)
 	}
 	request("GET", adminURL, mgmt+"?limit=31", "owner", nil, 400, nil)
+	var numbered struct {
+		Page     int `json:"page"`
+		PageSize int `json:"page_size"`
+		Total    int `json:"total"`
+		Items    []struct {
+			PublicID string `json:"public_id"`
+		} `json:"items"`
+	}
+	request("GET", adminURL, mgmt+"?page=2&q=featured&status=published&rating=sfw&operating_status=active", "owner", nil, 200, &numbered)
+	if numbered.Page != 1 || numbered.Total != 7 || len(numbered.Items) != 7 || numbered.PageSize != 30 {
+		t.Fatalf("sites: %+v", numbered)
+	}
+	request("GET", adminURL, mgmt+"?page=1&limit=6", "owner", nil, 400, nil)
+	const games = "/internal/v1/ops/games"
+	request("GET", adminURL, games+"?page=0", "owner", nil, 400, nil)
+	request("GET", adminURL, games+"?page=1&after="+first.PublicID, "owner", nil, 400, nil)
+	_, err = pool.Exec(ctx, `WITH batch AS (
+ INSERT INTO games (id,public_id,slug) SELECT uuidv7(),lpad(n::text,16,'0'),'game-'||n FROM generate_series(101,163) n RETURNING id,public_id
+ ), names AS (
+ INSERT INTO game_localizations (game_id,locale,name,summary) SELECT id,'en','Paged test','' FROM batch
+ ) INSERT INTO game_sources (id,game_id,platform_code,external_key,source_url)
+ SELECT uuidv7(),id,'steam',public_id::int::text,'https://store.steampowered.com/app/'||public_id::int||'/' FROM batch`)
+	siteMust(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO game_sources (id,game_id,platform_code,external_key,source_url)
+ SELECT uuidv7(),id,'itch_io','example.itch.io/demo','https://example.itch.io/demo' FROM games WHERE public_id='0000000000000101'`)
+	siteMust(t, err)
+	for _, key := range []string{"steam&url=https://store.steampowered.com/app/101/", "itch_io&url=https://example.itch.io/demo/"} {
+		request("GET", adminURL, owner+key, "operator", nil, 200, &found)
+		if found.PublicID != "0000000000000101" {
+			t.Fatal("missing source owner", key)
+		}
+	}
+	request("GET", adminURL, games+"?q=paged&status=draft&platform=steam&page=3", "owner", nil, 200, &numbered)
+	if numbered.Page != 3 || numbered.Total != 63 || len(numbered.Items) != 3 || numbered.Items[0].PublicID != "0000000000000161" {
+		t.Fatalf("games: %+v", numbered)
+	}
+	request("GET", adminURL, games+"?q=paged&platform=itch_io&page=99", "owner", nil, 200, &numbered)
+	if numbered.Page != 1 || numbered.Total != 1 || len(numbered.Items) != 1 {
+		t.Fatalf("filtered: %+v", numbered)
+	}
+	request("GET", adminURL, games+"?q=paged&status=published&page=9", "owner", nil, 200, &numbered)
+	if numbered.Page != 1 || numbered.Total != 0 || len(numbered.Items) != 0 {
+		t.Fatalf("empty: %+v", numbered)
+	}
 	batch := catalog.BulkSiteEdit{Sites: []catalog.RevisionedSite{{PublicID: first.PublicID, Revision: first.Revision}, {PublicID: second.PublicID, Revision: second.Revision}},
 		Categories: &catalog.SiteCategories{Primary: "community", KeepSecondary: true}}
 	request("POST", adminURL, mgmt+"/bulk", "owner", batch, 422, nil)

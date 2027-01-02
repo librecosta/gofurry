@@ -201,6 +201,7 @@ func (o *Operations) register(app *fiber.App) {
 	o.assetSlots = make(chan struct{}, 2)
 	g := app.Group("/internal/v1/ops")
 	g.Get("/overview", o.overview)
+	g.Get("/catalog/owner", o.candidateOwner)
 	o.contentCache(g)
 	g.Post("/content/markdown", o.renderMarkdown)
 	g.Get("/receipts/:request", func(c fiber.Ctx) error {
