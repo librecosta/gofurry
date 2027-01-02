@@ -248,7 +248,21 @@ test('retired advertising URLs use the normal missing page in both languages', a
   }
 })
 
+test('contribution choices center between header and footer even when stacked', async ({ page }) => {
+  await page.goto('/zh/contribute')
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 960 })
+    const main = await page.locator('main').boundingBox()
+    const cards = page.locator('main nav > a')
+    const first = await cards.first().boundingBox()
+    const last = await cards.last().boundingBox()
+    expect(first!.x + last!.x + last!.width).toBeCloseTo(width, 0)
+    expect(first!.y + last!.y + last!.height).toBeCloseTo(2 * main!.y + main!.height, 0)
+  }
+})
+
 test('footer attribution stays clear of the document gauge', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 760 })
   await page.goto('/terms')
   await page.getByRole('button', { name: 'Got it' }).click()
   const owner = page.getByRole('contentinfo').getByRole('link', { name: 'LibreCosta' })
@@ -256,11 +270,17 @@ test('footer attribution stays clear of the document gauge', async ({ page }) =>
   await expect(gauge).toBeVisible()
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 760 })
-    await gauge.press('End')
-    await expect(gauge).toHaveAttribute('aria-valuenow', '100')
+    if (width === 1440) {
+      await gauge.press('End')
+      await expect(gauge).toHaveAttribute('aria-valuenow', '100')
+      const footer = await page.locator('footer').boundingBox()
+      const box = await gauge.boundingBox()
+      expect(box!.y + box!.height).toBeLessThan(footer!.y)
+    } else {
+      await expect(gauge).toBeHidden()
+      await owner.scrollIntoViewIfNeeded()
+    }
     const link = await owner.boundingBox()
-    const percent = await gauge.getByText('100%').boundingBox()
-    expect(link!.x + link!.width).toBeLessThan(percent!.x)
     await owner.click({ trial: true, position: { x: link!.width - 4, y: link!.height / 2 } })
   }
 })
@@ -334,6 +354,7 @@ test('contact connects each topic to the official mailbox and shares community l
 })
 
 test('information navigation and About product destinations work in both languages', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   const englishPrefix = ''
   const domain = 'com'
@@ -370,6 +391,14 @@ test('information navigation and About product destinations work in both languag
     await expect(page.getByRole('contentinfo').getByRole('link', { name, exact: true })).toHaveAttribute('href', englishPrefix + path)
     await link.click()
     await expect(main.getByRole('heading', { level: 1 })).toHaveText(['/terms', '/privacy', '/legal'].includes(path) ? 'GoFurry ' + name : name)
+    await expect(main.locator(':scope > div')).toHaveCSS('width', '1200px')
+    await expect(main.locator('article[aria-labelledby="information-title"]')).toHaveCSS('border-inline-start-width', '1px')
+    if (['/terms', '/privacy', '/legal'].includes(path)) {
+      const body = await main.locator('section[aria-labelledby]').first().boundingBox()
+      const title = await main.locator('#information-title').boundingBox()
+      expect(body!.width).toBeCloseTo(title!.width, 0)
+    }
+    await expect(nav).toHaveCSS('width', '208px')
     await expect(link).toHaveAttribute('aria-current', 'page')
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(1)
   }

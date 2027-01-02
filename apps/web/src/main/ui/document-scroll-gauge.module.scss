@@ -64,6 +64,11 @@
   inset-inline-end: auto;
   margin-inline-start: calc(50% + var(--center-width) / 2);
   margin-block: calc(-1 * (var(--gauge-height) + var(--clearance))) var(--clearance);
+  &[data-viewport] {
+    position: fixed;
+    inset-inline-start: 0;
+    margin-block: 0;
+  }
   .percent { right: auto; left: calc(100% + 8px); }
   // Leave room for the track, the full percentage and a native scrollbar.
   @media (max-width: 1359px) { display: none; }

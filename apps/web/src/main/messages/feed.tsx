@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { destination, noticeText, type Notice } from '@gofurry/account/notifications'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/ssr/DotsThree'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
+import { TrayIcon } from '@phosphor-icons/react/dist/ssr/Tray'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { ScrollArea } from '../../../../workspace/src/ui/components/ScrollArea'
 import { send, targetURL, useCommunity, type Target } from '../community/client'
@@ -25,6 +26,11 @@ type Props = {
   focus?: string
   changes: Changes
   write: (command: { action: 'read' | 'delete'; ids: string[] }) => Promise<void>
+}
+
+export function MessageEmpty({ title }: { title?: string }) {
+  const { t } = useCommunity()
+  return <EmptyState className={s.empty} icon={<TrayIcon size={32} aria-hidden />} title={title ?? t('暂无消息', 'No messages')} />
 }
 
 function Card({
@@ -98,7 +104,7 @@ export function Feed({ session, source, active, chat, focus, changes, write }: P
   const { locale, t } = useCommunity()
   const [page, set] = useState<Page>()
   const [direction, load] = useState<Direction | 'initial' | null>('initial')
-  const [failed, fail] = useState(false)
+  const [failed, fail] = useState<string>()
   const [deleting, ask] = useState<string>()
   const list = useRef<HTMLDivElement>(null)
   const anchor = useRef<{ number: number; offset: number } | null>(null)
@@ -146,8 +152,10 @@ export function Feed({ session, source, active, chat, focus, changes, write }: P
           }
           load(null)
         },
-        () => {
-          if (!controller.signal.aborted) fail(true)
+        error => {
+          if (!controller.signal.aborted) fail(error.status === 403
+            ? t('无权查看这些消息', 'You do not have permission to view these messages.')
+            : t('消息加载失败', 'Unable to load messages'))
         },
       )
     })
@@ -246,20 +254,21 @@ export function Feed({ session, source, active, chat, focus, changes, write }: P
       </div>
     )
   }
+  if (page && !rows.length && !direction && !page.older && !page.newer)
+    return active ? <MessageEmpty /> : null
   return (
     <div className={s.feed} hidden={!active} data-chat={chat}>
       <ScrollArea className={s.scroll} ref={list} label={t('消息列表', 'Messages')}>
         <div className={s.stream}>
           {failed ? (
             <ErrorState
-              title={t('消息加载失败', 'Unable to load messages')}
-              action={<Button onClick={() => fail(false)}>{t('重试', 'Retry')}</Button>}
+              title={failed}
+              action={<Button onClick={() => fail(undefined)}>{t('重试', 'Retry')}</Button>}
             />
           ) : (
             !page && <LoadingRegion label={t('加载中', 'Loading')} />
           )}
           {boundary(top)}
-          {page && !rows.length && <EmptyState title={t('暂无消息', 'No messages')} />}
           {page &&
             rows.map((item, i) => {
               const date = new Date(item.published_at)

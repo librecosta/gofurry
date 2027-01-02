@@ -126,6 +126,20 @@
 .sources {
   border-inline-end: var(--rule);
 }
+.workspace .empty {
+  flex: 1;
+  min-height: 0;
+  margin: var(--space-16);
+  border: var(--rule);
+  border-radius: var(--radius-panel);
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  background: var(--surface);
+  overflow: auto;
+}
 .sources > h2,
 .reader > header {
   display: grid;

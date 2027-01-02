@@ -1,6 +1,6 @@
 // Adapted from TuneShape's VerticalScrollGaugePreview and vertical-scroll-gauge.
 // Copyright (c) 2026 TuneShape contributors. See TuneShape.LICENSE.txt.
-import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { useLocation } from '@tanstack/react-router'
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'motion/react'
 import styles from './document-scroll-gauge.module.scss'
@@ -26,7 +26,9 @@ function keyProgress(key: string, progress: number) {
   return step === undefined ? undefined : clampProgress(progress + step)
 }
 
-export function DocumentScrollGauge({ label, centered }: { label: string; centered?: boolean }) {
+export function DocumentScrollGauge({ label, centered, target }: {
+  label: string; centered?: boolean; target?: RefObject<HTMLElement | null>
+}) {
   const location = useLocation({ select: value => value.href })
   const reduced = useReducedMotion()
   const track = useRef<HTMLSpanElement>(null)
@@ -38,9 +40,10 @@ export function DocumentScrollGauge({ label, centered }: { label: string; center
   const [dragging, setDragging] = useState(false)
   const [percent, setPercent] = useState(0)
   const position = useTransform(reduced || dragging ? progress : smooth, value => `${clampProgress(value) * 100}%`)
+  const getViewport = useCallback(() => target ? target.current : document.scrollingElement, [target])
 
   const measure = useCallback((initializing = false) => {
-    const viewport = document.scrollingElement
+    const viewport = getViewport()
     if (!viewport) return
 
     const travel = scrollTravel(viewport)
@@ -58,23 +61,28 @@ export function DocumentScrollGauge({ label, centered }: { label: string; center
       progress.set(next)
       smooth.set(next)
     }
-  }, [progress, reduced, smooth])
+  }, [getViewport, progress, reduced, smooth])
 
   const stopSeek = useCallback(() => {
     if (seekTarget.current === null) return
     seekTarget.current = null
-    window.scrollTo({ top: window.scrollY, behavior: 'instant' })
-  }, [])
+    const viewport = getViewport()
+    viewport?.scrollTo({ top: viewport.scrollTop, behavior: 'instant' })
+  }, [getViewport])
 
   useLayoutEffect(() => {
     const sync = () => measure()
     const stopOnScrollKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === ' ' || keyProgress(event.key, 0) !== undefined) stopSeek()
     }
+    const viewport = target?.current
+    const scroller = viewport ?? window
     const observer = new ResizeObserver(sync)
-    observer.observe(document.documentElement)
-    observer.observe(document.body)
-    window.addEventListener('scroll', sync, { passive: true })
+    observer.observe(viewport ?? document.documentElement)
+    // ScrollArea's content wrapper grows as further batches arrive.
+    const content = viewport ? viewport.firstElementChild : document.body
+    if (content) observer.observe(content)
+    scroller.addEventListener('scroll', sync, { passive: true })
     window.addEventListener('resize', sync, { passive: true })
     window.addEventListener('pageshow', sync)
     // Cancel a seek before the native wheel or touch gesture applies its first delta.
@@ -84,7 +92,7 @@ export function DocumentScrollGauge({ label, centered }: { label: string; center
     measure(true)
     return () => {
       observer.disconnect()
-      window.removeEventListener('scroll', sync)
+      scroller.removeEventListener('scroll', sync)
       window.removeEventListener('resize', sync)
       window.removeEventListener('pageshow', sync)
       window.removeEventListener('wheel', stopSeek, true)
@@ -93,7 +101,7 @@ export function DocumentScrollGauge({ label, centered }: { label: string; center
       capture.current?.dispose()
       stopSeek()
     }
-  }, [measure, stopSeek])
+  }, [measure, stopSeek, target])
 
   useLayoutEffect(() => {
     capture.current?.stop()
@@ -103,11 +111,11 @@ export function DocumentScrollGauge({ label, centered }: { label: string; center
   }, [location, measure, stopSeek])
 
   function scrollToProgress(value: number, behavior: ScrollBehavior = 'instant') {
-    const viewport = document.scrollingElement
+    const viewport = getViewport()
     if (!viewport) return
     const top = value * scrollTravel(viewport)
     seekTarget.current = behavior === 'smooth' && Math.abs(top - viewport.scrollTop) > 1 ? top : null
-    window.scrollTo({ top, behavior })
+    viewport.scrollTo({ top, behavior })
     measure()
   }
 
@@ -178,7 +186,8 @@ export function DocumentScrollGauge({ label, centered }: { label: string; center
   }
 
   return <div className={styles.gauge} hidden={!scrollable} data-document-scroll-gauge={scrollable !== null ? '' : undefined}
-    data-dragging={dragging} data-alongside={centered || undefined} role="slider" tabIndex={0} aria-label={label} aria-orientation="vertical"
+    data-dragging={dragging} data-alongside={centered || undefined} data-viewport={target ? '' : undefined}
+    role="slider" tabIndex={0} aria-label={label} aria-orientation="vertical"
     aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={`${percent}%`}
     onPointerDown={startPointer} onKeyDown={onGaugeKey}>
     <span ref={track} className={styles.track} aria-hidden="true">

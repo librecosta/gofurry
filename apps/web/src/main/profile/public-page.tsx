@@ -12,6 +12,7 @@ import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { DropdownMenu, MenuRadioGroup, MenuRadioItem } from '../ui/overlays'
 import { useAppend, LoadMore } from './append'
 import { FilterChip } from '../ui/choices'
+import { DocumentScrollGauge } from '../ui/document-scroll-gauge'
 import { Button, ButtonLink } from '../ui/actions'
 import { Tag } from '../ui/data-display'
 import { EmptyState, ErrorState, LoadingRegion } from '../ui/feedback'
@@ -356,7 +357,7 @@ function Profile({ uid, location, initial }: { initial?: Feed; uid: number; loca
   if (active === 'reviews') sorts.push(['popular', t('获赞最多', 'Most liked')])
   const order = sorts.find(([value]) => sort === value)?.[1] ?? sorts[0][1]
   const loading = <LoadingRegion label={t('加载中', 'Loading')} />
-  return (
+  return <>
     <ScrollArea className={s.scroll} ref={viewport} label={t('个人主页', 'Profile')}>
       <div className={s.page}>
         {read.error ? (
@@ -468,5 +469,6 @@ function Profile({ uid, location, initial }: { initial?: Feed; uid: number; loca
         )}
       </div>
     </ScrollArea>
-  )
+    <DocumentScrollGauge target={viewport} centered label={t('页面滚动进度', 'Page scroll progress')} />
+  </>
 }

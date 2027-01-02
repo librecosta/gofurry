@@ -45,7 +45,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const [, section, entity] = path.split('/')
   const workspace = section === 'messages' || section === 'account' || section === 'users'
   const compactPage = /^\/(?:search|contribute|submit|support|announcements(?:\/[^/]+)?|articles\/[^/]+)\/?$/.test(path)
-  const centered = compactPage || path === '/' || section === 'sites' ||
+  const centered = compactPage || legalPage || path === '/about' || path === '/contact' || path === '/' || section === 'sites' ||
     ['/games', '/games/directory', '/games/rankings', '/games/collections', '/games/calendar', '/games/yearbook'].includes(path) ||
     path.startsWith('/games/collections/') || path.startsWith('/games/yearbook/') || (section === 'games' && !!entity && isPublicID(entity))
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined

@@ -123,6 +123,7 @@ test('personal queue and official reply use the signed session', async ({ page }
   await page.goto('/zh/support/tickets')
   await page.getByRole('button', { name: '知道了' }).click()
   await expect(page).toHaveURL(/\/zh\/account\/tickets$/)
+  await expect(page.locator('main form + *')).toHaveCSS('margin-block-start', '16px')
   await page.getByRole('tab', { name: '反馈' }).click()
   const search = page.getByRole('searchbox', { name: '搜索工单' })
   await search.fill('10428')

@@ -88,7 +88,7 @@ function LegalSections({ sections, locale }: {
   locale: Locale
   sections: readonly LegalSection[]
 }) {
-  return <Prose>
+  return <Prose width="available">
     {sections.map(({ id, title, blocks }, index) => <section key={id} aria-labelledby={id}>
       <h2 className={styles.heading} id={id} tabIndex={-1}>{index + 1}. {title}</h2>
       {blocks.map((block, offset) => <LegalBlock locale={locale} key={offset} block={block} title={title} />)}

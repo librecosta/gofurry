@@ -16,9 +16,9 @@ import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { ScrollArea } from '../../../../workspace/src/ui/components/ScrollArea'
 import { Button, IconButton } from '../ui/actions'
 import { DropdownMenu, MenuItem, Tooltip } from '../ui/overlays'
-import { LoadingRegion, ErrorState, EmptyState } from '../ui/feedback'
+import { LoadingRegion, ErrorState } from '../ui/feedback'
 import { Login, useCommunity, useRead } from '../community/client'
-import { Feed } from './feed'
+import { Feed, MessageEmpty } from './feed'
 import s from './messages.module.scss'
 
 const sections = {
@@ -153,7 +153,7 @@ function Workspace({ session, id, initial }: { session: string; id?: string; ini
     () => narrow().matches,
     () => false,
   )
-  const { data, previous, error, reload } = useRead<Index>({ action: 'messages', message: id })
+  const { data, previous, error, status, reload } = useRead<Index>({ action: 'messages', message: id })
   const directory = data ?? previous
   const [chosen, select] = useState<Source | 'mine'>()
   const [visited, remember] = useState<Source[]>([])
@@ -190,7 +190,8 @@ function Workspace({ session, id, initial }: { session: string; id?: string; ini
   }, [listVisible])
 
   if (error)
-    return <ErrorState title={error} action={<Button onClick={reload}>{t('重试', 'Retry')}</Button>} />
+    return <ErrorState title={status === 403 ? t('无权查看这些消息', 'You do not have permission to view these messages.') : error}
+      action={<Button onClick={reload}>{t('重试', 'Retry')}</Button>} />
   if (!directory) return <LoadingRegion label={t('加载中', 'Loading')} />
   const { sources, focus, through } = directory
   const current = sources.find(x => x.source === active)
@@ -204,6 +205,7 @@ function Workspace({ session, id, initial }: { session: string; id?: string; ini
   const total = sources.reduce((n, x) => n + x.unread, 0)
   const tabs = { mine: 'Inbox', official: 'Notices', system: 'System' }
   const busy = saving || !data
+  const unavailable = id && !focus && !chosen ? t('这条消息已不可用', 'Message unavailable') : undefined
   async function write(command: Write) {
     if (command.action !== 'read' && saving) return
     fail(false)
@@ -265,25 +267,27 @@ function Workspace({ session, id, initial }: { session: string; id?: string; ini
       </nav>
       <aside className={s.sources} hidden={!listVisible}>
         <h2>{t('最近消息', 'Recent messages')}</h2>
-        <ScrollArea label={t('消息来源', 'Sources')} ref={listing} className={s.scroll}>
-          {!chats.length && phone && <EmptyState title={t('暂无消息', 'No messages')} />}
-          {chats.map(x => (
-            <SourceRow
-              key={x.source}
-              item={x}
-              active={active === x.source}
-              busy={busy}
-              open={() => {
-                offset.current = listing.current?.scrollTop ?? 0
-                select(x.source)
-              }}
-              hide={() => void write({ action: 'hide', source: x.source, through })}
-            />
-          ))}
-        </ScrollArea>
+        {!chats.length && phone && listVisible ? <MessageEmpty title={unavailable} /> : (
+          <ScrollArea label={t('消息来源', 'Sources')} ref={listing} className={s.scroll}>
+            {phone && unavailable && <small role="status">{unavailable}</small>}
+            {chats.map(x => (
+              <SourceRow
+                key={x.source}
+                item={x}
+                active={active === x.source}
+                busy={busy}
+                open={() => {
+                  offset.current = listing.current?.scrollTop ?? 0
+                  select(x.source)
+                }}
+                hide={() => void write({ action: 'hide', source: x.source, through })}
+              />
+            ))}
+          </ScrollArea>
+        )}
       </aside>
       <div className={s.reader} hidden={phone && !active}>
-        {active && (
+        {active ? (
           <header>
             {phone && mine && (
               <IconButton
@@ -333,11 +337,9 @@ function Workspace({ session, id, initial }: { session: string; id?: string; ini
               )}
             </More>
           </header>
-        )}
+        ) : <header><h2>{name('mine')}</h2></header>}
         {problem && <small role="alert">{t('操作失败，请重试', 'Action failed. Try again.')}</small>}
-        {id && !focus && !chosen && (
-          <small role="status">{t('这条消息已不可用', 'Message unavailable')}</small>
-        )}
+        {active && unavailable && <small role="status">{unavailable}</small>}
         {visited.map(key => (
           <Feed
             key={key}
@@ -350,7 +352,7 @@ function Workspace({ session, id, initial }: { session: string; id?: string; ini
             session={session}
           />
         ))}
-        {!active && !phone && <EmptyState title={t('暂无消息', 'No messages')} />}
+        {!active && !phone && <MessageEmpty title={unavailable ?? (chats.length ? t('请选择会话', 'Select a conversation') : undefined)} />}
       </div>
     </section>
   )
