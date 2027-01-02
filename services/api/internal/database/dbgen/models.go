@@ -674,10 +674,11 @@ type GameOverviewEditorial struct {
 }
 
 type GamePlayerDaily struct {
-	GameSourceID uuid.UUID   `json:"game_source_id"`
-	EgressRegion string      `json:"egress_region"`
-	UtcDay       pgtype.Date `json:"utc_day"`
-	Samples      []byte      `json:"samples"`
+	GameSourceID  uuid.UUID   `json:"game_source_id"`
+	EgressRegion  string      `json:"egress_region"`
+	UtcDay        pgtype.Date `json:"utc_day"`
+	Samples       []byte      `json:"samples"`
+	HourlySummary []byte      `json:"hourly_summary"`
 }
 
 type GamePriceObservation struct {

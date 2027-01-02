@@ -711,4 +711,34 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 			t.Fatal("out-of-range page lost total")
 		}
 	})
+	t.Run("player day summaries follow corrections and preserve slot boundaries", func(t *testing.T) {
+		src := uuid.NewV7().String()
+		defer exec("DELETE FROM game_player_daily WHERE game_source_id=$1", src)
+		put := func(region, samples string) {
+			exec(`INSERT INTO game_player_daily(game_source_id,egress_region,utc_day,samples)
+				VALUES ($1,$2,'2026-12-01',$3)
+				ON CONFLICT (game_source_id,egress_region,utc_day) DO UPDATE SET samples=excluded.samples`, src, region, samples)
+		}
+		check := func(kind, cutoff string, count, sum, peak, quarters int) {
+			t.Helper()
+			var n, total, high, coverage int
+			ok(t, pool.QueryRow(ctx, `SELECT n,total::bigint,coalesce(peak,-1),quarters FROM
+				player_observation_days($1,'2026-12-01','2026-12-02',$2::text::timestamptz,'cn',ARRAY['v2'],$3)`,
+				src, cutoff, kind).Scan(&n, &total, &high, &coverage))
+			if n != count || total != sum || high != peak || coverage != quarters {
+				t.Fatalf("%s: got %d samples, sum %d, peak %d, coverage %d", kind, n, total, high, coverage)
+			}
+		}
+		put("cn", `{"0":[12,"2026-12-01T00:00Z"],"13":[0,"2026-12-01T06:30Z"]}`)
+		check("players", "2026-12-01T23:59Z", 2, 12, 12, 2)
+		check("players", "2026-12-02T00:00Z", 2, 12, 0, 2)
+		put("cn", `{"0":[22,"2026-12-01T00:00Z"],"13":[0,"2026-12-01T06:30Z"]}`)
+		check("players", "2026-12-01T23:59Z", 2, 22, 22, 2)
+		check("players", "2026-12-01T06:29Z", 1, 22, 22, 1)
+		put("us", `{"0":[1,"2026-12-01T00:01Z",null,"v2"],"2":[99,"2026-12-01T02:00Z"]}`)
+		check("players", "2026-12-01T23:59Z", 2, 1, 1, 2)
+		put("cn", `{"0":[22,"2026-12-01T00:00Z"],"1":[7,"2026-12-01T00:30Z"]}`)
+		check("players", "2026-12-01T23:59Z", 2, 8, 7, 1)
+		check("rising", "2026-12-01T23:59Z", 1, 7, 7, 1)
+	})
 }

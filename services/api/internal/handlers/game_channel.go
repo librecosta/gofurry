@@ -193,13 +193,11 @@ func GameChart(service *catalog.Service, defaults catalog.ChannelMarket) fiber.H
 		locale, view, query := profileLocale(args["locale"]), args["view"], args["q"]
 		at := time.Now().UTC()
 		ttl := maincache.Prices
-		if view == "rising" {
-			ttl = 24 * time.Hour
-		}
-		if page != 1 || query != "" {
+		// Player views share one ordered projection across all pages and searches.
+		if view == "players" || view == "rising" || page != 1 || query != "" {
 			ttl = 0
 		}
-		// The overview takes its ten rows from the same cached first page.
+		// The overview takes its ten rows from the same first page.
 		return publicJSON(c, maincache.Games, "charts", ttl, []any{market, locale, view, at.Format(time.DateOnly)}, func(ctx context.Context) (any, error) {
 			return service.GameChart(ctx, market, locale, view, query, page, at)
 		})

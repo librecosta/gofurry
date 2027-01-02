@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"slices"
 	"strings"
@@ -36,6 +37,38 @@ type GameChart struct {
 	Market string       `json:"market,omitempty"`
 }
 
+// The array ordinal is the original rank, independent of locale, search and page.
+// Only the egress region affects player evidence. Public mode and publication
+// generation are supplied by maincache, just like the other charts.
+type playerBoard struct {
+	AsOf time.Time
+	Rows jsontext.Value
+}
+
+func (s *Service) playerBoard(ctx context.Context, kind, egress string, at time.Time) (playerBoard, error) {
+	ttl := maincache.Prices
+	if kind == "rising" {
+		ttl = 24 * time.Hour
+	}
+	policy := maincache.Policy{Scope: maincache.Games, Name: "player-board", TTL: ttl}
+	key := []string{kind, egress, at.UTC().Format(time.DateOnly)}
+	return maincache.Read(ctx, policy, key, func(ctx context.Context) (playerBoard, error) {
+		tx, q, err := s.channelRead(ctx)
+		if err != nil {
+			return playerBoard{}, err
+		}
+		defer tx.Rollback(context.Background())
+		rows, err := q.PlayerChartProjection(ctx, dbgen.PlayerChartProjectionParams{
+			Chart: kind, Egress: egress, AsOf: channelTime(at.UnixMicro()),
+		})
+		if err != nil {
+			return playerBoard{}, classify(err)
+		}
+		maincache.LimitExpiry(ctx, at.UTC().Truncate(24*time.Hour).Add(24*time.Hour))
+		return playerBoard{at, rows}, classify(tx.Commit(ctx))
+	})
+}
+
 func (s *Service) GameChart(ctx context.Context, market ChannelMarket, locale, kind, query string, page int, at time.Time) (GameChart, error) {
 	if !slices.Contains([]string{"players", "discount", "released", "rising"}, kind) || locale != "en" && locale != "zh" || page < 1 || page > 1<<31/chartSize || !validText(query, 0, 100, false) {
 		return GameChart{}, ErrInvalid
@@ -45,15 +78,28 @@ func (s *Service) GameChart(ctx context.Context, market ChannelMarket, locale, k
 	}
 	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
+	country, _, egress := market.scope()
+	board := []byte("[]")
+	direct := false
+	if kind == "players" || kind == "rising" {
+		projection, err := s.playerBoard(ctx, kind, egress, at)
+		if err != nil {
+			return GameChart{}, err
+		}
+		if string(projection.Rows) == "null" {
+			direct = true
+		} else {
+			at, board = projection.AsOf, projection.Rows
+		}
+	}
 	tx, q, err := s.channelRead(ctx)
 	if err != nil {
 		return GameChart{}, err
 	}
 	defer tx.Rollback(ctx)
-	country, _, egress := market.scope()
 	store := market.stores()[0]
 	rows, err := q.GameChart(ctx, dbgen.GameChartParams{
-		Chart: kind, Locale: locale, Language: steamLocale(locale), Country: country, Egress: egress, Store: store, Currency: SteamCurrency(store),
+		Chart: kind, Board: board, Direct: direct, Locale: locale, Language: steamLocale(locale), Country: country, Egress: egress, Store: store, Currency: SteamCurrency(store),
 		AsOf: channelTime(at.UnixMicro()), PageSize: chartSize, SkipRows: int32((page - 1) * chartSize), Keyword: norm.NFKC.String(strings.ToLower(strings.TrimSpace(query))),
 	})
 	if err != nil {
