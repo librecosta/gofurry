@@ -46,9 +46,13 @@ export const readGamePage = createServerFn({ method: 'GET' }).validator((input: 
     setResponseStatus(400)
     return { state: 'invalid' }
   }
+  if (input.kind === 'members' && criteria.view !== 'editorial') {
+    criteria.view = 'timeline'
+    criteria.phase ??= 'released'
+  }
   try {
     const [result, promotions] = await Promise.all([
-      readGames(input.kind, input.locale, input.kind === 'members' ? { ...criteria, view: criteria.view ?? 'timeline' } : criteria, request.signal, {
+      readGames(input.kind, input.locale, criteria, request.signal, {
         id: input.id, limit: input.kind === 'directory' ? directoryPageSize : undefined,
       }),
       input.kind === 'home' && !original.pathname.startsWith('/_serverFn/') ? readOverviewPromotions(request, input.locale) : undefined,

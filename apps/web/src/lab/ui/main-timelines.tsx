@@ -59,6 +59,7 @@ export function Timelines() {
   const [locale, setLocale] = useState<Locale>('en')
   const [milestoneWidth, setMilestoneWidth] = useState('wide')
   const [width, setWidth] = useState('wide')
+  const [phase, setPhase] = useState<GameTimeline['phase']>('released')
   const [length, setLength] = useState('8')
   const [motion, setMotion] = useState<'flow' | 'static'>('flow')
   const games = sampleCards(locale)
@@ -111,7 +112,7 @@ export function Timelines() {
         <SegmentedControl label="Specimen language" value={locale} onChange={setLocale} choices={[
           { value: 'en', label: 'English' }, { value: 'zh', label: '中文' },
         ]} />
-        <CollectionTimeline games={games} date={asOf} locale={locale} />
+        <CollectionTimeline games={games} phase={phase} onChange={setPhase} locale={locale} />
       </section>
     </div>
   </Specimen>

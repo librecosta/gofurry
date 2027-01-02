@@ -563,6 +563,46 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 		if filter.After != "" {
 			t.Fatal("last timeline page has a continuation")
 		}
+		for _, phase := range []string{"released", "released_unknown", "upcoming_overdue", "upcoming", "upcoming_tba", "unknown"} {
+			group := ChannelCriteria{Locale: "en", Sort: "timeline", Phase: phase, Limit: 2}
+			var got, expected []string
+			for _, sample := range cases {
+				if sample.phase == phase {
+					expected = append(expected, sample.id)
+				}
+			}
+			for {
+				page, err := service.PublicGameCollection(ctx, intl, chronology.PublicID, group)
+				ok(t, err)
+				if page.MemberCount != int64(len(cases)) || page.AsOfDate != today {
+					t.Fatalf("phase %s changed collection scope", phase)
+				}
+				for _, item := range page.Members.Items {
+					got = append(got, item.PublicID)
+				}
+				if page.Members.After == "" {
+					break
+				}
+				if len(got) >= len(expected) || len(page.Members.Items) == 0 {
+					t.Fatalf("unexpected continuation for %s", phase)
+				}
+				group.After = page.Members.After
+				other := group
+				other.Phase = "upcoming"
+				_, err = service.PublicGameCollection(ctx, intl, chronology.PublicID, other)
+				want(t, err, ErrInvalid)
+			}
+			if !slices.Equal(got, expected) {
+				t.Fatalf("phase %s: got %v, want %v", phase, got, expected)
+			}
+		}
+		for _, invalid := range []ChannelCriteria{
+			{Locale: "en", Sort: "editorial", Phase: "released"},
+			{Locale: "en", Sort: "timeline", Phase: "future"},
+		} {
+			_, err = service.PublicGameCollection(ctx, intl, chronology.PublicID, invalid)
+			want(t, err, ErrInvalid)
+		}
 		filter.After = first.Members.After
 		for _, mismatch := range []struct {
 			region                   ChannelMarket

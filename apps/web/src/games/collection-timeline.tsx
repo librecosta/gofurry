@@ -1,13 +1,11 @@
 import type { Locale } from '../locale-path'
-import { SectionHeader } from '../main/ui/editorial'
+import { SegmentedControl } from '../main/ui/choices'
+import { EmptyState } from '../main/ui/feedback'
 import { SerpentineTimeline } from '../main/ui/serpentine-timeline'
-import { TimelineMarker } from '../main/ui/timeline-marker'
-import { datedTimelinePhases, type Game, type GameTimeline } from './data'
+import { datedTimelinePhases, timelinePhases, type Game, type GameTimeline } from './data'
 import { GameCard } from './game-card'
 import styles from './collection-detail.module.scss'
 
-const past = ['released', 'released_unknown'] as const
-const future = ['upcoming_overdue', 'upcoming', 'upcoming_tba'] as const
 const headings = {
   en: { released: 'Released', released_unknown: 'Released · date unknown', upcoming_overdue: 'Planned date passed',
     upcoming: 'Upcoming', upcoming_tba: 'Upcoming · date TBA', unknown: 'Status unknown' },
@@ -16,33 +14,22 @@ const headings = {
 }
 type Phase = GameTimeline['phase']
 
-export function CollectionTimeline({ games, date, locale }: { games: Game[]; date: string; locale: Locale }) {
-  const groups = new Map<Phase, (Game & { timeline: GameTimeline })[]>()
-  for (const game of games) {
-    if (!game.timeline) continue
-    const phase = game.timeline.phase
-    const group = groups.get(phase) ?? []
-    group.push({ ...game, timeline: game.timeline })
-    groups.set(phase, group)
-  }
-
-  function section(phase: Phase) {
-    const members = groups.get(phase)
-    if (!members?.length) return null
-    const heading = 'collection-phase-' + phase
-    const cards = members.map(game => <GameCard key={game.public_id} shape="timeline" game={game} locale={locale} />)
-    return <section key={phase} className={styles.phase} data-phase={phase} aria-labelledby={heading}>
-      <SectionHeader id={heading} title={headings[locale][phase]} variant="compact" />
-      {datedTimelinePhases.some(dated => dated === phase)
+export function CollectionTimeline({ games, phase, onChange, locale }: {
+  games: Game[]; phase: Phase; onChange: (phase: Phase) => void; locale: Locale
+}) {
+  const titles = headings[locale]
+  const cards = games.flatMap(game => game.timeline?.phase === phase
+    ? [<GameCard key={game.public_id} shape="timeline" game={{ ...game, timeline: game.timeline }} locale={locale} />]
+    : [])
+  return <section className={styles.phase} data-phase={phase} aria-labelledby="collection-phase">
+    <div className={styles.toolbar}>
+      <h2 id="collection-phase">{titles[phase]}</h2>
+      <SegmentedControl label={locale === 'zh' ? '发行状态' : 'Release status'} value={phase} onChange={onChange}
+        choices={timelinePhases.map(value => ({ value, label: titles[value] }))} />
+    </div>
+    {!cards.length ? <EmptyState title={locale === 'zh' ? '该发行状态下暂无游戏。' : 'No games with this release status.'} heading="p" />
+      : datedTimelinePhases.some(dated => dated === phase)
         ? <SerpentineTimeline horizontalMediaRatio={460 / 215}>{cards}</SerpentineTimeline>
         : <div className={styles.undated}>{cards}</div>}
-    </section>
-  }
-
-  return <div className={styles.timeline}>
-    {past.map(section)}
-    {past.some(phase => groups.has(phase)) && future.some(phase => groups.has(phase)) && <TimelineMarker date={date} locale={locale} />}
-    {future.map(section)}
-    {section('unknown')}
-  </div>
+  </section>
 }

@@ -40,12 +40,13 @@ export function news(value: unknown) {
   return storyURL({ app_id: value.app_id, url: value.url }) !== undefined
 }
 
-function decode(kind: Kind, value: unknown, view: Criteria['view']): Home | Directory | CollectionList | Collection {
+function decode(kind: Kind, value: unknown, { view, phase }: Criteria): Home | Directory | CollectionList | Collection {
   if (kind === 'directory') return decodeGameDirectory(value)
   if (kind === 'collections') return decodeCollectionList(value)
   if (kind === 'members') {
     const collection = decodeCollection(value)
     if ((view === 'timeline') !== (collection.as_of_date !== undefined)) throw new Error('Invalid game collection view')
+    if (phase && collection.members.items.some(game => game.timeline?.phase !== phase)) throw new Error('Invalid timeline phase')
     return collection
   }
   if (kind === 'home' && record(value) &&
@@ -70,5 +71,5 @@ export async function readGames(kind: Kind, locale: Locale, criteria: Criteria, 
     if (response.status === 404 && kind === 'members') return { state: 'missing' } as const
     throw new Error('Game API unavailable')
   }
-  return { state: 'ready', data: decode(kind, await response.json(), criteria.view) } as const
+  return { state: 'ready', data: decode(kind, await response.json(), criteria) } as const
 }

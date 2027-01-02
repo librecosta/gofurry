@@ -227,7 +227,7 @@ WITH settings AS NOT MATERIALIZED (
   FROM game_channel_facts(e.id,e.intake_display_source,
    CASE e.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,e.country,e.egress) f(genres,systems,developers,release_state,release_day,release)
   WHERE (e.facts_required OR NOT e.direct_match)
-  AND (e.phase='' OR f.release_state=e.phase)
+  AND (e.sort='timeline' OR e.phase='' OR f.release_state=e.phase)
   AND (e.released_from IS NULL OR (f.release_state='released' AND f.release_day>=e.released_from))
   AND (e.released_to IS NULL OR (f.release_state='released' AND f.release_day<=e.released_to))
   AND (e.playable_from IS NULL OR (f.release->>'first_observed_available_on')::date>=e.playable_from)
@@ -308,8 +308,10 @@ WITH settings AS NOT MATERIALIZED (
  SELECT r.id,r.public_id,r.slug,r.first_published_at,r.intake_display_source,r.locale,r.country,r.egress,r.price_required,
   r.found_genres,r.systems,r.release_state,r.release,r.quote,r.heat_score,r.is_free,r.latest_update,r.bucket,r.ordering,r.name_key,
   r.timeline_phase,r.timeline_source,r.window_start,r.window_end FROM ranked r
- WHERE NOT $27::boolean OR (r.bucket,r.ordering,r.name_key,r.public_id)>
-  ($28::integer,$29::bigint,$30::text COLLATE "C",$31::text)
+ -- Select a timeline group only after resolving its date window. Totals and snapshots still cover all members.
+ WHERE (r.sort<>'timeline' OR r.phase='' OR r.timeline_phase=r.phase)
+ AND (NOT $27::boolean OR (r.bucket,r.ordering,r.name_key,r.public_id)>
+  ($28::integer,$29::bigint,$30::text COLLATE "C",$31::text))
  ORDER BY r.bucket,r.ordering,r.name_key,r.public_id LIMIT $32::integer
 ), total AS (
  SELECT count(*)::bigint AS n,coalesce(md5(jsonb_agg(jsonb_build_array(public_id,bucket,ordering,name_key,

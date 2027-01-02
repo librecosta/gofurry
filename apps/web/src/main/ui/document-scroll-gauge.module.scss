@@ -62,12 +62,6 @@
   @media (max-width: 1359px) { display: none; }
 }
 
-.gauge[data-compact-edge] {
-  inset-inline-end: env(safe-area-inset-right);
-  inline-size: 24px;
-  .percent { right: -6px; transform: translateY(-130%); }
-}
-
 @media (forced-colors: active) {
   .track { forced-color-adjust: none; background: GrayText; }
   .fill { background: Highlight; }

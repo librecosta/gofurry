@@ -84,7 +84,7 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 				filters.Store = value
 			case key == "system" && view == "directory":
 				filters.System = value
-			case key == "phase" && view == "directory":
+			case key == "phase" && (view == "directory" || view == "members"):
 				filters.Phase = value
 			case key == "price" && view == "directory":
 				filters.Price = value

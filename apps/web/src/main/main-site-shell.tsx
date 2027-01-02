@@ -43,7 +43,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const legalPage = ['/terms', '/privacy', '/legal'].includes(path)
   const section = path.split('/')[1]
   const workspace = section === 'messages' || section === 'account' || section === 'users'
-  const centered = path === '/' || section === 'sites' || ['/games', '/games/directory', '/games/rankings'].includes(path)
+  const centered = path === '/' || section === 'sites' || ['/games', '/games/directory', '/games/rankings', '/games/collections'].includes(path) || path.startsWith('/games/collections/')
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
   const links = useMatches({ select: matches => matches[matches.length - 1]?.links })
@@ -259,7 +259,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       </main>
       {!workspace && <><GlobalFooter locale={locale} />
       <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
-        centered={centered} compactEdge={path === '/games/collections'} /></>}
+        centered={centered} /></>}
     </div>
     {((renewing && !legalPage) || unlock) && <Suspense fallback={null}>
       <ContentUnlockDialog locale={locale} acceptedBefore={Boolean(contentExpiresAt)} renewal={renewing}

@@ -150,6 +150,11 @@ func (c *ChannelCriteria) normalize(kind string) error {
 		if c.Sort != "editorial" && c.Sort != "timeline" {
 			return ErrInvalid
 		}
+		if c.Phase != "" && (c.Sort != "timeline" || !slices.Contains([]string{
+			"released", "released_unknown", "upcoming_overdue", "upcoming", "upcoming_tba", "unknown",
+		}, c.Phase)) {
+			return ErrInvalid
+		}
 		return nil
 	}
 	if kind == "collections" {

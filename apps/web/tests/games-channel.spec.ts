@@ -161,6 +161,59 @@ test('desktop search with IME, next page, and Back restoration', async ({ page, 
   await expect(cards).toHaveCount(1)
 })
 
+test('collection list keeps search, sorting and the return link accessible', async ({ page, request }) => {
+  await page.route('https://**', route => route.abort())
+  const collection = await (await request.get(api + '/collections/' + sfwCollection + '?locale=en')).json()
+  const title = collection.localizations.find((item: { locale: string }) => item.locale === 'en').name
+  await page.goto(sfw + '/games/collections')
+  const input = page.getByRole('searchbox', { name: 'Search collections or games' })
+  await input.fill(title)
+  await input.press('Enter')
+  await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(title)
+  await page.getByRole('combobox', { name: 'Sort by' }).click()
+  await page.getByRole('option', { name: 'Most games' }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('sort')).toBe('members_desc')
+  await expect(input).toHaveValue(title)
+  await page.locator('main article a[href*="/' + sfwCollection + '/"]').click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+  const back = page.locator('main header a[href="/games/collections"]')
+  await expect(back).toHaveCSS('text-decoration-line', 'none')
+  await back.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(sfw + '/games/collections')
+})
+
+test('collection timeline selects one phase and keeps the full editorial order separate', async ({ page, request }) => {
+  await page.route('https://**', route => route.abort())
+  const path = '/collections/' + sfwCollection
+  const read = async (query: string) => {
+    const response = await request.get(api + path + '?locale=en&regions=us,de,jp&' + query)
+    expect(response.status()).toBe(200)
+    return response.json()
+  }
+  const collection = await read('view=editorial')
+  await page.goto(sfw + '/games' + path + '/' + collection.slug)
+  const phases = page.getByRole('radiogroup', { name: 'Release status' })
+  await expect(phases.getByRole('radio', { name: 'Released', exact: true })).toBeChecked()
+  const ids = (shape: string) => page.locator('[data-shape=' + shape + ']').evaluateAll(nodes =>
+    nodes.map(node => node.getAttribute('href')!.split('/')[2]))
+  for (const [index, phase] of ['released', 'released_unknown', 'upcoming_overdue', 'upcoming', 'upcoming_tba', 'unknown'].entries()) {
+    const result = await read('view=timeline&phase=' + phase)
+    expect(result.member_count).toBe(collection.member_count)
+    await phases.getByRole('radio').nth(index).click()
+    await expect(page.locator('[data-phase=' + phase + ']')).toBeVisible()
+    expect(await ids('timeline')).toEqual(result.members.items.map((g: { public_id: string }) => g.public_id))
+    if (!result.members.items.length) await expect(page.getByText('No games with this release status.')).toBeVisible()
+  }
+  await page.reload()
+  await expect(page.locator('[data-phase=unknown]')).toBeVisible()
+  await page.getByRole('tab', { name: 'Editorial' }).click()
+  await expect(phases).toHaveCount(0)
+  expect(await ids('editorial')).toEqual(collection.members.items.map((g: { public_id: string }) => g.public_id))
+  await page.getByRole('tab', { name: 'Timeline' }).click()
+  await expect(page.locator('[data-phase=released]')).toBeVisible()
+})
+
 test('touch, dark, reduced motion, cover fallback and Start menu at 390px', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 820 }, hasTouch: true, isMobile: true,
     colorScheme: 'dark', reducedMotion: 'reduce' })
@@ -177,6 +230,8 @@ test('touch, dark, reduced motion, cover fallback and Start menu at 390px', asyn
     await page.getByRole('link', { name: '狐狸故事集' }).tap()
     await expect(page.getByRole('tab', { name: '时间线', exact: true })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('heading', { name: '已发行', exact: true })).toBeVisible()
+    await page.getByRole('radio', { name: '原定发行时间已过' }).tap()
+    await expect(page.getByRole('link', { name: /Fox Signal/ })).toBeVisible()
     await expect(page.getByRole('link', { name: /Fox Signal/ }).locator('img')).toHaveCount(0)
     await page.getByRole('tab', { name: '策展视图', exact: true }).tap()
     await expect(page).toHaveURL(/view=editorial$/)
