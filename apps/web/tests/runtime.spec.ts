@@ -251,7 +251,7 @@ test('retired advertising URLs use the normal missing page in both languages', a
   }
 })
 
-test('Main shell aligns its edges and closes the ecosystem at the mobile breakpoint', async ({ page }) => {
+test('Main shell keeps compact header gutters and closes the ecosystem at the mobile breakpoint', async ({ page }) => {
   await page.route('**/api/v1/me', r => r.fulfill({ json: { authenticated: false } }))
   await page.goto('/zh/terms')
   await page.getByRole('button', { name: '知道了' }).click()
@@ -265,9 +265,11 @@ test('Main shell aligns its edges and closes the ecosystem at the mobile breakpo
     expect(main!.width).toBe(Math.min(1200, width))
     const gutter = Math.max(16, Math.min(32, width * 0.03))
     const left = main!.x + gutter
-    for (const logo of [header, page.getByRole('contentinfo')]) {
-      expect((await logo.getByRole('img', { name: 'GoFurry', exact: true }).boundingBox())!.x).toBeCloseTo(left, 0)
-    }
+    const logo = header.getByRole('img', { name: 'GoFurry', exact: true })
+    expect((await logo.boundingBox())!.x).toBeCloseTo(main!.x + 6, 0)
+    await expect(header.locator(':scope > div').first()).toHaveCSS('padding-right', width >= 768 ? '12px' : '16px')
+    const footerLogo = page.getByRole('contentinfo').getByRole('img', { name: 'GoFurry', exact: true })
+    expect((await footerLogo.boundingBox())!.x).toBeCloseTo(left, 0)
     const owner = await page.getByRole('contentinfo').getByRole('link', { name: 'LibreCosta' }).boundingBox()
     expect(owner!.x + owner!.width).toBeCloseTo(width - left, 0)
     if (width >= 768) await expect(start).toBeVisible()

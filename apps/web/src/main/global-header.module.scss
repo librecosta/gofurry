@@ -11,8 +11,9 @@
   background: var(--masthead-background);
 }
 
-.row {
+.header .row {
   --header-logo-width: 128px;
+  padding-inline: max(6px, env(safe-area-inset-left)) max(var(--space-12), env(safe-area-inset-right));
   display: grid;
   grid-template-columns: var(--header-logo-width) minmax(0, 1fr) auto;
   grid-template-areas: 'brand navigation actions';
@@ -127,7 +128,8 @@
 }
 
 @media (max-width: 767.98px) {
-  .row {
+  .header .row {
+    padding-inline-end: max(var(--space-16), env(safe-area-inset-right));
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: var(--page-header-height) var(--control-default);
     grid-template-areas: 'brand actions' 'navigation navigation';
