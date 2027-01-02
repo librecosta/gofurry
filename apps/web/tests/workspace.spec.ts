@@ -1265,6 +1265,8 @@ test('visitor selection covers later pages and single view never exposes private
   await page.locator('[data-photo="40"]').click()
   await expect(page.locator('[data-photo="40"]')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('[data-photo="39"]')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('article:has([data-photo="40"])')).toHaveCSS('outline-style', 'none')
+  await expect(page.locator('article:has([data-photo="39"]) img')).toHaveCSS('opacity', '1')
   await button(page, 'Download selected').click()
   await expect.poll(() => requests).toEqual(['40'])
   await button(page, 'Exit selection').click()
@@ -1291,6 +1293,68 @@ test('visitor selection covers later pages and single view never exposes private
   await expect(image).toHaveAttribute('src', source!)
   await expect(page.getByText(/report this photo|cookie|original file/i)).toHaveCount(0)
   await expect(page.getByRole('button', { name: /download|save|select|inspector|delete/i })).toHaveCount(0)
+})
+
+test('visitor preview pages on demand and returns through fullscreen to the original tile', async ({ page }) => {
+  await page.route(me, r => r.fulfill({ json: { authenticated: false } }))
+  const items = Array.from({ length: 40 }, (_, n) => ({
+    id: String(n), name: 'Photo ' + n, path: ['Private'], width: n % 2 ? 120 : 180,
+    height: 120, grant: 'preview', mime: 'image/png', bytes: 32,
+  }))
+  const pages: number[] = []
+  const downloads: string[] = []
+  await page.route('**/shared-access', r => {
+    const { action, asset, page = 0 } = r.request().postDataJSON()
+    if (action === 'page') pages.push(page)
+    if (action === 'download') downloads.push(asset)
+    return r.fulfill({ json: {
+      title: 'Hills', total: items.length, download: 'preview', save: true, bulk: false,
+      items: asset ? items.filter(item => item.id === asset) : items.slice(page * 36, page * 36 + 36),
+      endpoint: '/shared-media',
+    } })
+  })
+  await page.route('**/shared-media', r => r.fulfill({ path: '../../services/edge/tests/images/still.png' }))
+  await page.setViewportSize({ width: 390, height: 740 })
+  await page.goto('/s/' + 'f'.repeat(52))
+  const grid = page.locator('[data-loaded]')
+  const first = page.locator('[data-photo="0"]')
+  await expect(first).toBeVisible()
+  await expect(grid).toHaveCSS('gap', '4px')
+  await expect(grid.locator('article').first()).toHaveCSS('border-radius', '2px')
+  await expect(grid.locator('small')).toHaveCount(0)
+  await first.click()
+  await expect(button(page, 'Back to photos')).toBeVisible()
+  await expect(button(page, 'Save to my gallery')).toBeVisible()
+  await expect(button(page, 'Download preview')).toHaveText('')
+  for (let i = 1; i < 36; i++) await page.keyboard.press('ArrowRight')
+  await expect(page.getByText('36 / 40')).toBeVisible()
+  expect(pages).toEqual([])
+  await button(page, 'Next').click()
+  await expect(page.getByText('37 / 40')).toBeVisible()
+  expect(pages).toEqual([1])
+  await button(page, 'Download preview').click()
+  await expect.poll(() => downloads).toEqual(['36'])
+  await button(page, 'Enter web fullscreen').click()
+  await button(page, 'Previous').click()
+  await expect(page.getByText('36 / 40')).toBeVisible()
+  await page.goBack()
+  await expect(button(page, 'Enter web fullscreen')).toBeVisible()
+  await button(page, 'Back to photos').click()
+  await expect(first).toBeFocused()
+  await expect(grid).toHaveAttribute('data-loaded', '40')
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const last = page.locator('[data-photo="39"]')
+  await expect(last).toBeInViewport()
+  const top = await page.evaluate(() => window.scrollY)
+  for (const input of ['keyboard', 'browser']) {
+    await last.click()
+    await expect(page.getByText('40 / 40')).toBeVisible()
+    if (input === 'keyboard') await page.keyboard.press('Escape')
+    else await page.goBack()
+    await expect(last).toBeFocused()
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(top)
+  }
+  expect(pages).toEqual([1])
 })
 
 test('long collections scroll inside the shell through overlays, navigation and sidebar changes', async ({ page }) => {

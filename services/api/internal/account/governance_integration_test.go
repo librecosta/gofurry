@@ -257,3 +257,115 @@ func TestGovernanceDynamicAndBudgets(t *testing.T) {
 	}
 	call("", "", fmt.Sprintf(`{"action":"create","kind":"report","token":%q,"category":"spam","target":%q}`, uuid.NewV7(), gate["report"]), 200)
 }
+
+// Exercise the actual ticket and private read paths against the same objects.
+// No share decision may mutate private data or enlist an object for deletion.
+func TestGovernancePrivateAssets(t *testing.T) {
+	a := newStorageTest(t)
+	ctx := t.Context()
+	q := dbgen.New(a.pool)
+	call, _ := supportGateway(t, a)
+	u := shareReader(nil)
+	a.ReportTarget = u.Report
+	folder := a.call(t, "POST", folderPath, `{"name":"Private"}`, 200, "").ID
+	pic := a.publish(t, "a", folder)
+	tag := a.call(t, "POST", "/tags", `{"name":"Sky"}`, 200, "").ID
+	a.call(t, "PATCH", "/images/"+pic.Image, fmt.Sprintf(`{"tag_ids":[%q]}`, tag), 200, "")
+	album := a.call(t, "POST", "/albums", `{"action":"create","name":"Favorites"}`, 200, "").ID
+	a.call(t, "POST", "/albums", fmt.Sprintf(`{"action":"add","id":%q,"images":[%q]}`, album, pic.Image), 200, "")
+
+	create := func(image string) string {
+		return fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],"options":{"download":"preview","strip":true,"allow_save":true}}`, image)
+	}
+	link := a.call(t, "POST", "/shares", create(pic.Image), 200, "")
+	other := a.call(t, "POST", "/shares", create(pic.Image), 200, "")
+	peer := a
+	peer.id = uuid.NewV7()
+	peer.handle = galleryLogin(t, a.Service, peer.id)
+	same := peer.publish(t, "a", "")
+	foreign := peer.call(t, "POST", "/shares", create(same.Image), 200, "")
+
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		err := a.pool.QueryRow(ctx, `SELECT jsonb_build_array(
+		 (SELECT to_jsonb(i) FROM gallery_images i WHERE user_id=$1),
+		 (SELECT to_jsonb(f) FROM gallery_folders f WHERE user_id=$1),
+		 (SELECT to_jsonb(t) FROM gallery_tags t WHERE user_id=$1),
+		 (SELECT to_jsonb(it) FROM gallery_image_tags it WHERE user_id=$1),
+		 (SELECT to_jsonb(a) FROM gallery_albums a WHERE owner=$1),
+		 (SELECT to_jsonb(m) FROM album_members m WHERE owner=$1),
+		 (SELECT to_jsonb(u) FROM gallery_uploads u WHERE user_id=$1 AND state='confirmed'),
+		 (SELECT count(*) FROM gallery_cleanup WHERE user_id=$1))::text`, a.id).Scan(&state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	before := snapshot()
+	visit := func(l intentResult, allowed bool) fiber.Map {
+		t.Helper()
+		raw, err := u.Guest(ctx, q, gallery.GuestRequest{Action: "visit", Slug: l.Slug})
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := raw.(fiber.Map)
+		if allowed && v["total"] != 1 || !allowed && v["gate"] != "restricted" {
+			t.Fatalf("guest allowed=%v, gate=%v, total=%v", allowed, v["gate"], v["total"])
+		}
+		return v
+	}
+	data := visit(link, true)
+	alias := data["items"].([]fiber.Map)[0]["id"]
+	check := func(primary, secondary bool) {
+		t.Helper()
+		visit(link, primary)
+		visit(other, secondary)
+		visit(foreign, true)
+		var valid bool
+		if err := a.pool.QueryRow(ctx, "SELECT share_import_valid($1,$2,$3,$4)", uuid.MustParse(link.ID), link.Version, alias, uuid.MustParse(pic.Content)).Scan(&valid); err != nil || valid != primary {
+			t.Fatalf("import valid=%v, want %v, err=%v", valid, primary, err)
+		}
+		path := "/images/" + pic.Image + "/access?variant=original"
+		if a.call(t, "GET", path, "", 200, "").URL == "" || snapshot() != before {
+			t.Fatal("private asset, membership, storage object or cleanup queue changed")
+		}
+		peer.call(t, "GET", path, "", 404, "image_not_found")
+	}
+	var ticket struct {
+		ID string `json:"id"`
+	}
+	body := fmt.Sprintf(`{"action":"create","kind":"report","token":%q,"category":"spam","target":%q}`, uuid.NewV7(), data["report"])
+	if err := json.Unmarshal([]byte(call("", "", body, 200)), &ticket); err != nil || ticket.ID == "" {
+		t.Fatal("missing report", err)
+	}
+	check(true, true)
+	var stamp *uuid.UUID
+	revision := 1
+	decide := func(scope string, decision *uuid.UUID) {
+		t.Helper()
+		cmd := map[string]any{"scope": scope, "revision": revision, "version": link.Version, "reason": "test", "explanation": "scope test", "stamp": stamp, "decision": decision}
+		if scope == "content" {
+			cmd["content"] = pic.Content
+		}
+		buf, err := json.Marshal(cmd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		call("owner", "tickets/"+ticket.ID+"/govern-owner", string(buf), 200)
+		revision++
+		if err := a.pool.QueryRow(ctx, "SELECT decision_stamp($1)", a.id).Scan(&stamp); err != nil || stamp == nil {
+			t.Fatal("decision", err)
+		}
+	}
+	for _, scope := range []string{"share", "content", "freeze", "suspend"} {
+		decide(scope, nil)
+		check(scope == "freeze", scope == "share" || scope == "freeze")
+		if scope == "freeze" || scope == "suspend" {
+			a.call(t, "POST", "/shares", create(pic.Image), 409, "share_restricted")
+		}
+		decide("restore", stamp)
+		check(true, true)
+	}
+	a.call(t, "POST", "/shares", create(pic.Image), 200, "")
+}

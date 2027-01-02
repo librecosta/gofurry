@@ -1,5 +1,4 @@
 @use '../styles/scrollbar';
-@use 'media-timing' as timing;
 
 .profile {
   display: grid;
@@ -413,38 +412,6 @@
 }
 .profile .thumbs button[data-logo]:is(:hover, :active) {
   background: color-mix(in srgb, var(--media-matte), white 27%);
-}
-.mediaBrowser {
-  .previous, .next {
-    position: absolute;
-    inset-block-start: 50%;
-    transform: translateY(-50%);
-    display: grid;
-    place-items: center;
-    inline-size: clamp(44px, 7cqi, 56px);
-    block-size: min(40%, 96px);
-    padding: 0;
-    border: 0;
-    color: rgb(255 255 255 / .72);
-    background: transparent;
-    cursor: pointer;
-    svg { font-size: clamp(28px, 6cqi, 44px); filter: drop-shadow(0 1px 3px #000) drop-shadow(0 0 1px #000); }
-    &:hover, &:focus-visible { color: white; }
-    &:focus-visible { outline: 2px solid white; outline-offset: -3px; }
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .previous, .next {
-      opacity: 0;
-      transition: opacity timing.$arrow-fade linear timing.$arrow-wait;
-    }
-    .stage:hover :is(.previous, .next) { opacity: 1; transition-delay: 0s; }
-    .stage:has(:focus-visible) :is(.previous, .next) { opacity: 1; transition: none; }
-    @media (prefers-reduced-motion: reduce) {
-      .previous, .next { transition: none; }
-    }
-  }
-  .previous { inset-inline-start: 0; }
-  .next { inset-inline-end: 0; }
 }
 .scrollControls {
   display: flex;

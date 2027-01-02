@@ -5,8 +5,6 @@ import { Dialog } from '@base-ui/react/dialog'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
-import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr/CaretLeft'
-import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
@@ -15,7 +13,7 @@ import { BrandLoader } from '../main/ui/feedback'
 import type { Locale } from '../locale-path'
 import { profileCopy } from './profile-copy'
 import type { PublicGameGallery, PublicGameMediaImage, PublicGameMovie } from './profile-data'
-import { ImageControls } from './movie-controls'
+import { ImageControls, MediaArrows } from './movie-controls'
 import { PublishedMoviePlayer } from './profile-movie'
 import { revealItem, ThumbnailScroll } from './profile-scroll'
 import styles from './profile.module.scss'
@@ -160,8 +158,7 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale }: {
     const delta = event.key === 'ArrowLeft' ? -1 : 1
     if (event.currentTarget === viewer.current) {
       // The active player can unmount on a step. Keep keyboard focus inside the viewer.
-      const direction = delta < 0 ? styles.previous : styles.next
-      stage.current?.querySelector<HTMLButtonElement>('.' + direction)?.focus({ preventScroll: true })
+      stage.current?.querySelector<HTMLButtonElement>('[data-step="' + delta + '"]')?.focus({ preventScroll: true })
     }
     step(delta, gallery, event.currentTarget === strip.current)
   }
@@ -202,10 +199,7 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale }: {
             opener.current = document.activeElement as HTMLElement
             setOpen(true)
           }} />}
-          {hydrated && items.length > 1 && <>
-            <button type="button" className={styles.previous} aria-label={m.previous} onClick={() => step(-1)}><CaretLeftIcon weight="bold" /></button>
-            <button type="button" className={styles.next} aria-label={m.next} onClick={() => step(1)}><CaretRightIcon weight="bold" /></button>
-          </>}
+          {hydrated && items.length > 1 && <MediaArrows previous={m.previous} next={m.next} step={step} />}
         </div>
         {cinema && !web && <div className={styles.cinemaCount} aria-live="polite">{index + 1} / {items.length}</div>}
       </dialog>

@@ -1,4 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr/CaretLeft'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
 import { PauseIcon } from '@phosphor-icons/react/dist/ssr/Pause'
 import { SpeakerHighIcon } from '@phosphor-icons/react/dist/ssr/SpeakerHigh'
@@ -90,6 +92,17 @@ function ModeButtons({ locale, cinema, video, fallback }: {
       </button>}
     {failed && <span role="alert">{locale === 'zh' ? '无法切换全屏' : 'Could not switch fullscreen'}</span>}
   </>
+}
+
+export function MediaArrows({ previous, next, step, first, last }: {
+  previous: string; next: string; step: (delta: number) => void; first?: boolean; last?: boolean
+}) {
+  return <div className={styles.mediaArrows}>
+    <button type="button" className={styles.previous} data-step="-1" disabled={first}
+      aria-label={previous} onClick={() => step(-1)}><CaretLeftIcon weight="bold" /></button>
+    <button type="button" className={styles.next} data-step="1" disabled={last}
+      aria-label={next} onClick={() => step(1)}><CaretRightIcon weight="bold" /></button>
+  </div>
 }
 
 export function ImageControls({ locale, cinema, fallback, children }: {

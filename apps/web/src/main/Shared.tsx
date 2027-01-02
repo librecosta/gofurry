@@ -1,3 +1,4 @@
+import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/ssr/DotsThree'
 import { FlagIcon } from '@phosphor-icons/react/dist/ssr/Flag'
 import { DropdownMenu, MenuItem, Tooltip } from './ui/overlays'
@@ -182,7 +183,8 @@ function Visit({ slug }: { slug: string }) {
       if (extra.length !== d.items.length || d.total !== data.total || !extra.length)
         throw Error('gallery_changed')
       show({ ...data, total: d.total, items: [...photos, ...extra] })
-      if (advance) view(photos.length)
+      // A delayed page must not reopen the viewer or override a step back.
+      if (advance) view(current => (current === index ? photos.length : current))
     })
   }
   useEffect(() => {
@@ -255,17 +257,6 @@ function Visit({ slug }: { slug: string }) {
     window.scrollTo({ top: 0, behavior: 'instant' })
     view(n)
   }
-  function back() {
-    if (history.state?.sharedViewer) history.back()
-    else view(-1)
-  }
-  useEffect(() => {
-    const restore = () => {
-      if (returnTo.current) view(-1)
-    }
-    window.addEventListener('popstate', restore)
-    return () => window.removeEventListener('popstate', restore)
-  }, [])
   useLayoutEffect(() => {
     if (index >= 0 || !returnTo.current) return
     const { index: n, y } = returnTo.current
@@ -312,8 +303,7 @@ function Visit({ slug }: { slug: string }) {
       }
     })
   }
-  const single = data?.total === 1
-  const title = data?.title || (z ? '图片分享' : single ? 'Image share' : 'Shared photos')
+  const title = data?.title || (z ? '图片分享' : data?.total === 1 ? 'Image share' : 'Shared photos')
   const downloadLabel = active
     ? data?.download === 'preview'
       ? z
@@ -357,11 +347,24 @@ function Visit({ slug }: { slug: string }) {
         <AccessState gate={gate} error={error} busy={busy} submit={first} z={z} />
       ) : (
         <>
-          <div className={css.head} data-single={single || undefined}>
+          <div className={css.head} data-preview={!!active || undefined}>
             <section>
-              <h1>{title}</h1>
+              <div className={css.title}>
+                <h1>{title}</h1>
+                {active && data.total > 1 && (
+                  <Button
+                    autoFocus
+                    variant="ghost"
+                    size="compact"
+                    icon={<ArrowLeftIcon />}
+                    onClick={() => history.back()}
+                  >
+                    {z ? '返回图片列表' : 'Back to photos'}
+                  </Button>
+                )}
+              </div>
               {data.description && <p>{data.description}</p>}
-              {!single && (
+              {!active && (
                 <div className={css.meta}>
                   {data.identity && <span>{data.identity}</span>}
                   {data.total > 1 && <span>{data.total + (z ? ' 张图片' : ' photos')}</span>}
@@ -395,7 +398,7 @@ function Visit({ slug }: { slug: string }) {
                 )}
                 {!selection &&
                   canDownload &&
-                  (single ? (
+                  (active ? (
                     <Tooltip
                       trigger={
                         <IconButton aria-label={downloadLabel} disabled={busy} onClick={() => take(false)}>
@@ -499,7 +502,7 @@ function Visit({ slug }: { slug: string }) {
               load={load}
               index={index}
               step={step}
-              back={back}
+              close={() => view(-1)}
               blocked={!!copies || !!report}
             />
           ) : !photos.length ? (
