@@ -3,7 +3,7 @@ import { readCatalogAPI } from './read-api.server'
 import { readMainContentPreference } from '../preferences'
 import { webConfig } from '../web-config.server'
 
-type Resource = 'games/showcase' | 'games/random' | 'games/directory' | 'games/collections' | 'games/rankings/players' | 'games/rankings/market' | 'advertising'
+type Resource = 'games/showcase' | 'games/directory' | 'games/collections' | 'games/rankings/players' | 'games/rankings/market' | 'advertising'
 
 export async function relayOverviewRead(request: Request, resource: Resource) {
   const headers = new Headers({ 'Cache-Control': 'no-store' })

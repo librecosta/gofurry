@@ -1,3 +1,7 @@
+import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
+import { DotsThreeIcon } from '@phosphor-icons/react/dist/ssr/DotsThree'
+import { FlagIcon } from '@phosphor-icons/react/dist/ssr/Flag'
+import { DropdownMenu, MenuItem, Tooltip } from './ui/overlays'
 import { ReportDialog } from './shared/ReportDialog'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
 import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/ssr/DownloadSimple'
@@ -24,13 +28,13 @@ import {
 import { CopyDialog } from './shared/SaveDialog'
 import { GuestBar, AccessState, login } from './shared/GuestShell'
 import { PhotoViewer, PhotoGrid } from './shared/Photos'
+import { PageContainer } from './ui/page-container'
 import css from './Shared.module.scss'
 export function Shared({ slug }: { slug: string }) {
   return <Visit key={slug} slug={slug} />
 }
 function Visit({ slug }: { slug: string }) {
-  const [report, setReport] = useState<{ target: string; image: boolean }>(),
-    [linkTarget, setLink] = useState('')
+  const [report, setReport] = useState(false)
   const [z, setZh] = useState(false)
   const [data, show] = useState<Data>(),
     [gate, block] = useState('')
@@ -69,13 +73,13 @@ function Visit({ slug }: { slug: string }) {
         sessionStorage.setItem('visit.' + slug, d.proof)
       } catch {}
     }
-    if (d.report) setLink(d.report)
     if (d.gate) {
       if (d.gate === 'privacy') throw Error(d.gate)
       endSelection()
       setPart(undefined)
       view(-1)
       block(d.gate)
+      setReport(false)
       show(undefined)
       copy(undefined)
       throw Error(d.gate)
@@ -180,7 +184,8 @@ function Visit({ slug }: { slug: string }) {
       if (extra.length !== d.items.length || d.total !== data.total || !extra.length)
         throw Error('gallery_changed')
       show({ ...data, total: d.total, items: [...photos, ...extra] })
-      if (advance) view(photos.length)
+      // A delayed page must not reopen the viewer or override a step back.
+      if (advance) view(current => (current === index ? photos.length : current))
     })
   }
   useEffect(() => {
@@ -224,8 +229,7 @@ function Visit({ slug }: { slug: string }) {
     copy(list)
   }
   async function download(list: Photo[], start: number, signal: AbortSignal) {
-    const read = (p: Photo) =>
-      withBackoff(() => fetchPicture(load, p, 'download', signal), signal, waiting)
+    const read = (p: Photo) => withBackoff(() => fetchPicture(load, p, 'download', signal), signal, waiting)
     if (list.length === 1) {
       const p = list[0]
       saveBlob((await read(p)).blob, filename(p))
@@ -254,17 +258,6 @@ function Visit({ slug }: { slug: string }) {
     window.scrollTo({ top: 0, behavior: 'instant' })
     view(n)
   }
-  function back() {
-    if (history.state?.sharedViewer) history.back()
-    else view(-1)
-  }
-  useEffect(() => {
-    const restore = () => {
-      if (returnTo.current) view(-1)
-    }
-    window.addEventListener('popstate', restore)
-    return () => window.removeEventListener('popstate', restore)
-  }, [])
   useLayoutEffect(() => {
     if (index >= 0 || !returnTo.current) return
     const { index: n, y } = returnTo.current
@@ -311,19 +304,7 @@ function Visit({ slug }: { slug: string }) {
       }
     })
   }
-  const title = data?.title || (z ? '图片分享' : 'Shared photos')
-  const version =
-    data?.download === 'preview'
-      ? z
-        ? '预览图'
-        : 'Preview'
-      : data?.strip
-        ? z
-          ? '已移除元数据的原图'
-          : 'Original without metadata'
-        : z
-          ? '原始文件'
-          : 'Original file'
+  const title = data?.title || (z ? '图片分享' : data?.total === 1 ? 'Image share' : 'Shared photos')
   const downloadLabel = active
     ? data?.download === 'preview'
       ? z
@@ -351,7 +332,7 @@ function Visit({ slug }: { slug: string }) {
         ? '保存全部'
         : 'Save all'
   return (
-    <main className={css.page} lang={z ? 'zh-CN' : 'en'}>
+    <PageContainer as="main" className={css.page} lang={z ? 'zh-CN' : 'en'}>
       <GuestBar
         z={z}
         language={() => {
@@ -362,51 +343,38 @@ function Visit({ slug }: { slug: string }) {
         }}
         slug={slug}
       />
-      {report && <ReportDialog {...report} z={z} close={() => setReport(undefined)} />}
-      {!data && linkTarget && (
-        <Button
-          size="compact"
-          variant="ghost"
-          onClick={() => setReport({ target: linkTarget, image: false })}
-        >
-          {z ? '举报分享' : 'Report link'}
-        </Button>
-      )}
+      {report && data?.report && <ReportDialog target={data.report} z={z} close={() => setReport(false)} />}
       {!data ? (
         <AccessState gate={gate} error={error} busy={busy} submit={first} z={z} />
       ) : (
         <>
-          <div className={css.head}>
+          <div className={css.head} data-preview={!!active || undefined}>
             <section>
               <h1>{title}</h1>
               {data.description && <p>{data.description}</p>}
-              <div className={css.meta}>
-                {linkTarget && (
-                  <Button
-                    variant="ghost"
-                    size="compact"
-                    onClick={() => setReport({ target: linkTarget, image: false })}
-                  >
-                    {z ? '举报分享' : 'Report link'}
-                  </Button>
-                )}
-                {active?.report && (
-                  <Button
-                    variant="ghost"
-                    size="compact"
-                    onClick={() => setReport({ target: active.report!, image: true })}
-                  >
-                    {z ? '举报此图片' : 'Report this image'}
-                  </Button>
-                )}
-                {data.identity && <span>{data.identity}</span>}
-                {data.total > 1 && <span>{data.total + (z ? ' 张图片' : ' photos')}</span>}
-                {!!data.total && data.download !== 'view' && <span>{version}</span>}
-              </div>
+              {!active && (
+                <div className={css.meta}>
+                  {data.identity && <span>{data.identity}</span>}
+                  {data.total > 1 && <span>{data.total + (z ? ' 张图片' : ' photos')}</span>}
+                </div>
+              )}
             </section>
-            {!!data.total && !selection && (
+            {!!data.total && (
               <div className={css.actions}>
-                {allowed && !active && (
+                {data.report && (
+                  <DropdownMenu
+                    trigger={
+                      <IconButton aria-label={z ? '更多操作' : 'More actions'}>
+                        <DotsThreeIcon weight="bold" />
+                      </IconButton>
+                    }
+                  >
+                    <MenuItem icon={<FlagIcon />} onClick={() => setReport(true)}>
+                      {z ? '举报分享' : 'Report link'}
+                    </MenuItem>
+                  </DropdownMenu>
+                )}
+                {!selection && allowed && !active && (
                   <Button
                     variant="ghost"
                     size="compact"
@@ -416,17 +384,40 @@ function Visit({ slug }: { slug: string }) {
                     {z ? '选择' : 'Select'}
                   </Button>
                 )}
-                {canDownload && (
+                {!selection &&
+                  canDownload &&
+                  (active ? (
+                    <Tooltip
+                      trigger={
+                        <IconButton aria-label={downloadLabel} disabled={busy} onClick={() => take(false)}>
+                          <DownloadSimpleIcon />
+                        </IconButton>
+                      }
+                    >
+                      {downloadLabel}
+                    </Tooltip>
+                  ) : (
+                    <Button
+                      variant={data.save ? 'secondary' : 'primary'}
+                      icon={<DownloadSimpleIcon />}
+                      disabled={busy}
+                      onClick={() => take(false)}
+                    >
+                      {downloadLabel}
+                    </Button>
+                  ))}
+                {active && data.total > 1 && (
                   <Button
-                    variant={data.save ? 'secondary' : 'primary'}
-                    icon={<DownloadSimpleIcon />}
-                    disabled={busy}
-                    onClick={() => take(false)}
+                    autoFocus
+                    variant="ghost"
+                    size="compact"
+                    icon={<ArrowLeftIcon />}
+                    onClick={() => history.back()}
                   >
-                    {downloadLabel}
+                    {z ? '返回' : 'Back'}
                   </Button>
                 )}
-                {data.save && (
+                {!selection && data.save && (
                   <Button icon={<PlusIcon />} disabled={busy} onClick={() => take(true)}>
                     {saveLabel}
                   </Button>
@@ -488,7 +479,8 @@ function Visit({ slug }: { slug: string }) {
               ) : (
                 part && (
                   <Button onClick={() => void run(s => download(part.photos, part.offset, s))}>
-                    {part.retry ? (z ? '重试本卷' : 'Retry ZIP') : (z ? '下载下一卷' : 'Next ZIP')} · {part.offset} / {part.photos.length}
+                    {part.retry ? (z ? '重试本卷' : 'Retry ZIP') : z ? '下载下一卷' : 'Next ZIP'} ·{' '}
+                    {part.offset} / {part.photos.length}
                   </Button>
                 )
               )}
@@ -509,8 +501,7 @@ function Visit({ slug }: { slug: string }) {
               load={load}
               index={index}
               step={step}
-              back={back}
-              report={target => setReport({ target, image: true })}
+              close={() => view(-1)}
               blocked={!!copies || !!report}
             />
           ) : !photos.length ? (
@@ -557,6 +548,6 @@ function Visit({ slug }: { slug: string }) {
           )}
         </>
       )}
-    </main>
+    </PageContainer>
   )
 }

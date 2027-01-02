@@ -30,7 +30,8 @@ func NavigationRandom(service *navigation.Service) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		args := c.Request().URI().QueryArgs()
 		var previous, avoid []string
-		valid := len(c.Request().URI().QueryString()) <= 440
+		// Six previous IDs and twenty other picks, including percent-encoded commas.
+		valid := len(c.Request().URI().QueryString()) <= 512
 		args.VisitAll(func(key, value []byte) {
 			switch string(key) {
 			case "previous":
@@ -106,7 +107,7 @@ func NavigationDirectory(service *navigation.Service) fiber.Handler {
 				cursor = text
 			case "page_size":
 				n, err := strconv.ParseInt(text, 10, 32)
-				invalid = invalid || err != nil || n < 1 || n > 48
+				invalid = invalid || err != nil || n < 1 || n > navigation.DirectoryPageSize
 				f.PageSize = int32(n)
 			default:
 				invalid = true

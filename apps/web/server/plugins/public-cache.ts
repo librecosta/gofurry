@@ -2,7 +2,7 @@ import { definePlugin } from 'nitro'
 import { webConfig } from '../../src/web-config.server'
 import { resolveArticle } from '../workspace-document'
 
-const information = /^\/(?:zh\/)?(?:about|advertising|contact|legal|privacy|terms)$/
+const information = /^\/(?:zh\/)?(?:about|contact|legal|privacy|terms)$/
 const brand = /^\/brand\/(?:gofurry-horizontal|gofurry-symbol|gofurry-og-master|librecosta-monochrome-cutout|tool4furry-symbol)\.svg$/
 const bypass = ['cookie', 'authorization', 'proxy-authorization', 'range', 'x-tsr-serverfn', 'x-tsr-redirect',
   'x-gofurry-content-mode', 'x-http-method-override', 'x-original-url', 'x-rewrite-url', 'forwarded']

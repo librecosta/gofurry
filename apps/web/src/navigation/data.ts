@@ -9,7 +9,7 @@ import { canonicalSiteLanguage, siteLanguageLimit } from './site-language'
 export type CategoryCode = typeof categoryCodes[number]
 export const tagCodes = ['forum', 'portfolio', 'fursuit', 'tutorial', 'wiki', 'directory', 'podcast', 'webcomic', 'roleplay', 'modding', 'convention'] as const
 export const sorts = ['relevance', 'heat_7d', 'published_desc', 'name_asc'] as const
-export const directoryPageSize = 32
+export const directoryPageSize = 48
 export type Sort = typeof sorts[number]
 export type Term = { code: string; zh: string; en: string }
 export type Card = {
@@ -69,11 +69,11 @@ export const criteriaQuery = (criteria: Criteria) => defaultStringifySearch(crit
 export const directoryPath = (locale: Locale) => localizedPath('/sites/directory', locale)
 export const directoryHref = (locale: Locale, criteria = emptyCriteria) => directoryPath(locale) + criteriaQuery(criteria)
 
-export function apiQuery(criteria: Criteria, locale: Locale, cursor?: string, pageSize?: number) {
+export function apiQuery(criteria: Criteria, locale: Locale, cursor?: string) {
   const params = new URLSearchParams({ locale })
   for (const [key, value] of Object.entries(criteriaParams(criteria))) if (value) params.set(key, value)
   if (cursor) params.set('cursor', cursor)
-  if (pageSize !== undefined) params.set('page_size', String(pageSize))
+  params.set('page_size', String(directoryPageSize))
   return params.toString()
 }
 
@@ -163,12 +163,12 @@ export function decodeHome(value: unknown): Home {
   const tags = data.tag_registry ?? []
   assert(Array.isArray(tags) && tags.length <= tagCodes.length && tags.every(term))
   return {
-    version: 2, featured: decodeCards(data.featured, 4),
-    recent: decodeCards(data.recent, 8), trending: decodeCards(data.trending, 6), random: decodeCards(data.random, 3), categories,
+    version: 2, featured: decodeCards(data.featured, 6),
+    recent: decodeCards(data.recent, 8), trending: decodeCards(data.trending, 6), random: decodeCards(data.random, 6), categories,
     heat: heat(data.heat), interactions: data.interactions === true, tag_registry: tags,
   }
 }
-export function decodeDirectory(value: unknown, pageSize = 24): Directory {
+export function decodeDirectory(value: unknown): Directory {
   const d = object(value)
   // Preserve invalid codes for the authoritative API to reject. Dropping them widens results.
   const tags = (value: unknown) => codes(value == null ? [] : Array.isArray(value) ? value.map(String) : String(value), Boolean)
@@ -178,7 +178,7 @@ export function decodeDirectory(value: unknown, pageSize = 24): Directory {
     Array.isArray(d.tag_registry) && d.tag_registry.length <= tagCodes.length && d.tag_registry.every(term) &&
     sort && effective)
   return {
-    version: 1, items: decodeCards(d.items, pageSize), total: d.total, next: d.next, sort, effective_sort: effective,
+    version: 1, items: decodeCards(d.items, directoryPageSize), total: d.total, next: d.next, sort, effective_sort: effective,
     heat: heat(d.heat), tag_registry: d.tag_registry, interactions: d.interactions === true,
   }
 }
@@ -188,5 +188,5 @@ export function decodeRelated(value: unknown) {
 }
 
 export function decodeRandomSites(value: unknown) {
-  return decodeCards(object(value).items, 3)
+  return decodeCards(object(value).items, 6)
 }

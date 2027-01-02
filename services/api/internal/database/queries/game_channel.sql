@@ -108,7 +108,7 @@ WITH settings AS NOT MATERIALIZED (
   FROM game_channel_facts(e.id,e.intake_display_source,
    CASE e.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,e.country,e.egress) f(genres,systems,developers,release_state,release_day,release)
   WHERE (e.facts_required OR NOT e.direct_match)
-  AND (e.phase='' OR f.release_state=e.phase)
+  AND (e.sort='timeline' OR e.phase='' OR f.release_state=e.phase)
   AND (e.released_from IS NULL OR (f.release_state='released' AND f.release_day>=e.released_from))
   AND (e.released_to IS NULL OR (f.release_state='released' AND f.release_day<=e.released_to))
   AND (e.playable_from IS NULL OR (f.release->>'first_observed_available_on')::date>=e.playable_from)
@@ -189,8 +189,10 @@ WITH settings AS NOT MATERIALIZED (
  SELECT r.id,r.public_id,r.slug,r.first_published_at,r.intake_display_source,r.locale,r.country,r.egress,r.price_required,
   r.found_genres,r.systems,r.release_state,r.release,r.quote,r.heat_score,r.is_free,r.latest_update,r.bucket,r.ordering,r.name_key,
   r.timeline_phase,r.timeline_source,r.window_start,r.window_end FROM ranked r
- WHERE NOT sqlc.arg(has_after)::boolean OR (r.bucket,r.ordering,r.name_key,r.public_id)>
-  (sqlc.arg(after_bucket)::integer,sqlc.arg(after_ordering)::bigint,sqlc.arg(after_name)::text COLLATE "C",sqlc.arg(after_id)::text)
+ -- Select a timeline group only after resolving its date window. Totals and snapshots still cover all members.
+ WHERE (r.sort<>'timeline' OR r.phase='' OR r.timeline_phase=r.phase)
+ AND (NOT sqlc.arg(has_after)::boolean OR (r.bucket,r.ordering,r.name_key,r.public_id)>
+  (sqlc.arg(after_bucket)::integer,sqlc.arg(after_ordering)::bigint,sqlc.arg(after_name)::text COLLATE "C",sqlc.arg(after_id)::text))
  ORDER BY r.bucket,r.ordering,r.name_key,r.public_id LIMIT sqlc.arg(take_rows)::integer
 ), total AS (
  SELECT count(*)::bigint AS n,coalesce(md5(jsonb_agg(jsonb_build_array(public_id,bucket,ordering,name_key,
@@ -226,7 +228,7 @@ WITH settings AS (
  SELECT sqlc.arg(locale)::text AS locale,sqlc.arg(country)::text AS country,sqlc.arg(currency)::text AS currency,
   sqlc.arg(egress)::text AS egress,sqlc.arg(homepage)::boolean AS homepage
 ), facts AS MATERIALIZED (
- SELECT g.id,g.public_id,f.genres,f.systems,f.release_state,f.release_day,f.release
+ SELECT g.id,g.public_id,g.first_published_at,f.genres,f.systems,f.release_state,f.release_day,f.release
  FROM game_channel_public g CROSS JOIN settings p
  CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,p.country,p.egress) f(genres,systems,developers,release_state,release_day,release)
 ), markets AS MATERIALIZED (
@@ -252,11 +254,13 @@ WITH settings AS (
 ), featured AS MATERIALIZED (
  SELECT g.id,w.position FROM unnest(sqlc.arg(featured_ids)::text[]) WITH ORDINALITY w(public_id,position)
  JOIN game_channel_public g ON g.public_id=w.public_id
+ ORDER BY w.position LIMIT 16
 ), released AS MATERIALIZED (
  SELECT id,release_day,public_id FROM facts WHERE release_state='released'
- AND release_day BETWEEN (statement_timestamp() AT TIME ZONE 'UTC')::date-90 AND (statement_timestamp() AT TIME ZONE 'UTC')::date
+ AND release_day<=(statement_timestamp() AT TIME ZONE 'UTC')::date
+ AND (CASE WHEN sqlc.arg(homepage)::boolean THEN release_day>=(statement_timestamp() AT TIME ZONE 'UTC')::date-90 ELSE release->>'precision'='day' AND first_published_at<=statement_timestamp() END)
  AND id NOT IN (SELECT id FROM featured)
- ORDER BY release_day DESC,public_id LIMIT 4
+ ORDER BY release_day DESC,public_id LIMIT CASE WHEN sqlc.arg(homepage)::boolean THEN 4 ELSE 8 END
 ), offers AS MATERIALIZED (
  SELECT game_id,discount FROM discounts
  WHERE NOT sqlc.arg(homepage)::boolean OR (
@@ -285,12 +289,12 @@ WITH settings AS (
   WHERE (NOT sqlc.arg(homepage)::boolean OR g.id NOT IN (
    SELECT id FROM featured UNION ALL SELECT id FROM released UNION ALL SELECT game_id FROM offers)) AND
   (g.id IN (SELECT game_id FROM free_sources) OR EXISTS (SELECT 1 FROM markets q WHERE q.game_id=g.id AND q.price->>'state'='free'))
-  ORDER BY first_published_at DESC NULLS LAST,public_id LIMIT 4) x
+  ORDER BY first_published_at DESC NULLS LAST,public_id LIMIT CASE WHEN sqlc.arg(homepage)::boolean THEN 4 ELSE 8 END) x
  UNION ALL
  SELECT 'trending','',row_number() OVER (ORDER BY h.score DESC,g.public_id),g.id
  FROM (SELECT h.game_id,h.score FROM game_current_heat h JOIN game_channel_public g ON g.id=h.game_id
   WHERE NOT sqlc.arg(homepage)::boolean OR round(h.score::numeric/64000000)>0
-  ORDER BY h.score DESC,g.public_id LIMIT CASE WHEN sqlc.arg(homepage)::boolean THEN 5 ELSE 6 END) h JOIN game_channel_public g ON g.id=h.game_id
+  ORDER BY h.score DESC,g.public_id LIMIT 6) h JOIN game_channel_public g ON g.id=h.game_id
 )
 SELECT l.kind,l.slot::text AS slot,l.ranking,(game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,
  p.locale,f.genres,f.systems,f.release_state,f.release,
@@ -411,7 +415,10 @@ FROM total LEFT JOIN picked p ON true LEFT JOIN collection_art a ON a.collection
 ORDER BY p.bucket,p.ordering,CASE WHEN sqlc.arg(sort_key)::text='name_desc' THEN p.name_key END DESC,p.name_key,p.public_id;
 
 -- name: FeaturedGameCollections :many
-SELECT c.public_id,c.slug,c.localizations,c.first_published_at FROM game_channel_features f
+SELECT c.public_id,c.slug,c.localizations,c.first_published_at,
+ EXISTS (SELECT 1 FROM game_collection_effective_members m JOIN game_channel_public g ON g.id=m.game_id
+  WHERE m.collection_id=c.id)::boolean AS has_members
+FROM game_channel_features f
 JOIN game_collections c ON c.id=f.entity_id AND c.status='published'
 ORDER BY f.slot;
 

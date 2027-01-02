@@ -7,7 +7,9 @@ import (
 
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -89,6 +91,7 @@ func TestValkeyLiveBoundsTTLAndLease(t *testing.T) {
 	if value, _ := client.Get(ctx, keys[0]+":lease").Result(); value != "replacement" {
 		t.Fatal("old owner deleted a replacement lease")
 	}
+	testMixedLifetimes(t, client, kind)
 	t.Log("real Valkey AUTH/PING, GET/SET, 10m TTL, bounded index, ownership-checked lease: passed")
 }
 
@@ -148,5 +151,59 @@ func TestValkeyRejectsInvalidURLs(t *testing.T) {
 		if _, err := valkeyOptions(&cfg); err == nil || strings.Contains(err.Error(), "synthetic") {
 			t.Fatal("accepted an invalid Valkey connection or disclosed its password")
 		}
+	}
+}
+
+// Run against the real Cache service in the existing live Valkey CI job.
+func testMixedLifetimes(t *testing.T, client *Valkey, kind string) {
+	ctx := t.Context()
+	const capacity = 128
+	index := client.Key(kind, "mixed")
+	var keys []string
+	for i := range 2*capacity + 1 {
+		keys = append(keys, client.Key(kind, strconv.Itoa(i)))
+	}
+	defer client.Del(context.Background(), append(keys, index)...)
+	write := func(i int, ttl time.Duration) {
+		if err := ValkeyWrite(ctx, client, keys[i], index, []byte("value"), ttl, capacity); err != nil {
+			t.Error(err)
+		}
+	}
+	for i := range capacity {
+		write(i, 2*time.Hour)
+	}
+	write(capacity, 15*time.Minute)
+	for range 20 {
+		if _, hit, _ := ValkeyRead(ctx, client, keys[capacity]); !hit {
+			t.Fatal("short entry evicted on admission")
+		}
+	}
+	if client.Exists(ctx, keys[:capacity]...).Val() != capacity-1 {
+		t.Fatal("lost live entries")
+	}
+	var wg sync.WaitGroup
+	for w := range 8 {
+		wg.Go(func() {
+			for i := range capacity / 8 {
+				write(capacity+w+i*8, time.Duration(1+w%2*119)*time.Minute)
+			}
+		})
+	}
+	wg.Wait()
+	live, err := client.ZRange(ctx, index, 0, -1).Result()
+	if err != nil || len(live) != capacity || client.Exists(ctx, live...).Val() != capacity || client.Exists(ctx, keys...).Val() != capacity {
+		t.Fatal("mixed cache diverged", err)
+	}
+	write(2*capacity, 50*time.Millisecond)
+	deadline := time.Now().Add(2 * time.Second)
+	for client.Exists(ctx, keys[2*capacity]).Val() != 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, hit, _ := ValkeyRead(ctx, client, keys[2*capacity]); hit {
+		t.Fatal("expired entry survived")
+	}
+	write(0, time.Hour)
+	if client.ZCard(ctx, index).Val() != client.Exists(ctx, keys...).Val() {
+		t.Fatal("stale index member")
 	}
 }

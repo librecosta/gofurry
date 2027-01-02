@@ -5,11 +5,13 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/url"
 	"slices"
 	"strconv"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/collection"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
@@ -51,9 +53,70 @@ type featureChange struct {
 	Revision int64  `json:"revision"`
 }
 
+// Only the two operator lists opt into counting. Keep cursor searches cheap.
+func numberedCatalog[T any](c fiber.Ctx, pool *pgxpool.Pool, v url.Values, count func(*dbgen.Queries) (int64, error), read func(*dbgen.Queries, int64) ([]T, error)) error {
+	n, err := strconv.ParseUint(v.Get("page"), 10, 32)
+	if err != nil || n == 0 || v.Has("after") || v.Has("limit") {
+		return fiber.ErrBadRequest
+	}
+	pageNumber := int64(n)
+	var total int64
+	var items []T
+	// Count and contents must see the same publication state, even during bulk edits.
+	err = pgx.BeginTxFunc(c.Context(), pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		q := dbgen.New(tx)
+		size, err := count(q)
+		if err != nil {
+			return err
+		}
+		total = size
+		pageNumber = min(pageNumber, max(1, (total+pageSize-1)/pageSize))
+		items, err = read(q, (pageNumber-1)*pageSize)
+		return err
+	})
+	if err != nil {
+		return failure(err)
+	}
+	return c.JSON(fiber.Map{"items": items, "page": pageNumber, "total": total, "page_size": pageSize})
+}
+
+func (o *Operations) candidateOwner(c fiber.Ctx) error {
+	v, err := search(c, "platform", "url")
+	if err != nil {
+		return err
+	}
+	address := v.Get("url")
+	var id string
+	switch platform := v.Get("platform"); platform {
+	case "site":
+		owners, err := o.Catalog.ManagementSiteAddressOwners(c.Context(), address)
+		if err != nil {
+			return failure(err)
+		}
+		for _, owner := range owners {
+			if owner.Current {
+				id = owner.PublicID
+				break
+			}
+		}
+	case "steam", "itch_io", "other":
+		src, err := catalog.NormalizeGameSource(catalog.Source{PlatformCode: platform, SourceURL: address})
+		if err != nil {
+			return failure(err)
+		}
+		id, err = dbgen.New(o.Pool).ManagementDistributionOwner(c.Context(), dbgen.ManagementDistributionOwnerParams{Platform: platform, Address: src.SourceURL, ExternalID: src.ExternalKey})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return failure(err)
+		}
+	default:
+		return fiber.ErrBadRequest
+	}
+	return c.JSON(fiber.Map{"public_id": id})
+}
+
 func (o *Operations) sites(g fiber.Router) {
 	g.Get("/sites", func(c fiber.Ctx) error {
-		v, err := search(c, "q", "status", "after", "rating", "uncategorized", "limit", "operating_status")
+		v, err := search(c, "page", "q", "status", "after", "rating", "uncategorized", "limit", "operating_status")
 		if err != nil {
 			return err
 		}
@@ -77,7 +140,16 @@ func (o *Operations) sites(g fiber.Router) {
 				return fiber.ErrBadRequest
 			}
 		}
-		rows, err := dbgen.New(o.Pool).ManagementSites(c.Context(), dbgen.ManagementSitesParams{AfterID: v.Get("after"), Keyword: v.Get("q"), State: v.Get("status"), Rating: rating, Uncategorized: uncategorized == "true", TakeRows: int32(limit + 1), OperatingStatus: operating})
+		args := dbgen.ManagementSitesParams{AfterID: v.Get("after"), Keyword: v.Get("q"), State: v.Get("status"), Rating: rating, Uncategorized: uncategorized == "true", TakeRows: int32(limit + 1), OperatingStatus: operating}
+		if v.Has("page") {
+			return numberedCatalog(c, o.Pool, v, func(q *dbgen.Queries) (int64, error) {
+				return q.ManagementSitesCount(c.Context(), dbgen.ManagementSitesCountParams{State: args.State, Rating: args.Rating, OperatingStatus: args.OperatingStatus, Uncategorized: args.Uncategorized, Keyword: args.Keyword})
+			}, func(q *dbgen.Queries, offset int64) ([]dbgen.ManagementSitesRow, error) {
+				args.TakeRows, args.SkipRows = pageSize, offset
+				return q.ManagementSites(c.Context(), args)
+			})
+		}
+		rows, err := dbgen.New(o.Pool).ManagementSites(c.Context(), args)
 		return page(c, rows, err, limit, func(row dbgen.ManagementSitesRow) string { return row.PublicID })
 	})
 	g.Get("/sites/taxonomy", func(c fiber.Ctx) error {
@@ -239,11 +311,20 @@ func (o *Operations) features(g fiber.Router, path, action string) {
 
 func (o *Operations) games(g fiber.Router) {
 	g.Get("/games", func(c fiber.Ctx) error {
-		v, err := search(c, "q", "status", "after", "platform")
+		v, err := search(c, "page", "q", "status", "after", "platform")
 		if err != nil {
 			return err
 		}
-		rows, err := dbgen.New(o.Pool).ManagementGames(c.Context(), dbgen.ManagementGamesParams{AfterID: v.Get("after"), Keyword: v.Get("q"), State: v.Get("status"), Platform: v.Get("platform"), TakeRows: pageSize + 1})
+		args := dbgen.ManagementGamesParams{AfterID: v.Get("after"), Keyword: v.Get("q"), State: v.Get("status"), Platform: v.Get("platform"), TakeRows: pageSize + 1}
+		if v.Has("page") {
+			return numberedCatalog(c, o.Pool, v, func(q *dbgen.Queries) (int64, error) {
+				return q.ManagementGamesCount(c.Context(), dbgen.ManagementGamesCountParams{State: args.State, Platform: args.Platform, Keyword: args.Keyword})
+			}, func(q *dbgen.Queries, offset int64) ([]dbgen.ManagementGamesRow, error) {
+				args.TakeRows, args.SkipRows = pageSize, offset
+				return q.ManagementGames(c.Context(), args)
+			})
+		}
+		rows, err := dbgen.New(o.Pool).ManagementGames(c.Context(), args)
 		return page(c, rows, err, pageSize, func(row dbgen.ManagementGamesRow) string { return row.PublicID })
 	})
 	o.collections(g)

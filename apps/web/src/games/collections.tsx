@@ -37,7 +37,7 @@ const labels = {
 
 function LoadingCards() {
   return <div className={grid.grid + ' ' + grid.skeletonRow} aria-hidden="true">
-    {[0, 1, 2, 3].map(index => <div key={index} className={styles.skeleton}>
+    {[0, 1, 2].map(index => <div key={index} className={styles.skeleton}>
       <Skeleton className={styles.artworkSkeleton} />
       <div className={styles.headingSkeleton}><Skeleton /><Skeleton /></div>
       <Skeleton className={styles.summarySkeleton} />
@@ -147,7 +147,7 @@ export function CollectionsPage({ page }: { page: Page }) {
   const busy = listing.loading || changing || refreshing || !matchingMode
 
   return <div className={styles.page}>
-    <h1 className={styles.title} id="collections-title">{copy.collections}</h1>
+    <h1 className={styles.status} id="collections-title">{copy.collections}</h1>
     <div className={styles.toolbar}>
       <form className={styles.search} role="search" action={path} onSubmit={submit}>
         {criteria.sort && criteria.sort !== 'published_desc' && <input type="hidden" name="sort" value={criteria.sort} />}

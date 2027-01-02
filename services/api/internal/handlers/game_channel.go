@@ -17,6 +17,9 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 		var filters catalog.ChannelCriteria
 		market := defaultMarket
 		filters.Locale = "en"
+		if view == "directory" {
+			filters.Limit = catalog.GameDirectoryPageSize
+		}
 		seen := map[string]bool{}
 		invalid := false
 		c.Request().URI().QueryArgs().VisitAll(func(rawKey, rawValue []byte) {
@@ -81,7 +84,7 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 				filters.Store = value
 			case key == "system" && view == "directory":
 				filters.System = value
-			case key == "phase" && view == "directory":
+			case key == "phase" && (view == "directory" || view == "members"):
 				filters.Phase = value
 			case key == "price" && view == "directory":
 				filters.Price = value
@@ -100,6 +103,10 @@ func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, 
 		}
 		id := strings.Clone(c.Params("publicID"))
 		params := []any{market, filters, id, time.Now().UTC().Format(time.DateOnly)}
+		if view == "home" {
+			// Do not serve the previous lane sizes or retired resource links after rollout.
+			params = append(params, "discovery-v2")
+		}
 		return publicJSON(c, maincache.Games, "games-"+view, ttl, params, func(ctx context.Context) (any, error) {
 			switch view {
 			case "home":
@@ -128,19 +135,6 @@ func gameChannelTTL(view string, f catalog.ChannelCriteria) time.Duration {
 		return 10 * time.Minute
 	}
 	return maincache.Prices
-}
-
-func RandomGame(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {
-	return func(c fiber.Ctx) error {
-		args, ok := gameProfileParams(c, "locale", "exclude", "regions")
-		market, valid := market.WithRegions(args["regions"])
-		ok = ok && valid
-		if !ok {
-			return catalogResponse(c, nil, catalog.ErrInvalid)
-		}
-		data, err := service.RandomGame(c.Context(), market, profileLocale(args["locale"]), args["exclude"])
-		return navigationResponse(c, data, err)
-	}
 }
 
 func GameRankings(service *catalog.Service, market catalog.ChannelMarket, players bool) fiber.Handler {
@@ -177,6 +171,35 @@ func GameRankings(service *catalog.Service, market catalog.ChannelMarket, player
 				return service.PlayerRankings(ctx, market, f)
 			}
 			return service.MarketRankings(ctx, market, f)
+		})
+	}
+}
+
+func GameChart(service *catalog.Service, defaults catalog.ChannelMarket) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		args, ok := gameProfileParams(c, "locale", "view", "q", "page", "regions")
+		market, valid := defaults.WithRegions(args["regions"])
+		if !ok || !valid {
+			return catalogResponse(c, nil, catalog.ErrInvalid)
+		}
+		page := 1
+		if raw := args["page"]; raw != "" {
+			n, err := strconv.Atoi(raw)
+			if err != nil || n < 1 {
+				return catalogResponse(c, nil, catalog.ErrInvalid)
+			}
+			page = n
+		}
+		locale, view, query := profileLocale(args["locale"]), args["view"], args["q"]
+		at := time.Now().UTC()
+		ttl := maincache.Prices
+		// Player views share one ordered projection across all pages and searches.
+		if view == "players" || view == "rising" || page != 1 || query != "" {
+			ttl = 0
+		}
+		// The overview takes its ten rows from the same first page.
+		return publicJSON(c, maincache.Games, "charts", ttl, []any{market, locale, view, at.Format(time.DateOnly)}, func(ctx context.Context) (any, error) {
+			return service.GameChart(ctx, market, locale, view, query, page, at)
 		})
 	}
 }

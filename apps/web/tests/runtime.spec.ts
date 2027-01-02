@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { mainContentEndpoint } from '../src/content-preference'
-import { setContentMode } from './content-confirmation'
+import { guestAccount, setContentMode } from './content-confirmation'
 
 // Headless Chromium keeps every Playwright tab foregrounded.
 async function switchTabs(page: Page) {
@@ -29,6 +29,7 @@ async function holdContentCheck(page: Page) {
 
 for (const mode of ['SFW', 'NSFW'] as const) {
   test('Main stays visible while rechecking ' + mode + ' after tab switches', async ({ page, context, baseURL }) => {
+    await guestAccount(context, baseURL!)
     if (mode === 'NSFW') await setContentMode(context.request, baseURL!, mode)
     let documents = 0
     page.on('request', request => { if (request.isNavigationRequest()) documents++ })
@@ -63,6 +64,7 @@ for (const mode of ['SFW', 'NSFW'] as const) {
 }
 
 test('Main keeps a current confirmation through a temporary failure and rechecks on return', async ({ page, context, baseURL }) => {
+  await guestAccount(context, baseURL!)
   await setContentMode(context.request, baseURL!, 'NSFW')
   await page.goto('/terms')
   await expect(page.getByRole('button', { name: 'Preferences', exact: true })).toBeEnabled()
@@ -79,6 +81,7 @@ test('Main keeps a current confirmation through a temporary failure and rechecks
 
 for (const reason of ['expiry', 'mode change', 'history restore'] as const) {
   test('Main protects confirmed content immediately on ' + reason, async ({ page, context, baseURL }) => {
+    await guestAccount(context, baseURL!)
     await setContentMode(context.request, baseURL!, 'NSFW')
     await page.goto('/terms')
     await expect(page.getByRole('button', { name: 'Preferences', exact: true })).toBeEnabled()
@@ -140,7 +143,9 @@ test('SSR sends metadata, content and extracted CSS before hydration', async ({ 
   const page = await context.newPage()
   await page.goto('/')
   await expect(page.locator('[aria-labelledby="homepage-title"]')).toHaveCSS('padding-top', '20px')
-  await expect(page.getByRole('main').getByRole('link', { name: /GoFurry Start/ })).toHaveCount(1)
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Start', exact: true })).toHaveAttribute('href', '/start/')
+  await expect(page.getByRole('main').getByRole('link', { name: 'Workspace' })).toHaveAttribute('href', '/workspace/')
+  await expect(page.getByRole('main').getByRole('link', { name: 'Submit / Feedback' })).toHaveAttribute('href', '/contribute')
   await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(page.locator('[data-page-dots]')).toHaveCount(0)
   await context.close()
@@ -162,7 +167,6 @@ test('information and legal pages publish localized metadata', async ({ request 
   const defaultLanguage = 'en'
   const descriptions = {
     '/about': { zh: '了解 GoFurry。我们为 Furry 社群提供内容发现与服务', en: 'Learn about GoFurry, a discovery and services platform' },
-    '/advertising': { zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作', en: 'GoFurry offers display advertising and sponsorships for the furry community' },
     '/contact': { zh: '联系 GoFurry，咨询商务合作', en: 'Contact GoFurry about partnerships, listings and corrections' },
     '/terms': { en: 'These Terms of Service govern', zh: '本服务条款适用于' },
     '/privacy': { en: 'We value your privacy', zh: '我们重视您的隐私' },
@@ -239,98 +243,78 @@ test('legal metadata and document navigation are available without JavaScript', 
   await context.close()
 })
 
-test('advertising previews show the live placement formats without requesting or tracking ads', async ({ page }) => {
-  const englishPrefix = ''
-  const requests: string[] = []
-  page.on('request', request => {
-    if (new URL(request.url()).pathname.startsWith('/api/v1/advertising')) requests.push(request.url())
-  })
-  await page.goto(englishPrefix + '/advertising')
-  const main = page.getByRole('main')
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Advertising')
-  const panel = main.getByRole('tabpanel')
-  const dimensions = panel.locator('dd')
-  const compact = '1080 × 360 px · 3:1'
-  const wide = '1200 × 300 px · 4:1'
-  await expect(main.getByRole('tab', { name: 'Home display' })).toHaveCount(0)
-
-  const picker = main.getByRole('combobox', { name: 'Preview placement' })
-  const choose = async (name: string) => {
-    await picker.click()
-    await page.getByRole('option', { name, exact: true }).click()
+test('retired advertising URLs use the normal missing page in both languages', async ({ request }) => {
+  for (const path of ['/advertising', '/zh/advertising', '/en/advertising']) {
+    const response = await request.get(path)
+    expect(response.status()).toBe(404)
+    expect(await response.text()).not.toMatch(/rel="canonical"|hrefLang=|advertising-contact|advertising-placements/i)
   }
-
-  await main.getByRole('tab', { name: 'Sites channel' }).click()
-  await expect(dimensions).toHaveText([compact, wide])
-  await choose('Sites Overview')
-  await expect(dimensions).toHaveText([compact])
-  await choose('Site Profile')
-  await expect(dimensions).toHaveText([compact, wide])
-  await choose('Individual Site Yearbook')
-  await expect(panel.getByText(/individual site yearbook rail/)).toBeVisible()
-  await expect(dimensions).toHaveText([compact, wide])
-
-  await main.getByRole('tab', { name: 'Games channel' }).click()
-  await expect(dimensions).toHaveText([compact, wide])
-  await choose('Games Overview rail')
-  await expect(dimensions).toHaveText([compact])
-  await choose('Game Profile')
-  await expect(dimensions).toHaveText([compact, wide])
-
-  await main.getByRole('tab', { name: 'Sponsored content' }).click()
-  await expect(panel.getByText('Sponsored', { exact: true })).toBeVisible()
-  await expect(dimensions).toHaveText([wide])
-  await expect(picker).toHaveCount(0)
-  await expect(panel.getByText(/Games Overview showcase/)).toBeVisible()
-  await expect(dimensions).toHaveText([wide])
-  await expect(main.locator('[data-advertisement], iframe')).toHaveCount(0)
-  expect(requests).toEqual([])
 })
 
-test('advertising jumps to business inquiries and copies the email address in both languages', async ({ page, context }) => {
+test('Main shell keeps compact header gutters and closes the ecosystem at the mobile breakpoint', async ({ page }) => {
+  await page.route('**/api/v1/me', r => r.fulfill({ json: { authenticated: false } }))
+  await page.goto('/zh/terms')
+  await page.getByRole('button', { name: '知道了' }).click()
+  const header = page.getByRole('banner')
+  const home = header.getByRole('link', { name: '首页' })
+  const menu = header.getByRole('tablist')
+  const start = header.getByRole('link', { name: '起始页' })
+  for (const width of [1920, 1440, 1200, 1024, 768, 767, 390]) {
+    await page.setViewportSize({ width, height: 860 })
+    const main = await page.locator('main > div').boundingBox()
+    expect(main!.width).toBe(Math.min(1200, width))
+    const gutter = Math.max(16, Math.min(32, width * 0.03))
+    const left = main!.x + gutter
+    const logo = header.getByRole('img', { name: 'GoFurry', exact: true })
+    expect((await logo.boundingBox())!.x).toBeCloseTo(main!.x + 6, 0)
+    await expect(header.locator(':scope > div').first()).toHaveCSS('padding-right', width >= 768 ? '12px' : '16px')
+    const footerLogo = page.getByRole('contentinfo').getByRole('img', { name: 'GoFurry', exact: true })
+    expect((await footerLogo.boundingBox())!.x).toBeCloseTo(left, 0)
+    const owner = await page.getByRole('contentinfo').getByRole('link', { name: 'LibreCosta' }).boundingBox()
+    expect(owner!.x + owner!.width).toBeCloseTo(width - left, 0)
+    if (width >= 768) await expect(start).toBeVisible()
+    else await expect(start).toBeHidden()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+  await page.setViewportSize({ width: 1440, height: 860 })
+  await home.press('ArrowDown')
+  await expect(menu.getByRole('tab', { name: '网站' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  const links = header.getByRole('tabpanel').getByRole('link')
+  await expect(links).toHaveCount(6)
+  await expect(links.nth(2)).toHaveAttribute('href', '/zh/games/rankings')
+  await page.keyboard.press('ArrowDown')
+  await expect(links).toHaveCount(3)
+  await expect(links.nth(1)).toHaveAttribute('href', '/workspace/')
+  await page.setViewportSize({ width: 767, height: 860 })
+  await expect(menu).toHaveCount(0)
+  await expect(home).toBeFocused()
+  await home.press('ArrowDown')
+  await expect(home).not.toHaveAttribute('aria-keyshortcuts')
+  await expect(menu).toHaveCount(0)
+  await page.setViewportSize({ width: 768, height: 860 })
+  await home.hover()
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(home).toBeFocused()
+  await expect(menu).toHaveCount(0)
+})
 
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  const email = 'contact@librecosta.com'
-  for (const { path, action, title, copyButton, copied, send, subject } of [
-    {
-      path: ('') + '/advertising', action: 'Get in touch', title: 'Work with GoFurry',
-      copyButton: 'Copy email address', copied: 'Email address copied', send: 'Send email', subject: 'GoFurry Advertising Inquiry',
-    },
-    {
-      path: ('/zh') + '/advertising', action: '联系合作', title: '与 GoFurry 合作',
-      copyButton: '复制邮箱地址', copied: '邮箱地址已复制', send: '发送邮件', subject: 'GoFurry 广告合作',
-    },
-  ]) {
-    await page.goto(path)
-    const main = page.getByRole('main')
-    await expect(main.getByText(path.startsWith('/zh') ? '面向国际 Furry 社群' : 'International Audience', { exact: true })).toBeVisible()
-    await expect(main).not.toContainText(/Regional Reach|Preferred regions|国内站|双区域/)
-    const contact = main.getByRole('region', { name: title })
-    const jump = main.getByRole('link', { name: action })
-    await expect(jump).toHaveAttribute('href', path + '#advertising-contact')
-    await jump.focus()
-    await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(new RegExp(path + '#advertising-contact$'))
-    await expect(contact.getByRole('heading', { name: title })).toBeInViewport()
-    await expect(contact).toBeFocused()
-
-    const mailto = `mailto:${email}?subject=${encodeURIComponent(subject)}`
-    const address = contact.getByRole('link', { name: email })
-    await expect(address).toHaveAttribute('href', mailto)
-    await expect(contact.getByRole('link', { name: send })).toHaveAttribute('href', mailto)
-    await page.evaluate(() => navigator.clipboard.writeText(''))
-    await page.keyboard.press('Tab')
-    await expect(address).toBeFocused()
-    await page.keyboard.press('Tab')
-    await expect(contact.getByRole('button', { name: copyButton })).toBeFocused()
-    await page.keyboard.press('Enter')
-    await expect(page.getByText(copied, { exact: true })).toBeVisible()
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(email)
+test('contribution choices center between header and footer even when stacked', async ({ page }) => {
+  await page.goto('/zh/contribute')
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 960 })
+    const main = await page.locator('main').boundingBox()
+    const cards = page.locator('main nav > a')
+    const first = await cards.first().boundingBox()
+    const last = await cards.last().boundingBox()
+    expect(first!.x + last!.x + last!.width).toBeCloseTo(width, 0)
+    expect(first!.y + last!.y + last!.height).toBeCloseTo(2 * main!.y + main!.height, 0)
   }
 })
 
 test('footer attribution stays clear of the document gauge', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 760 })
   await page.goto('/terms')
   await page.getByRole('button', { name: 'Got it' }).click()
   const owner = page.getByRole('contentinfo').getByRole('link', { name: 'LibreCosta' })
@@ -338,11 +322,17 @@ test('footer attribution stays clear of the document gauge', async ({ page }) =>
   await expect(gauge).toBeVisible()
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 760 })
-    await gauge.press('End')
-    await expect(gauge).toHaveAttribute('aria-valuenow', '100')
+    if (width === 1440) {
+      await gauge.press('End')
+      await expect(gauge).toHaveAttribute('aria-valuenow', '100')
+      const footer = await page.locator('footer').boundingBox()
+      const box = await gauge.boundingBox()
+      expect(box!.y + box!.height).toBeLessThan(footer!.y)
+    } else {
+      await expect(gauge).toBeHidden()
+      await owner.scrollIntoViewIfNeeded()
+    }
     const link = await owner.boundingBox()
-    const percent = await gauge.getByText('100%').boundingBox()
-    expect(link!.x + link!.width).toBeLessThan(percent!.x)
     await owner.click({ trial: true, position: { x: link!.width - 4, y: link!.height / 2 } })
   }
 })
@@ -360,7 +350,7 @@ test('contact connects each topic to the official mailbox and shares community l
   for (const text of [
     {
       prefix: '', title: 'Contact', official: 'Official contact email', copy: 'Copy email address',
-      copied: 'Email address copied', send: 'Send email', advertising: 'Advertising', topicHeading: 'Contact topics',
+      copied: 'Email address copied', send: 'Send email', topicHeading: 'Contact topics',
       community: 'Community & social media', footer: 'GoFurry community',
       topics: [
         ['Business Inquiries', 'GoFurry Business Inquiry'], ['Listings & Corrections', 'GoFurry Content Feedback'],
@@ -369,7 +359,7 @@ test('contact connects each topic to the official mailbox and shares community l
     },
     {
       prefix: '/zh', title: '联系我们', official: '官方联系邮箱', copy: '复制邮箱地址',
-      copied: '邮箱地址已复制', send: '发送邮件', advertising: '广告合作', topicHeading: '联系事项',
+      copied: '邮箱地址已复制', send: '发送邮件', topicHeading: '联系事项',
       community: '社区与社交媒体', footer: 'GoFurry 社区',
       topics: [
         ['商务合作', 'GoFurry 商务合作'], ['内容收录与纠错', 'GoFurry 内容反馈'],
@@ -401,8 +391,7 @@ test('contact connects each topic to the official mailbox and shares community l
         'href', `mailto:${email}?subject=${encodeURIComponent(subject)}`,
       )
     }
-    await expect(topics.getByRole('article', { name: text.topics[0][0] }).getByRole('link', { name: text.advertising }))
-      .toHaveAttribute('href', text.prefix + '/advertising')
+    await expect(page.locator('a[href$="/advertising"]')).toHaveCount(0)
 
     const community = main.getByRole('region', { name: text.community })
     const footer = page.getByRole('contentinfo').getByRole('navigation', { name: text.footer })
@@ -417,6 +406,7 @@ test('contact connects each topic to the official mailbox and shares community l
 })
 
 test('information navigation and About product destinations work in both languages', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   const englishPrefix = ''
   const domain = 'com'
@@ -424,7 +414,7 @@ test('information navigation and About product destinations work in both languag
   const main = page.getByRole('main')
   const nav = main.getByRole('navigation', { name: 'Information and legal' })
 
-  await expect(nav.getByRole('link')).toHaveCount(8)
+  await expect(nav.getByRole('link')).toHaveCount(7)
   await expect(nav.getByRole('link', { name: 'Announcements' })).toHaveAttribute('href', '/announcements')
   await expect(nav.getByRole('link', { name: 'Help & feedback' })).toHaveAttribute('href', '/support')
   await expect(nav.getByRole('link', { name: 'User Guide' })).toHaveCount(0)
@@ -446,13 +436,21 @@ test('information navigation and About product destinations work in both languag
   await expect(main.getByRole('link', { name: /^Tool4Furry A browser-based/ })).toHaveAttribute('href', `https://tool4furry.${domain}/`)
 
   for (const [name, path] of [
-    ['About', '/about'], ['Advertising', '/advertising'], ['Contact', '/contact'],
+    ['About', '/about'], ['Contact', '/contact'],
     ['Terms of Service', '/terms'], ['Privacy Policy', '/privacy'], ['Legal Notice', '/legal'],
   ]) {
     const link = nav.getByRole('link', { name, exact: true })
     await expect(page.getByRole('contentinfo').getByRole('link', { name, exact: true })).toHaveAttribute('href', englishPrefix + path)
     await link.click()
     await expect(main.getByRole('heading', { level: 1 })).toHaveText(['/terms', '/privacy', '/legal'].includes(path) ? 'GoFurry ' + name : name)
+    await expect(main.locator(':scope > div')).toHaveCSS('width', '1200px')
+    await expect(main.locator('article[aria-labelledby="information-title"]')).toHaveCSS('border-inline-start-width', '1px')
+    if (['/terms', '/privacy', '/legal'].includes(path)) {
+      const body = await main.locator('section[aria-labelledby]').first().boundingBox()
+      const title = await main.locator('#information-title').boundingBox()
+      expect(body!.width).toBeCloseTo(title!.width, 0)
+    }
+    await expect(nav).toHaveCSS('width', '208px')
     await expect(link).toHaveAttribute('aria-current', 'page')
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(1)
   }
@@ -478,7 +476,7 @@ test('production excludes the Gallery and section deep links', async ({ request 
     '/start/lab/ui/?section=account', '/lab/ui/', '/lab/ui/main?section=account', '/lab/ui/start?section=account', '/lab/ui/start?section=overlays', '/lab/ui/main?section=inputs',
     '/lab/ui/main?section=choices', '/lab/ui/main?section=navigation',
     '/lab/ui/main?section=overlays', '/lab/ui/main?section=feedback',
-    '/lab/ui/main?section=editorial', '/lab/ui/main?section=media', '/lab/ui/main?section=data-display',
+    '/lab/ui/main?section=reviews', '/lab/ui/main?section=steam-rankings', '/lab/ui/main?section=editorial', '/lab/ui/main?section=media', '/lab/ui/main?section=data-display',
     '/lab/ui/main?section=reading', '/lab/ui/main?section=layouts', '/lab/ui/main?section=avatars',
   ]) {
     expect((await request.get(path)).status()).toBe(404)

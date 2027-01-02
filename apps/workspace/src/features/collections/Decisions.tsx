@@ -9,7 +9,6 @@ import css from './Collections.module.scss'
 const scopes = {
   share: ['此分享暂停访问', 'Access to this link suspended'],
   content: ['图片限制传播', 'Image distribution restricted'],
-  rating: ['图片分级纠正', 'Image rating corrected'],
   freeze: ['禁止新增或扩大分享', 'New or expanded links restricted'],
   suspend: ['暂停账号所有分享', 'All link access suspended'],
 }
@@ -19,7 +18,6 @@ export type Notice = {
   reason: string
   created: string
   until?: string
-  adult?: boolean
   appeal?: string
 }
 export function Decisions({
@@ -39,7 +37,7 @@ export function Decisions({
     [error, fail] = useState('')
   const [token, renew] = useState(() => crypto.randomUUID())
   const name = (n: Notice) =>
-    scopes[n.scope][z ? 0 : 1] + (n.scope === 'rating' ? (n.adult ? ' · NSFW' : ' · SFW') : '')
+    scopes[n.scope][z ? 0 : 1]
   const time = (v: string) => new Date(v).toLocaleString(z ? 'zh-CN' : 'en-GB')
   async function submit() {
     if (busy || !body.trim()) return

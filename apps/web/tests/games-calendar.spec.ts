@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { setContentMode } from './content-confirmation'
+import { guestAccount, setContentMode } from './content-confirmation'
 
 const sfw = process.env.CATALOG_SFW_WEB!
 const preview = process.env.CATALOG_PREVIEW_WEB!
@@ -52,6 +52,8 @@ test('month clips exclusive event spans, exposes overflow and opens real event d
   await page.setViewportSize({ width: 1440, height: 1080 })
   await page.goto(preview + february)
   await expect(page.getByRole('navigation', { name: 'Games', exact: true }).getByRole('link', { name: 'Calendar' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('main[data-centered] > div')).toHaveCSS('width', '1200px')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('clip-path', 'inset(50%)')
   const jam = bar(page, /Across the Burrow Jam/)
   await expect(jam).toHaveCSS('grid-column', '1 / 7')
   await expect(bar(page, /Foxlight Festival/)).toHaveCSS('grid-row', '2')
@@ -66,6 +68,9 @@ test('month clips exclusive event spans, exposes overflow and opens real event d
   await expect(day.getByRole('link', { name: /Pine Observatory.*Early Access/ })).toBeVisible()
   await expect(day.getByRole('link', { name: /Harbor Signals.*Planned release date passed/ })).toBeVisible()
   await expect(day.getByText('No cover available').first()).toBeVisible()
+  const card = day.getByRole('link', { name: /A Short Hike/ })
+  await expect(card).toContainText('Feb 29, 2020')
+  expect(await card.evaluate(el => el.clientWidth === el.querySelector('[data-ratio]')?.clientWidth)).toBe(true)
   const thumbnailDay = date(page, '2020-02-29')
   const thumbnail = await thumbnailDay.locator('[data-ratio="game"]').boundingBox()
   const previewTitle = await thumbnailDay.getByText('A Short Hike (calendar sample)').boundingBox()
@@ -128,6 +133,8 @@ test('quarter and year previews use URL history and render in a Chinese dark mob
   await expect(page).toHaveURL(/quarter=1/)
   await expect(page.getByRole('heading', { name: 'Q1 2020' })).toBeVisible()
   await expect(page.locator('[data-view="quarter"] section')).toHaveCount(3)
+  const gamePreview = page.locator('[data-view] a[href*="/games/7000000000000001/"]')
+  await expect(gamePreview.locator('img')).toHaveAttribute('src', /1055540/)
   await screenshot(page, 'quarter-tablet')
   await page.getByRole('radio', { name: 'Year', exact: true }).click()
   await expect(page).toHaveURL(/\?year=2020$/)
@@ -137,6 +144,11 @@ test('quarter and year previews use URL history and render in a Chinese dark mob
   await expect(undated.getByText('Spring Quarter Release')).toHaveCount(1)
   await expect(undated.getByText('Calendar Year Release')).toHaveCount(1)
   await screenshot(page, 'year-overview')
+  for (const [width, columns] of [[1440, 3], [820, 2], [390, 1]]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.locator('[data-view="year"]').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(columns)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
   await page.goBack()
   await expect(page.getByRole('heading', { name: 'Q1 2020' })).toBeVisible()
   await page.goForward()
@@ -161,6 +173,7 @@ test('quarter and year previews use URL history and render in a Chinese dark mob
 })
 
 test('TBA appends scoped pages and remains idle until opened', async ({ page, context }) => {
+  await guestAccount(context, preview)
   await setContentMode(context.request, preview, 'NSFW')
   const reads: string[] = []
   page.on('request', request => {
@@ -227,6 +240,7 @@ test('annual event review excludes cancelled and unfinished events and includes 
 })
 
 test('switching content mode in another tab closes an in-flight event sheet and preserves the calendar URL', async ({ context, page }) => {
+  await guestAccount(context, preview)
   await setContentMode(context.request, preview, 'NSFW')
   let allowResponse = () => {}
   let responseReady = () => {}

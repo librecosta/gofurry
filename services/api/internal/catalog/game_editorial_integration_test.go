@@ -334,8 +334,8 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
 	service := New(pool)
 	saved, err := service.ManagementHomepageEditorial(ctx)
 	ok(t, err)
-	var ids []string
-	for i := range 25 {
+	var candidates []string
+	for i := range 35 {
 		g, err := service.CreateGame(ctx, GameInput{Editorial: Editorial{Slug: "pick-" + uuid.NewV7().String(), Localizations: []Localization{{Locale: "en", Name: fmt.Sprintf("Candidate %d", i)}}}})
 		ok(t, err)
 		if i != 9 {
@@ -346,14 +346,15 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
 				ok(t, err)
 			}
 		}
-		ids = append(ids, g.PublicID)
+		candidates = append(candidates, g.PublicID)
 	}
+	ids := candidates[:25]
 
-	sites := make([]string, 26)
-	for i := range sites {
+	all := make([]string, 51)
+	for i := range all {
 		slug := "site-" + uuid.NewV7().String()
 		id := NewPublicID()
-		sites[i] = id
+		all[i] = id
 		rating := "sfw"
 		if i == 1 || i == 3 {
 			rating = "nsfw"
@@ -362,13 +363,17 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
  VALUES(uuidv7(),$1,$2,'published',now(),now(),$3,'community')`, id, slug, rating)
 		ok(t, err)
 	}
+	sites := all[:26]
 	channel, err := service.ManagementSiteFeatures(ctx)
 	ok(t, err)
-	_, err = service.SaveSiteFeatures(ctx, SiteFeaturesEdit{Revision: channel.Revision, FeaturedSites: sites[:8]})
+	if _, err = service.SaveSiteFeatures(ctx, SiteFeaturesEdit{Revision: channel.Revision, FeaturedSites: sites[:13]}); err != ErrInvalid {
+		t.Fatal("accepted more than twelve Sites channel picks")
+	}
+	_, err = service.SaveSiteFeatures(ctx, SiteFeaturesEdit{Revision: channel.Revision, FeaturedSites: sites[:12]})
 	ok(t, err)
-	sitePreview, err := service.PreviewEditorial(ctx, "channel-sites", sites[:8])
+	sitePreview, err := service.PreviewEditorial(ctx, "channel-sites", sites[:12])
 	ok(t, err)
-	if !slices.Equal(sitePreview.SFW, []string{sites[0], sites[2], sites[4], sites[5]}) || !slices.Equal(sitePreview.NSFW, sites[:4]) {
+	if !slices.Equal(sitePreview.SFW, []string{sites[0], sites[2], sites[4], sites[5], sites[6], sites[7]}) || !slices.Equal(sitePreview.NSFW, sites[:6]) {
 		t.Fatal(sitePreview)
 	}
 	edit := HomepageEditorialEdit{Revision: saved.Revision, FeaturedGames: ids[:6], FeaturedSites: sites}
@@ -406,7 +411,7 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
 		discovery, e := service.ReadDiscovery(ctx, dbgen.New(pool), ChannelMarket{}, locale, ids)
 		cards := discovery.Featured
 		ok(t, e)
-		if len(cards) != 21 {
+		if len(cards) != 16 {
 			t.Fatal(len(cards))
 		}
 		for i, card := range cards {
@@ -418,6 +423,53 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
 			}
 		}
 	}
+	siteCards, err := dbgen.New(pool).PublicHomepageSites(ctx, sites)
+	ok(t, err)
+	if len(siteCards) != 24 || !strings.Contains(string(siteCards[23]), sites[25]) {
+		t.Fatal("SFW selection must fill the last position after filtering")
+	}
+	tx, err := pool.Begin(ctx)
+	ok(t, err)
+	defer tx.Rollback(context.Background())
+	nsfw, err := database.WithNSFWVisibility(ctx, tx)
+	ok(t, err)
+	q := dbgen.New(tx)
+	siteCards, err = q.PublicHomepageSites(nsfw, sites)
+	ok(t, err)
+	discovery, err := service.ReadDiscovery(nsfw, q, ChannelMarket{}, "en", ids)
+	ok(t, err)
+	if len(siteCards) != 24 || !strings.Contains(string(siteCards[23]), sites[23]) ||
+		len(discovery.Featured) != 16 || discovery.Featured[15].PublicID != preview.NSFW[15] {
+		t.Fatal("NSFW selection must preserve order and cap both lists")
+	}
+	ok(t, tx.Rollback(ctx))
+
+	edit = HomepageEditorialEdit{Revision: result.Revision, FeaturedSites: all[:48], FeaturedGames: candidates[:32]}
+	result, err = service.SaveHomepageEditorial(ctx, edit)
+	ok(t, err)
+	edit.Revision = result.Revision
+	for _, invalid := range []HomepageEditorialEdit{
+		{edit.Revision, all[:49], candidates[:32]},
+		{edit.Revision, all[:48], candidates[:33]},
+	} {
+		if _, err = service.SaveHomepageEditorial(ctx, invalid); err != ErrInvalid {
+			t.Fatal("oversized edit accepted")
+		}
+	}
+
+	// Simulate a saved arrangement from before the limits were introduced.
+	_, err = pool.Exec(ctx, "UPDATE homepage_editorial SET featured_sites=$1, featured_games=$2 WHERE singleton", all[:50], candidates[:34])
+	ok(t, err)
+	edit.FeaturedSites, edit.FeaturedGames = slices.Clone(all[:50]), slices.Clone(candidates[:34])
+	edit.FeaturedSites[0] = all[50]
+	if _, err = service.SaveHomepageEditorial(ctx, edit); err != ErrInvalid {
+		t.Fatal("new pick accepted in oversized list")
+	}
+	edit.FeaturedSites[0] = all[0]
+	slices.Reverse(edit.FeaturedSites)
+	edit.FeaturedGames = edit.FeaturedGames[:33]
+	result, err = service.SaveHomepageEditorial(ctx, edit)
+	ok(t, err)
 	edit.Revision = result.Revision
 	edit.FeaturedGames = []string{}
 	edit.FeaturedSites = []string{}

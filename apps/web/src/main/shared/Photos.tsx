@@ -1,17 +1,15 @@
-import { FlagIcon } from '@phosphor-icons/react/dist/ssr/Flag'
+import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
+import { StopIcon } from '@phosphor-icons/react/dist/ssr/Stop'
+import { ImageControls, MediaArrows } from '../ui/media-controls'
+import { useMediaDialog } from '../ui/use-media-dialog'
 import { MinusIcon } from '@phosphor-icons/react/dist/ssr/Minus'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
-import { CornersOutIcon } from '@phosphor-icons/react/dist/ssr/CornersOut'
-import { CornersInIcon } from '@phosphor-icons/react/dist/ssr/CornersIn'
 import { ArrowsInSimpleIcon } from '@phosphor-icons/react/dist/ssr/ArrowsInSimple'
-import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr/CaretLeft'
-import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { CircleIcon } from '@phosphor-icons/react/dist/ssr/Circle'
 import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
-import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
-import { useRef, useEffect, useLayoutEffect, useState } from 'react'
+import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
 import { Button, IconButton } from '../ui/actions'
-import { Skeleton } from '../ui/feedback'
+import { BrandLoader, Skeleton } from '../ui/feedback'
 import { useRows } from '../../../../workspace/src/features/gallery/images/useRows'
 import { useZoom } from '@gofurry/browser/use-zoom'
 import { media, fetchPicture, label, type Photo, type Data, type Load } from './access'
@@ -107,7 +105,6 @@ function Picture({
   reader,
   data,
   load,
-  large = false,
   play = false,
   z,
   ready,
@@ -116,7 +113,6 @@ function Picture({
   photo: Photo
   load: Load
   data: Data
-  large?: boolean
   play?: boolean
   z: boolean
   ready?: (width: number, height: number) => void
@@ -165,7 +161,7 @@ function Picture({
       stop?.()
       release()
     }
-  }, [p, play, large, attempt, reader])
+  }, [p, play, attempt, reader])
   return (
     <span ref={ref} className={css.image}>
       {url ? (
@@ -188,6 +184,8 @@ function Picture({
         >
           {z ? '重试' : 'Retry'}
         </Button>
+      ) : !reader ? (
+        <BrandLoader label={z ? '加载中' : 'Loading'} />
       ) : (
         <Skeleton className={css.skeleton} />
       )}
@@ -218,7 +216,7 @@ export function PhotoGrid({
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
-  const gap = width < 600 ? 6 : 10
+  const gap = 4
   const [reader] = useState(thumbnailReader)
   useEffect(() => {
     window.addEventListener('pagehide', reader.clear)
@@ -228,7 +226,7 @@ export function PhotoGrid({
     }
   }, [reader])
   const target = Math.max(128, Math.min(228, width * 0.24))
-  const layout = useRows(data.items, width, target, gap, { caption: 30 })
+  const layout = useRows(data.items, width, target, gap, {})
   const marked = new Set(selected)
   return (
     <div ref={grid}>
@@ -246,35 +244,29 @@ export function PhotoGrid({
                 p = data.items[n]
               const picked = marked.has(p.id)
               const name = p.name || (z ? '图片 ' : 'Image ') + (n + 1)
-              const caption = [...p.path, p.name].filter(Boolean).join(' / ')
               return (
-                <article key={p.id} style={{ width }} data-marked={picked || undefined}>
-                  <div style={{ height: row.height }} className={css.tile}>
-                    <Picture reader={reader} photo={p} data={data} load={load} z={z} />
-                    <button
-                      type="button"
-                      className={css.photo}
-                      data-photo={n}
-                      aria-label={name}
-                      aria-pressed={selecting ? picked : undefined}
-                      onClick={e =>
-                        selecting || ((e.ctrlKey || e.metaKey) && choose) ? choose?.(p.id) : open(n)
-                      }
-                    />
-                    {choose && (
-                      <IconButton
-                        className={css.pick}
-                        aria-label={
-                          (picked ? (z ? '取消选择 ' : 'Deselect ') : z ? '选择 ' : 'Select ') + name
-                        }
-                        selected={picked}
-                        onClick={() => choose(p.id)}
-                      >
-                        {picked ? <CheckIcon weight="bold" /> : <CircleIcon />}
-                      </IconButton>
-                    )}
-                  </div>
-                  <small title={caption}>{caption}</small>
+                <article key={p.id} style={{ width, height: row.height }} className={css.tile}>
+                  <Picture reader={reader} photo={p} data={data} load={load} z={z} />
+                  <button
+                    type="button"
+                    className={css.photo}
+                    data-photo={n}
+                    aria-label={name}
+                    aria-pressed={selecting ? picked : undefined}
+                    onClick={e =>
+                      selecting || ((e.ctrlKey || e.metaKey) && choose) ? choose?.(p.id) : open(n)
+                    }
+                  />
+                  {choose && (
+                    <IconButton
+                      className={css.pick}
+                      aria-label={(picked ? (z ? '取消选择 ' : 'Deselect ') : z ? '选择 ' : 'Select ') + name}
+                      selected={picked}
+                      onClick={() => choose(p.id)}
+                    >
+                      {picked ? <CheckIcon weight="bold" /> : <CircleIcon />}
+                    </IconButton>
+                  )}
                 </article>
               )
             }),
@@ -289,25 +281,20 @@ export function PhotoViewer({
   load,
   index,
   step,
-  back,
+  close,
   blocked,
-  report,
 }: Props & {
   index: number
   step: (n: number) => void
-  back: () => void
-  report: (target: string) => void
+  close: () => void
   blocked: boolean
 }) {
   const p = data.items[index]
   const stage = useRef<HTMLDivElement>(null)
   const [size, resize] = useState<{ id: string; w: number; h: number }>()
   const [playing, play] = useState('')
-  const [full, fullscreen] = useState(false),
-    [expanded, expand] = useState(false)
-  const [idle, hide] = useState(false)
-  const timer = useRef<number>(undefined)
   const many = data.total > 1
+  const { viewer, web, toggleWeb } = useMediaDialog()
   const zoom = useZoom(
     p.id,
     size?.id === p.id ? size.w : p.width || 1,
@@ -315,32 +302,26 @@ export function PhotoViewer({
     forward => step(forward ? 1 : -1),
     () => {},
   )
-  function wake() {
-    hide(false)
-    clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => hide(true), 2500)
-  }
-  useEffect(() => {
-    function check() {
-      fullscreen(document.fullscreenElement === stage.current)
-    }
-    document.addEventListener('fullscreenchange', check)
-    return () => {
-      document.removeEventListener('fullscreenchange', check)
-      clearTimeout(timer.current)
-    }
-  }, [])
   useEffect(() => {
     play('')
-    wake()
   }, [p.id])
-  function toggleFullscreen() {
-    if (full) void document.exitFullscreen()
-    else if (expanded) expand(false)
-    else if (stage.current?.requestFullscreen)
-      void stage.current.requestFullscreen().catch(() => expand(true))
-    else expand(true)
-  }
+  const restore = useEffectEvent(() => {
+    if (!document.fullscreenElement && !web) {
+      close()
+      return
+    }
+    // Back exits one display mode at a time. Keep the viewer's history entry.
+    history.pushState({ ...history.state, sharedViewer: true }, '')
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else toggleWeb()
+  })
+  useLayoutEffect(() => {
+    if (!many) return
+    // Stay subscribed while the router and the image load update the same page.
+    const onPop = () => restore()
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [many])
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (
@@ -349,7 +330,8 @@ export function PhotoViewer({
         e.ctrlKey ||
         e.metaKey ||
         e.altKey ||
-        document.querySelector('[role="dialog"]')
+        document.querySelector('[role="menu"]') ||
+        (!web && document.querySelector('[role="dialog"]'))
       )
         return
       if (e.key === 'ArrowLeft') step(-1)
@@ -358,12 +340,12 @@ export function PhotoViewer({
       else if (e.key === '-') zoom.adjust(zoom.zoom / 1.25)
       else if (e.key === '0') zoom.reset()
       else if (e.key === 'Escape') {
-        if (full || expanded) toggleFullscreen()
-        else if (many) back()
+        if (document.fullscreenElement) void document.exitFullscreen()
+        else if (web) return
+        else if (many) history.back()
         else zoom.reset()
       } else return
       e.preventDefault()
-      wake()
     }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
@@ -371,23 +353,22 @@ export function PhotoViewer({
   const out = z ? '缩小' : 'Zoom out',
     into = z ? '放大' : 'Zoom in',
     fit = z ? '适应窗口' : 'Fit to window'
-  const screen = expanded || full ? (z ? '退出全屏' : 'Exit fullscreen') : z ? '全屏' : 'Fullscreen'
   return (
-    <>
-      <div
-        ref={stage}
-        className={css.stage}
-        data-expanded={expanded || undefined}
-        data-idle={idle || undefined}
-        onPointerMove={wake}
-        onPointerDown={wake}
-        onFocus={wake}
-        onWheel={wake}
-      >
+    <dialog
+      ref={viewer}
+      open
+      className={css.viewer}
+      role={web ? 'dialog' : 'presentation'}
+      aria-label={web ? data.title || (z ? '图片分享' : 'Image share') : undefined}
+      onCancel={event => {
+        event.preventDefault()
+        if (web && !document.fullscreenElement) toggleWeb()
+      }}
+    >
+      <div ref={stage} className={css.stage}>
         <div className={css.plane} ref={zoom.ref} {...zoom.events} data-move={zoom.movable || undefined}>
           <div style={zoom.style}>
             <Picture
-              large
               play={playing === p.id}
               key={p.id}
               data={data}
@@ -400,93 +381,49 @@ export function PhotoViewer({
         </div>
         {many && (
           <>
-            <IconButton
-              className={css.prev}
-              aria-label={z ? '上一张' : 'Previous'}
-              disabled={!index}
-              onClick={() => step(-1)}
-            >
-              <CaretLeftIcon />
-            </IconButton>
-            <IconButton
-              className={css.next}
-              aria-label={z ? '下一张' : 'Next'}
-              disabled={index + 1 >= data.total}
-              onClick={() => step(1)}
-            >
-              <CaretRightIcon />
-            </IconButton>
-            <IconButton
-              className={css.close}
-              aria-label={z ? '返回图片列表' : 'Back to photos'}
-              onClick={back}
-            >
-              <XIcon />
-            </IconButton>
-          </>
-        )}
-        {(full || expanded) && p.report && (
-          <IconButton
-            className={css.report}
-            aria-label={z ? '举报此图片' : 'Report this image'}
-            onClick={() => {
-              const target = p.report
-              if (!target) return
-              if (full) void document.exitFullscreen().then(() => report(target))
-              else {
-                expand(false)
-                report(target)
-              }
-            }}
-          >
-            <FlagIcon />
-          </IconButton>
-        )}
-        <div role="group" aria-label={z ? '图片工具' : 'Image tools'} className={css.controls}>
-          {many && (
-            <span aria-live="polite">
+            <MediaArrows
+              previous={z ? '上一张' : 'Previous'}
+              next={z ? '下一张' : 'Next'}
+              step={step}
+              first={index === 0}
+              last={index + 1 === data.total}
+            />
+            <span aria-live="polite" className={css.position}>
               {index + 1} / {data.total}
             </span>
+          </>
+        )}
+        <ImageControls locale={z ? 'zh' : 'en'} cinema={{ stage, web, toggleWeb }}>
+          {p.animated && data.download === 'original' && (
+            <button
+              type="button"
+              aria-label={playing ? (z ? '停止' : 'Stop') : z ? '播放动画' : 'Play animation'}
+              onClick={() => play(playing ? '' : p.id)}
+            >
+              {playing ? <StopIcon /> : <PlayIcon />}
+            </button>
           )}
-          <IconButton
-            title={out}
+          <button
+            type="button"
             aria-label={out}
             disabled={zoom.zoom <= zoom.min}
             onClick={() => zoom.adjust(zoom.zoom / 1.25)}
           >
             <MinusIcon />
-          </IconButton>
-          <span>{Math.round(zoom.zoom * 100)}%</span>
-          <IconButton
-            title={into}
+          </button>
+          <button
+            type="button"
             aria-label={into}
             disabled={zoom.zoom >= zoom.max}
             onClick={() => zoom.adjust(zoom.zoom * 1.25)}
           >
             <PlusIcon />
-          </IconButton>
-          <IconButton title={fit} aria-label={fit} onClick={() => zoom.reset()}>
+          </button>
+          <button type="button" aria-label={fit} onClick={() => zoom.reset()}>
             <ArrowsInSimpleIcon />
-          </IconButton>
-          <IconButton title={screen} aria-label={screen} onClick={toggleFullscreen}>
-            {expanded || full ? <CornersInIcon /> : <CornersOutIcon />}
-          </IconButton>
-        </div>
+          </button>
+        </ImageControls>
       </div>
-      <div className={css.caption}>
-        {p.animated &&
-          (data.download === 'original' ? (
-            <Button variant="secondary" size="compact" onClick={() => play(playing === p.id ? '' : p.id)}>
-              {playing === p.id ? (z ? '停止' : 'Stop') : z ? '加载动态原图' : 'Load animated original'}
-            </Button>
-          ) : (
-            <small>{z ? '动画仅展示静态封面' : 'Animation shown as a still cover'}</small>
-          ))}
-        <span>{[...p.path, p.name].filter(Boolean).join(' / ')}</span>
-        <small>
-          {p.author} {p.source}
-        </small>
-      </div>
-    </>
+    </dialog>
   )
 }

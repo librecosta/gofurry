@@ -405,7 +405,7 @@ test('encrypted share grants strip metadata, bind imports and reject token subst
  }
  const read=token=>runtime.dispatchFetch('https://edge.example.org/v1/shared',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+token}})
  for(const t of [issue({until:1760000000}),issue({})+'AA',vector.tokens.original])assert.equal((await read(t)).status,403)
- const clean=await read(issue({adult:true}))
+ const clean=await read(issue({}))
  assert.equal(clean.status,200)
  assert.match(clean.headers.get('Cache-Control'),/no-store/)
  assert.ok(clean.headers.get('X-Import-Receipt'))
@@ -413,7 +413,7 @@ test('encrypted share grants strip metadata, bind imports and reject token subst
  const decipher=createDecipheriv('aes-256-gcm',key,receipt.subarray(0,12))
  decipher.setAuthTag(receipt.subarray(-16))
  const decision=JSON.parse(Buffer.concat([decipher.update(receipt.subarray(12,-16)),decipher.final()]))
- assert.equal(decision.adult,true)
+ assert.equal('adult' in decision,false)
  const cleaned=Buffer.from(await clean.arrayBuffer())
  assert.ok(cleaned.length>0&&!cleaned.includes(secret))
  assert.equal((await read(issue({variant:'preview'}))).status,422)

@@ -24,9 +24,11 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/maincache"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
 	"github.com/librecosta/gofurry/services/api/internal/yearbook"
+	"github.com/rs/zerolog"
 )
 
 var fixtureConfig = flag.String("navigation-config", "", "Disposable navigation PostgreSQL YAML")
@@ -295,6 +297,9 @@ func TestNavigationPostgreSQLValkey(t *testing.T) {
 		{b.ID, 0, 6, 0}, {b.ID, 1, 4, 0}, {c.ID, 0, 99, 0}} {
 		execute(t, pool, "INSERT INTO site_interaction_days VALUES ($1,$2,$3,$4)", row.site, pgDay(now.AddDate(0, 0, -row.ago)), row.views, row.clicks)
 	}
+	t.Run("heat cache generations", func(t *testing.T) {
+		checkHeatCache(t, pool, now.Add(-4*time.Hour))
+	})
 	var wg sync.WaitGroup
 	const contenders = 12
 	results := make(chan RefreshResult, contenders)
@@ -438,10 +443,114 @@ func TestNavigationPostgreSQLValkey(t *testing.T) {
 	}
 }
 
+func navigationTestCache() *platform.ValkeyConfig {
+	return &platform.ValkeyConfig{Address: *fixtureValkey, KeyPrefix: "gofurry:v1:{test-" + uuid.NewV7().String() + "}:"}
+}
+
+func checkHeatCache(t *testing.T, pool *pgxpool.Pool, now time.Time) {
+	ctx := t.Context()
+	client := platform.NewValkey(navigationTestCache())
+	defer client.Close()
+	store := maincache.New(pool, client, zerolog.Nop())
+	defer store.Close()
+	svc := New(pool)
+	svc.now = func() time.Time { return now }
+	first := func(f Filters, status string) Directory {
+		t.Helper()
+		page, err := svc.Directory(maincache.WithStore(ctx, store), f, "")
+		must(t, err)
+		if page.Next == "" || page.Heat.Status != status || (page.EffectiveSort == "heat_7d") != (status == "ready" && f.Sort == "heat_7d") {
+			t.Fatalf("unexpected first page: %s / %s / %q", page.Heat.Status, page.EffectiveSort, page.Next)
+		}
+		return page
+	}
+	advance := func(f Filters, page Directory, want error) {
+		t.Helper()
+		next, err := svc.Directory(maincache.WithStore(ctx, store), f, page.Next)
+		mustError(t, err, want)
+		if err == nil && (len(next.Items) != 1 || next.Items[0].PublicID == page.Items[0].PublicID) {
+			t.Fatal("cursor did not advance")
+		}
+	}
+	en := Filters{Locale: "en", Sort: "heat_7d", PageSize: 1}
+	zh := Filters{Locale: "zh", Sort: "heat_7d", PageSize: 1}
+	recent := Filters{Locale: "en", Sort: "published_desc", PageSize: 1}
+	cold := first(en, "cold")
+	advance(en, cold, nil)
+	refresh := func() {
+		t.Helper()
+		result, err := svc.RefreshHeat(ctx, false)
+		must(t, err)
+		if !result.Refreshed {
+			t.Fatal("heat did not advance")
+		}
+	}
+	refresh()
+	advance(en, cold, catalog.ErrInvalid)
+	a := map[string]Directory{}
+	first(recent, "ready")
+	for _, f := range []Filters{en, zh} {
+		page := first(f, "ready")
+		a[f.Locale] = page
+		advance(f, page, nil)
+	}
+	// A different filter misses under A. Commit B between the key lookup
+	// and the first query in the repeatable-read fill, as can also happen to SWR.
+	racing := New(pool)
+	calls := 0
+	racing.now = func() time.Time {
+		calls++
+		if calls == 2 {
+			now = now.Add(heatInterval)
+			refresh()
+		}
+		return now
+	}
+	miss := en
+	miss.PageSize = 2
+	page, err := racing.Directory(maincache.WithStore(ctx, store), miss, "")
+	must(t, err)
+	if page.Heat.ComputedAt == nil || !page.Heat.ComputedAt.Equal(now) || store.Stats().Failures != 1 {
+		t.Fatal("cross-generation fill was not discarded")
+	}
+	for _, f := range []Filters{en, zh} {
+		advance(f, a[f.Locale], catalog.ErrInvalid)
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				got, err := svc.Directory(maincache.WithStore(ctx, store), f, "")
+				if err != nil || got.Heat.ComputedAt == nil || !got.Heat.ComputedAt.Equal(now) || got.Next == a[f.Locale].Next {
+					t.Errorf("wrong concurrent generation for %s: %v %v", f.Locale, got.Heat, err)
+				}
+			})
+		}
+		wg.Wait()
+		hits := store.Stats().Hits
+		b := first(f, "ready")
+		if store.Stats().Hits != hits+1 {
+			t.Fatal("missing B cache hit")
+		}
+		advance(f, b, nil)
+	}
+	hits := store.Stats().Hits
+	advance(recent, first(recent, "ready"), nil)
+	if store.Stats().Hits != hits+1 {
+		t.Fatal("non-heat cache invalidated")
+	}
+	b := first(en, "ready")
+	now = now.Add(3 * time.Hour)
+	stale := first(en, "stale")
+	advance(en, b, catalog.ErrInvalid)
+	advance(en, stale, nil)
+	refresh()
+	advance(en, stale, catalog.ErrInvalid)
+	advance(en, first(en, "ready"), nil)
+}
+
 func checkValkey(t *testing.T, pool *pgxpool.Pool, svc *Service, id string, site uuid.UUID) {
 	t.Helper()
 	ctx := t.Context()
-	options := &platform.ValkeyConfig{Address: *fixtureValkey}
+	options := navigationTestCache()
 	client, other := platform.NewValkey(options), platform.NewValkey(options)
 	defer client.Close()
 	defer other.Close()

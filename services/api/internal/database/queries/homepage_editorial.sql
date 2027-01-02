@@ -3,7 +3,7 @@ SELECT revision,featured_sites,featured_games
 FROM homepage_editorial WHERE singleton;
 
 -- name: LockHomepageEditorial :one
-SELECT revision FROM homepage_editorial WHERE singleton FOR UPDATE;
+SELECT revision,featured_sites,featured_games FROM homepage_editorial WHERE singleton FOR UPDATE;
 
 -- name: SaveHomepageEditorial :one
 UPDATE homepage_editorial
@@ -34,7 +34,7 @@ FROM unnest(sqlc.arg(public_ids)::text[]) WITH ORDINALITY wanted(public_id,posit
 JOIN site_public_navigation visible ON visible.public_id=wanted.public_id AND visible.discoverable
 JOIN sites s ON s.id=visible.id
 LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
-ORDER BY wanted.position;
+ORDER BY wanted.position LIMIT 24;
 
 -- name: PreviewHomepageGames :many
 SELECT g.public_id FROM unnest(sqlc.arg(ids)::text[]) WITH ORDINALITY wanted(public_id,position)

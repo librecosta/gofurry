@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	json "encoding/json/v2"
 	"errors"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
@@ -24,15 +23,9 @@ var gameGenrePalettes = func() map[string]string {
 	return palettes
 }()
 
-type GameOverviewResource struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
-}
-
 type GameOverviewEditorialEdit struct {
-	Revision   int64                  `json:"revision"`
-	GenreCodes []string               `json:"genre_codes"`
-	Resources  []GameOverviewResource `json:"resources"`
+	Revision   int64    `json:"revision"`
+	GenreCodes []string `json:"genre_codes"`
 }
 
 type GameOverviewGenreOption struct {
@@ -53,8 +46,7 @@ func readGameOverviewEditorial(ctx context.Context, q *dbgen.Queries) (GameOverv
 		return GameOverviewEditorialEdit{}, err
 	}
 	out := GameOverviewEditorialEdit{Revision: row.Revision, GenreCodes: row.GenreCodes}
-	err = json.Unmarshal(row.Resources, &out.Resources)
-	return out, err
+	return out, nil
 }
 
 func (s *Service) ManagementGameOverviewEditorial(ctx context.Context) (ManagedGameOverviewEditorial, error) {
@@ -77,20 +69,8 @@ func (s *Service) ManagementGameOverviewEditorial(ctx context.Context) (ManagedG
 
 func (s *Service) SaveGameOverviewEditorial(ctx context.Context, in GameOverviewEditorialEdit) (ManagementResult, error) {
 	_, genresOK := navigationCodes(in.GenreCodes, 8, ValidEditorialCode)
-	if in.Revision < 1 || in.GenreCodes == nil || !genresOK || in.Resources == nil || len(in.Resources) > 12 {
+	if in.Revision < 1 || in.GenreCodes == nil || !genresOK {
 		return ManagementResult{}, ErrInvalid
-	}
-	for i, item := range in.Resources {
-		name := strings.TrimSpace(item.Name)
-		address, err := normalizeEditorialURL(strings.TrimSpace(item.URL))
-		if err != nil || !validText(name, 1, 120, false) {
-			return ManagementResult{}, ErrInvalid
-		}
-		in.Resources[i] = GameOverviewResource{Name: name, URL: address}
-	}
-	resources, err := json.Marshal(in.Resources)
-	if err != nil {
-		return ManagementResult{}, err
 	}
 	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (ManagementResult, error) {
 		terms, err := q.GameTaxonomyTermDomains(ctx, in.GenreCodes)
@@ -106,7 +86,7 @@ func (s *Service) SaveGameOverviewEditorial(ctx context.Context, in GameOverview
 			}
 		}
 		revision, err := q.SaveGameOverviewEditorial(ctx, dbgen.SaveGameOverviewEditorialParams{
-			GenreCodes: in.GenreCodes, Resources: resources, ExpectedRevision: in.Revision,
+			GenreCodes: in.GenreCodes, ExpectedRevision: in.Revision,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ManagementResult{}, ErrConflict
@@ -115,14 +95,14 @@ func (s *Service) SaveGameOverviewEditorial(ctx context.Context, in GameOverview
 	})
 }
 
-func readPublicGameOverviewEditorial(ctx context.Context, q *dbgen.Queries, locale string) ([]EditorialLabel, []GameOverviewResource, error) {
+func readPublicGameOverviewEditorial(ctx context.Context, q *dbgen.Queries, locale string) ([]EditorialLabel, error) {
 	config, err := readGameOverviewEditorial(ctx, q)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	terms, err := q.GameOverviewGenreOptions(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	names := make(map[string]string, len(terms))
 	for _, term := range terms {
@@ -136,5 +116,5 @@ func readPublicGameOverviewEditorial(ctx context.Context, q *dbgen.Queries, loca
 	for _, code := range config.GenreCodes {
 		genres = append(genres, EditorialLabel{Code: code, Name: names[code]})
 	}
-	return genres, config.Resources, nil
+	return genres, nil
 }

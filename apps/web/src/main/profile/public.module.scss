@@ -1,5 +1,10 @@
 .scroll {
   height: 100%;
+  > [data-orientation='vertical'] { display: none; }
+  > [role='region'] {
+    scrollbar-width: none;
+    &::-webkit-scrollbar { display: none; }
+  }
   [role='region'] > div:first-child {
     min-height: 100%;
     display: flex;

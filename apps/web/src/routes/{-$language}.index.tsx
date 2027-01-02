@@ -3,8 +3,8 @@ import { withCampaign } from '../catalog/campaign'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { websiteMetadata } from '../catalog/metadata'
 import { localizedPath } from '../locale-path'
-import { Homepage, homeTitle } from '../home/homepage'
-import { readHomepage } from '../home/load'
+import { Homepage } from '../home/homepage'
+import { homeTitle, readHomepage } from '../home/load'
 
 const description = {
   en: 'Explore furry websites, communities, games and creative resources. Follow game updates, discover market trends and explore the history of the furry world.',

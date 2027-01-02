@@ -104,13 +104,11 @@ const zh = [
   ] },
   { id: "commercial-disclosure", title: "广告与商业声明", blocks: [
     "GoFurry 为商业运营的平台，可以依法通过广告、赞助、商业合作及其他产品与服务获得收入。",
-    "我们提供与 Furry 社群及相关文化、产品和服务有关的直接广告合作。",
     "付费广告、赞助推荐及其他依法需要披露的商业推广内容将具有明确标识，并应符合 GoFurry 的内容规范及适用法律。",
     "广告主及合作方应确保其提供的内容、素材、宣传主张及相关产品或服务具有必要的权利、资质及合法依据。",
     "商业合作可以包含约定的展示位置、推广形式及展示期限。我们不会因商业合作而伪造或篡改实际观测所得的历史价格、在线人数、网站状态及其他客观记录。",
     "商业合作不改变第三方内容的知识产权归属，也不当然构成 GoFurry 对相关产品或服务的质量、安全性或适用性的保证。",
     "具体合作条件以有关各方依法确认的协议为准。",
-    "[广告合作](/zh/advertising)",
   ] },
   { id: "rights-notices", title: "权利通知与侵权处理", blocks: [
     { heading: "7.1 适用范围", id: "rights-notices-1" },
@@ -292,13 +290,11 @@ const en = [
   ] },
   { id: "commercial-disclosure", title: "Advertising and Commercial Disclosure", blocks: [
     "GoFurry is a commercial platform and may earn revenue from advertising, sponsorships, business partnerships, and other lawfully offered products and services.",
-    "We offer direct advertising partnerships relevant to the furry community, its culture, and related products and services.",
     "Paid advertisements, sponsored recommendations, and other commercial promotions requiring disclosure will be clearly identified and must comply with GoFurry’s content requirements and applicable law.",
     "Advertisers and partners must have the necessary rights, qualifications, and lawful grounds for the content, assets, promotional claims, products, and services they provide.",
     "Commercial arrangements may include agreed placements, promotional formats, and display periods. We will not fabricate or manipulate observed historical prices, concurrent player counts, website status, or other factual records in exchange for commercial consideration.",
     "Commercial arrangements do not change ownership of third-party intellectual property or automatically constitute a guarantee by GoFurry of the quality, safety, or suitability of the relevant products or services.",
     "Specific arrangements are governed by the agreements lawfully established between the relevant parties.",
-    "[Advertising](/advertising)",
   ] },
   { id: "rights-notices", title: "Rights Notices and Infringement", blocks: [
     { heading: "7.1 Scope", id: "rights-notices-1" },

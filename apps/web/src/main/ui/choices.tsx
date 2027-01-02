@@ -66,11 +66,12 @@ export function Slider({ label, showValue = true, ...props }: SliderProps) {
   </BaseSlider.Root>
 }
 
-export function SegmentedControl<Value extends string>({ label, choices, value, onChange, size = 'compact', disabled }: {
+export function SegmentedControl<Value extends string>({ label, choices, value, onChange, onReselect, size = 'compact', disabled }: {
   label: string
   choices: readonly { value: Value; label: ReactNode; disabled?: boolean }[]
   value: Value
   onChange: (value: Value) => void
+  onReselect?: (value: Value) => void
   size?: 'compact' | 'default'
   disabled?: boolean
 }) {
@@ -79,7 +80,8 @@ export function SegmentedControl<Value extends string>({ label, choices, value, 
   return <LayoutGroup id={id}>
     <RadioGroup<Value> aria-label={label} value={value} onValueChange={onChange} disabled={disabled}
       data-size={size} className={styles.segments}>
-      {choices.map(choice => <BaseRadio.Root inputRef={choiceInput} key={choice.value} value={choice.value} disabled={choice.disabled} className={styles.segment}>
+      {choices.map(choice => <BaseRadio.Root inputRef={choiceInput} key={choice.value} value={choice.value} disabled={choice.disabled} className={styles.segment}
+        onClick={onReselect && choice.value === value ? () => onReselect(value) : undefined}>
         {value === choice.value && <motion.span aria-hidden="true" className={styles.segmentFill} layoutId="selection" transition={transition} />}
         <span className={styles.segmentLabel}>{choice.label}</span>
       </BaseRadio.Root>)}

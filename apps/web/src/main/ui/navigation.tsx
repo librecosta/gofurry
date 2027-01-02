@@ -6,10 +6,8 @@ import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { IconButton } from './actions'
 import styles from './navigation.module.scss'
 
-type NavigationVariant = 'editorial' | 'soft'
-
-function TabList({ variant = 'editorial', ...props }: Omit<BaseTabs.List.Props, 'className'> & { variant?: NavigationVariant }) {
-  return <BaseTabs.List {...props} className={styles.navList} data-variant={variant} />
+function TabList(props: Omit<BaseTabs.List.Props, 'className'>) {
+  return <BaseTabs.List {...props} className={styles.navList} data-variant="editorial" />
 }
 
 function Tab(props: Omit<BaseTabs.Tab.Props, 'className'>) {
@@ -18,28 +16,24 @@ function Tab(props: Omit<BaseTabs.Tab.Props, 'className'>) {
 
 export const Tabs = { Root: BaseTabs.Root, List: TabList, Tab, Panel: BaseTabs.Panel }
 
-export function PageNav({ label, variant = 'editorial', items }: {
+export function PageNav({ label, items }: {
   label: string
-  variant?: NavigationVariant | 'channel'
   items: readonly { href: string; label: string; current?: boolean | 'location' }[]
 }) {
-  return <nav aria-label={label} className={styles.navList} data-variant={variant}>
+  return <nav aria-label={label} className={styles.navList} data-variant="channel">
     {items.map(item => {
       const current = item.current === true ? 'page' : item.current || undefined
-      return variant === 'channel'
-        ? <Link key={item.href} to={item.href} activeOptions={{ exact: true }} aria-current={current} className={styles.navItem}>{item.label}</Link>
-        : <a key={item.href} href={item.href} aria-current={current} className={styles.navItem}>{item.label}</a>
+      return <Link key={item.href} to={item.href} activeOptions={{ exact: true }} aria-current={current} className={styles.navItem}>{item.label}</Link>
     })}
   </nav>
 }
 
-export function Pagination({ page, pageCount, onPageChange, variant = 'numbered', disabled,
+export function Pagination({ page, pageCount, onPageChange, disabled,
   label = 'Pagination', previousLabel = 'Previous page', nextLabel = 'Next page', pageLabel,
 }: {
   page: number
   pageCount: number
   onPageChange: (page: number) => void
-  variant?: 'numbered' | 'compact'
   disabled?: boolean
   label?: string
   previousLabel?: string
@@ -52,14 +46,13 @@ export function Pagination({ page, pageCount, onPageChange, variant = 'numbered'
     <IconButton aria-label={previousLabel} className={styles.previous} disabled={disabled || page <= 1} onClick={() => onPageChange(page - 1)}>
       <CaretLeftIcon />
     </IconButton>
-    {variant === 'compact' ? <output className={styles.pageCount}>{page} / {pageCount}</output>
-      : <div className={styles.pageNumbers}>
-        {visiblePages(page, pageCount).map(item => typeof item === 'number'
-          ? <BaseButton key={item} type="button" className={styles.pageNumber} disabled={disabled}
-            aria-label={pageLabel?.(item) ?? `Page ${item}`} aria-current={page === item ? 'page' : undefined}
-            onClick={() => { if (item !== page) onPageChange(item) }}>{item}</BaseButton>
-          : <span key={item} className={styles.pageGap} aria-hidden="true">…</span>)}
-      </div>}
+    <div className={styles.pageNumbers}>
+      {visiblePages(page, pageCount).map(item => typeof item === 'number'
+        ? <BaseButton key={item} type="button" className={styles.pageNumber} disabled={disabled}
+          aria-label={pageLabel?.(item) ?? `Page ${item}`} aria-current={page === item ? 'page' : undefined}
+          onClick={() => { if (item !== page) onPageChange(item) }}>{item}</BaseButton>
+        : <span key={item} className={styles.pageGap} aria-hidden="true">…</span>)}
+    </div>
     <IconButton aria-label={nextLabel} className={styles.next} disabled={disabled || page >= pageCount} onClick={() => onPageChange(page + 1)}>
       <CaretRightIcon />
     </IconButton>

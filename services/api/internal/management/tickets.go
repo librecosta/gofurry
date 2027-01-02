@@ -95,7 +95,15 @@ func (o *Operations) reportPreview(c fiber.Ctx) error {
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
 	defer cancel()
-	key, err := dbgen.New(o.Pool).ReportPreview(ctx, dbgen.ReportPreviewParams{Entry: c.Params("id"), Actor: *Current(c).ID})
+	var content *uuid.UUID
+	if value := c.Query("asset"); value != "" {
+		id, err := uuid.Parse(value)
+		if err != nil {
+			return fiber.ErrBadRequest
+		}
+		content = &id
+	}
+	key, err := dbgen.New(o.Pool).ReportPreview(ctx, dbgen.ReportPreviewParams{Content: content, Entry: c.Params("id"), Actor: *Current(c).ID})
 	if err != nil {
 		return fiber.ErrNotFound
 	}
@@ -132,7 +140,7 @@ type ticketChange struct {
 	Stamp       *uuid.UUID `json:"stamp,omitempty"`
 	Decision    *uuid.UUID `json:"decision,omitempty"`
 	Until       *time.Time `json:"until,omitempty"`
-	Adult       *bool      `json:"adult,omitempty"`
+	Content     *uuid.UUID `json:"content,omitempty"`
 	Version     int64      `json:"version,omitempty"`
 	Revision    int64      `json:"revision"`
 	Body        string     `json:"body,omitempty"`
@@ -176,7 +184,7 @@ func (o *Operations) changeTicket(c fiber.Ctx) error {
 			if (in.Scope == "freeze" || in.Scope == "suspend") && cmd != "govern-owner" {
 				return fiber.ErrForbidden
 			}
-			if !slices.Contains([]string{"freeze", "suspend", "share", "content", "rating", "restore"}, in.Scope) || strings.TrimSpace(in.Reason) == "" || strings.TrimSpace(in.Explanation) == "" || utf8.RuneCountInString(in.Reason) > 500 || utf8.RuneCountInString(in.Explanation) > 500 || in.Scope == "restore" && in.Decision == nil {
+			if !slices.Contains([]string{"freeze", "suspend", "share", "content", "restore"}, in.Scope) || strings.TrimSpace(in.Reason) == "" || strings.TrimSpace(in.Explanation) == "" || utf8.RuneCountInString(in.Reason) > 500 || utf8.RuneCountInString(in.Explanation) > 500 || in.Scope == "restore" && in.Decision == nil {
 				return fiber.ErrBadRequest
 			}
 		case "accept", "amend", "revoke", "reject", "duplicate":

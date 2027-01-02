@@ -1,14 +1,13 @@
 import { navigationPreferences, type NavigationContext } from '../main/navigation-cache'
 import { RootFailure } from '../page-error'
 import { CookieNotice } from '../cookie-notice'
-import { createRootRouteWithContext, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router'
+import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import mainDocument from '../styles/document.module.scss'
-import { mainAppearanceScript, MainPreferencesProvider, readMainPreferences, usePreferences, type MainContentPreference } from '../preferences'
-import { DocumentScrollGauge } from '../main/ui/document-scroll-gauge'
+import { mainAppearanceScript, MainPreferencesProvider, readMainPreferences, redirectToPreferredLanguage, usePreferences, type MainContentPreference } from '../preferences'
 import { ToastProvider } from '../main/ui/toast'
-import { isPublicMainPath, localizedPath, type Locale } from '../locale-path'
-import { MainSiteShell } from '../main/main-site-shell'
+import { isPublicMainPath, type Locale } from '../locale-path'
+import { MainNotFound, MainSiteShell } from '../main/main-site-shell'
 import type { Theme, ThemePreference } from '../appearance'
 import cssUrl from '../styles/global.scss?url'
 import mainCss from '../styles/appearance.scss?url'
@@ -18,7 +17,14 @@ export const Route = createRootRouteWithContext<{ navigation: NavigationContext 
   beforeLoad: ({ location, context, matches, abortController }) => {
     const path = location.pathname
     // Only reuse shell preferences. Private loaders and content reads keep their own checks.
-    if (matches.at(-1)?.routeId.startsWith('/{-$language}/')) {
+    const route = matches[matches.length - 1]
+    if (route?.routeId.startsWith('/{-$language}/')) {
+      const { language } = route.params as { language?: string }
+      // Publications check for a live translation in their loader before redirecting.
+      const publication = route.routeId === '/{-$language}/articles/$slug' || route.routeId === '/{-$language}/announcements/$slug'
+      if (!publication && (language === undefined || language === 'en' || language === 'zh')) {
+        redirectToPreferredLanguage(location)
+      }
       const preferences = navigationPreferences(context.navigation.current?.(), path)
       if (preferences) return { path, preferences }
     }
@@ -30,11 +36,11 @@ export const Route = createRootRouteWithContext<{ navigation: NavigationContext 
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { title: matches.some(item => item.status === 'notFound' || item._notFound)
-        ? (match.context.preferences.locale === 'zh' ? '未找到页面 - GoFurry' : 'Page not found - GoFurry')
+        ? (match.context.preferences?.locale === 'zh' ? '未找到页面 - GoFurry' : 'Page not found - GoFurry')
         : 'GoFurry' },
     ],
     links: [
-      ...(match.context.preferences.locale === 'en'
+      ...(match.context.preferences?.locale === 'en'
         ? [{ rel: 'preload', href: interLatin, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' as const }]
         : []),
       { rel: 'stylesheet', href: cssUrl },
@@ -61,18 +67,8 @@ function MainDocument({ path }: { path: string }) {
     contentMode={publicShell ? contentPreference : undefined}>
     <ToastProvider closeLabel={locale === 'zh' ? '关闭通知' : undefined}>
       {publicShell && !path.startsWith('/s/') ? <MainSiteShell pathname={path}><Outlet /></MainSiteShell> : <Outlet />}
-      {import.meta.env.DEV && /^\/lab\/ui\/main\/?$/.test(path) && <DocumentScrollGauge label="Page scroll progress" />}
     </ToastProvider>
   </Document>
-}
-
-function MainNotFound() {
-  const { preferences: { locale } } = Route.useRouteContext()
-  return <section>
-    <h1>404</h1>
-    <p>{locale === 'zh' ? '找不到此页面。' : 'This page was not found.'}</p>
-    <Link to={localizedPath('/', locale)}>{locale === 'zh' ? '返回首页' : 'Return home'}</Link>
-  </section>
 }
 
 function Document({ theme, themePreference, locale, publicShell, guestLink, contentMode = 'SFW', children }: {

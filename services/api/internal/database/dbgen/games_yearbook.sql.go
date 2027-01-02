@@ -152,21 +152,11 @@ WITH bounds AS (
  SELECT s.game_id,m.month, m.samples, m.days, m.players, m.peak FROM bounds b
  CROSS JOIN LATERAL game_yearbook_sources($2::text,b.first_day,b.until_day) s(game_id,source_id,bindings)
  CROSS JOIN LATERAL (
-  SELECT extract(month FROM utc_day)::integer AS month,count(*) AS samples,count(DISTINCT utc_day) AS days,
-   sum(players) AS players,max(players) AS peak
-  FROM (
-   SELECT DISTINCT ON (slot) utc_day,players,
-    date_bin(CASE WHEN hourly THEN interval '1 hour' ELSE interval '30 minutes' END,observed,'2000-01-01 UTC') AS slot
-   FROM (
-    SELECT d.utc_day,d.egress_region,(p.value->>0)::bigint AS players,(p.value->>1)::timestamptz AS observed,
-     p.value->>3=ANY(s.bindings) AS hourly
-    FROM game_player_daily d CROSS JOIN LATERAL jsonb_each(d.samples) p
-    WHERE d.game_source_id=s.source_id AND d.utc_day>=b.first_day AND d.utc_day<b.until_day AND d.utc_day<=b.today
-    OFFSET 0
-   ) points
-   WHERE observed<=transaction_timestamp() AND (egress_region=$2::text OR hourly)
-   ORDER BY slot,observed DESC,egress_region
-  ) unique_points GROUP BY 1
+  SELECT extract(month FROM d.utc_day)::integer AS month,sum(d.n)::bigint AS samples,count(*) AS days,
+   sum(d.total) AS players,max(d.peak) AS peak
+  FROM player_observation_days(s.source_id,b.first_day,least(b.until_day,b.today+1),transaction_timestamp(),
+   $2::text,s.bindings,'yearbook') d(utc_day,n,total,peak,quarters)
+  GROUP BY 1
  ) m
 ), annual AS MATERIALIZED (
  SELECT game_id,sum(samples) AS samples,sum(days) AS days,max(peak) AS peak,sum(players)/sum(samples) AS average

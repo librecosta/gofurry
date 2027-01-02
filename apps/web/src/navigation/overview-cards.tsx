@@ -42,9 +42,11 @@ function SiteIdentity({ site, ctx, title: Title }: { site: Card; ctx: CardContex
   return <Link className={styles.identity} to={entityPath('sites', site.public_id, site.slug, ctx.locale)} preload={false} aria-labelledby={titleId}>
     <SiteLogo name={label.name} locale={label.locale} src={site.logo_url} className={styles.logo} />
     <div className={styles.identityCopy}>
-      <Title className={styles.name} lang={label.locale} id={titleId}>{label.name}</Title>
-      <Metadata items={[{ text: categoryLabel(site, ctx.locale) }]} />
-      <SiteOperatingBadge status={site.operating_status} locale={ctx.locale} compact />
+      <Title className={styles.name} lang={label.locale} id={titleId} title={label.name}>{label.name}</Title>
+      <div className={styles.categoryLine}>
+        <Metadata items={[{ text: categoryLabel(site, ctx.locale) }]} />
+        <SiteOperatingBadge status={site.operating_status} locale={ctx.locale} compact />
+      </div>
     </div>
   </Link>
 }
@@ -76,5 +78,5 @@ export function RankedSiteList({ sites, ctx }: { sites: readonly Card[]; ctx: Ca
 }
 
 export function RandomSiteList({ sites, ctx }: { sites: readonly Card[]; ctx: CardContext }) {
-  return <ul className={styles.randomRows}>{sites.map(site => <SiteRow key={site.public_id} site={site} ctx={ctx} />)}</ul>
+  return <ul className={styles.rows}>{sites.map(site => <SiteRow key={site.public_id} site={site} ctx={ctx} />)}</ul>
 }

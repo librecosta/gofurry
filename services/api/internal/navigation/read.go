@@ -101,6 +101,8 @@ type Home struct {
 	Tags         []catalog.NavigationTerm `json:"tag_registry"`
 }
 
+const DirectoryPageSize = 48
+
 type Filters struct {
 	Keyword, Sort, Locale, OperatingStatus string
 	Rating                                 string   `json:",omitzero"`
@@ -181,9 +183,9 @@ func normalize(f Filters) (Filters, error) {
 		return f, catalog.ErrInvalid
 	}
 	if f.PageSize == 0 {
-		f.PageSize = 24
+		f.PageSize = DirectoryPageSize
 	}
-	if f.PageSize < 1 || f.PageSize > 48 {
+	if f.PageSize < 1 || f.PageSize > DirectoryPageSize {
 		return f, catalog.ErrInvalid
 	}
 	if f.Categories, valid = cleanCodes(f.Categories, 8, catalog.NavigationCategory); !valid {
@@ -257,6 +259,23 @@ func read[T any](ctx context.Context, pool *pgxpool.Pool, fn func(context.Contex
 	}
 }
 
+// A ready head can become stale without a database write. Include both
+// its status and timestamp, even when pagination falls back to publication time.
+type heatRevision struct {
+	Status   string
+	Computed int64
+}
+
+func (h Heat) revision() heatRevision {
+	v := heatRevision{Status: h.Status}
+	if h.ComputedAt != nil {
+		v.Computed = h.ComputedAt.UnixMicro()
+	}
+	return v
+}
+
+var errHeatChanged = errors.New("heat changed during directory cache fill")
+
 func (s *Service) Directory(ctx context.Context, filters Filters, cursor string) (Directory, error) {
 	if !catalog.ValidDirectoryRating(filters.Rating, database.PublicMode(ctx)) {
 		return Directory{}, catalog.ErrInvalid
@@ -265,14 +284,35 @@ func (s *Service) Directory(ctx context.Context, filters Filters, cursor string)
 	if err != nil {
 		return Directory{}, err
 	}
+	if f.Keyword != "" || cursor != "" || len(f.Tags)+len(f.TagsAll)+len(f.TagsExclude) > 2 || !maincache.Enabled(ctx) {
+		return s.directory(ctx, f, cursor)
+	}
 	ttl := 30 * time.Minute
-	if f.Keyword != "" || cursor != "" || len(f.Tags)+len(f.TagsAll)+len(f.TagsExclude) > 2 {
-		ttl = 0
-	}
+	params := []any{f, s.interactions}
+	var expected heatRevision
 	if f.Sort == "heat_7d" {
-		ttl = min(ttl, 15*time.Minute)
+		ttl = 15 * time.Minute
+		head, err := heatState(ctx, database.PublicQueries(ctx, s.pool), s.now().UTC())
+		if err != nil {
+			return Directory{}, catalog.ErrUnavailable
+		}
+		expected = head.revision()
+		params = append(params, expected)
 	}
-	return maincache.Read(ctx, maincache.Policy{Scope: maincache.Sites, Name: "directory", TTL: ttl}, []any{f, s.interactions}, func(ctx context.Context) (Directory, error) { return s.directory(ctx, f, cursor) })
+	policy := maincache.Policy{Scope: maincache.Sites, Name: "directory", TTL: ttl}
+	page, err := maincache.Read(ctx, policy, params, func(ctx context.Context) (Directory, error) {
+		result, err := s.directory(ctx, f, "")
+		// A miss or background refresh may have opened a newer snapshot
+		// than the key lookup. Never store or share it under the old key.
+		if err == nil && f.Sort == "heat_7d" && result.Heat.revision() != expected {
+			return Directory{}, errHeatChanged
+		}
+		return result, err
+	})
+	if errors.Is(err, errHeatChanged) {
+		return s.directory(ctx, f, "")
+	}
+	return page, err
 }
 
 func (s *Service) directory(ctx context.Context, f Filters, cursor string) (Directory, error) {
@@ -300,7 +340,7 @@ func (s *Service) directory(ctx context.Context, f Filters, cursor string) (Dire
 		generation := int64(0)
 		if f.Sort == "heat_7d" {
 			if h.Status == "ready" {
-				generation = h.ComputedAt.UnixMicro()
+				generation = h.revision().Computed
 			} else {
 				result.EffectiveSort = "published_desc"
 			}
@@ -368,7 +408,7 @@ func (s *Service) Search(ctx context.Context, keyword, locale string, limit int3
 }
 
 func (s *Service) Home(ctx context.Context) (Home, error) {
-	out, err := maincache.Read(ctx, maincache.Policy{Scope: maincache.Sites, Name: "discovery", TTL: 15 * time.Minute}, s.interactions, s.home)
+	out, err := maincache.Read(ctx, maincache.Policy{Scope: maincache.Sites, Name: "discovery-v2", TTL: 15 * time.Minute}, s.interactions, s.home)
 	if err != nil {
 		return Home{}, err
 	}
@@ -379,7 +419,7 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 		}
 	}
 	out.Random, err = read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) ([]Card, error) {
-		return s.randomSites(ctx, q, []string{}, avoid)
+		return s.randomSites(ctx, q, []string{}, avoid, 6)
 	})
 	return out, err
 }
@@ -441,11 +481,11 @@ type RandomBatch struct {
 }
 
 func (s *Service) Random(ctx context.Context, previous, avoid []string) (RandomBatch, error) {
-	if !validRandomIDs(previous, 3) || !validRandomIDs(avoid, 18) {
+	if !validRandomIDs(previous, 6) || !validRandomIDs(avoid, 20) {
 		return RandomBatch{}, catalog.ErrInvalid
 	}
 	return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (RandomBatch, error) {
-		sites, err := s.randomSites(ctx, q, previous, avoid)
+		sites, err := s.randomSites(ctx, q, previous, avoid, 6)
 		return RandomBatch{Items: sites}, err
 	})
 }
@@ -454,8 +494,8 @@ func validRandomIDs(ids []string, max int) bool {
 	return len(ids) <= max && !slices.ContainsFunc(ids, func(id string) bool { return !catalog.ValidPublicID(id) })
 }
 
-func (s *Service) randomSites(ctx context.Context, q *dbgen.Queries, previous, avoid []string) ([]Card, error) {
-	rows, err := q.NavigationRandom(ctx, dbgen.NavigationRandomParams{PreviousIds: previous, AvoidIds: avoid})
+func (s *Service) randomSites(ctx context.Context, q *dbgen.Queries, previous, avoid []string, size int32) ([]Card, error) {
+	rows, err := q.NavigationRandom(ctx, dbgen.NavigationRandomParams{PreviousIds: previous, AvoidIds: avoid, BatchSize: size})
 	if err != nil {
 		return nil, err
 	}

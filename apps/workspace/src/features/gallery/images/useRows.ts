@@ -9,7 +9,6 @@ type Options = {
   viewport?: RefObject<HTMLElement | null>
   anchor?: Anchor
   appendedAt?: number
-  caption?: number
   paged?: boolean
 }
 export function useRows(
@@ -17,7 +16,7 @@ export function useRows(
   width: number,
   target: number,
   gap: number,
-  { viewport, anchor, appendedAt, caption = 0, paged }: Options,
+  { viewport, anchor, appendedAt, paged }: Options,
 ) {
   const host = useRef<HTMLDivElement>(null)
   const previous = useRef<{ layout: Layout; last: Image }>(undefined)
@@ -35,18 +34,9 @@ export function useRows(
       }
     const old = previous.current
     const prefix =
-      !caption && old && appendedAt === old.layout.count && images[appendedAt - 1] === old.last
-        ? old.layout
-        : undefined
-    const grid = arrange(images, Math.max(1, width), target, gap, prefix)
-    if (caption) {
-      grid.rows.forEach((row, n) => {
-        row.top += n * caption
-      })
-      grid.height += caption * grid.rows.length
-    }
-    return grid
-  }, [width, target, gap, images, appendedAt, pitch, list, caption])
+      old && appendedAt === old.layout.count && images[appendedAt - 1] === old.last ? old.layout : undefined
+    return arrange(images, Math.max(1, width), target, gap, prefix)
+  }, [width, target, gap, images, appendedAt, pitch, list])
   const [windowRows, setWindow] = useState({ start: 0, end: 0 })
   useLayoutEffect(() => {
     previous.current = images.length ? { layout, last: images[images.length - 1] } : undefined
@@ -108,7 +98,7 @@ export function useRows(
   const last = layout.rows[limit - 1]
   const style = {
     paddingBlockStart: top,
-    paddingBlockEnd: last ? layout.height - last.top - last.height - caption : layout.height,
+    paddingBlockEnd: last ? layout.height - last.top - last.height : layout.height,
   }
   return { host, style, start, end, rows: layout.rows.slice(first, limit) }
 }

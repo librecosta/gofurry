@@ -4,7 +4,6 @@ import type { Locale } from '../../locale-path'
 import { cx } from '../../styles/classes'
 import type { LiquidDirection } from './banner-liquid'
 import { createBannerTransition } from './banner-transition'
-import { Banner, type BannerProps } from './linked-media'
 import styles from './banner-carousel.module.scss'
 
 const copy = {
@@ -16,17 +15,6 @@ const copy = {
     featured: '精选推荐', carousel: '轮播', slide: '幻灯片', pages: '选择推荐',
     show: (n: number) => '显示第 ' + n + ' 个推荐',
   },
-}
-
-export function BannerCarousel({ items, locale, className }: {
-  items: readonly BannerProps[]
-  locale: Locale
-  className?: string
-}) {
-  return <LiquidCarousel locale={locale} className={className} slides={items.map((item, index) => ({
-    key: item.href + index, label: item.alt,
-    render: active => <Banner {...item} active={active} fit="cover" />,
-  }))} />
 }
 
 export function LiquidCarousel({ slides, locale, className, duration = 5, label, overlay, allowCanvasFallback = false }: {

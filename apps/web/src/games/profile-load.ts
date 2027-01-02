@@ -149,7 +149,9 @@ export async function loadGameProfile(params: CatalogParams, pathname: string, s
   if (articleID) local.set('article', articleID)
   else if (tab !== 'overview') local.set('tab', tab)
   const articlePath = (local.size ? '?' + local : '') + (articleID ? '#news' : '')
-  if (pathname !== canonicalPath) throw redirect({ href: withCampaign(canonicalPath + articlePath, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+  if (pathname !== canonicalPath || paramsSearch.get('tab') === 'media') {
+    throw redirect({ href: withCampaign(canonicalPath + articlePath, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+  }
   const fullArticle = articleID && !result.profile.restricted ? await readGameArticle({ data: { id, locale, article: articleID }, signal }) : undefined
   return { ...result, locale, id, articleID, article: fullArticle }
 }

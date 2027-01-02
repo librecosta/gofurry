@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { getRouteApi } from '@tanstack/react-router'
 import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowClockwise'
-import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
+import { GameCard, GameCardSkeleton } from '../../games/game-card'
+import { galleryGame } from './main-games'
 import { Button } from '../../main/ui/actions'
-import { Alert, EmptyState, ErrorState, InlineNotice, Progress, Skeleton, Spinner } from '../../main/ui/feedback'
+import { BrandLoader, Alert, EmptyState, ErrorState, InlineNotice, Progress, Spinner } from '../../main/ui/feedback'
 import { useToast } from '../../main/ui/toast'
 import { Specimen } from './main-specimen'
 import styles from './main-feedback-samples.module.scss'
@@ -12,8 +13,8 @@ const route = getRouteApi('/lab/ui/main')
 
 export function Feedback() {
   return <Specimen id="feedback" title="Feedback" description="Show progress and outcomes near the relevant content, or briefly notify readers after an action."
-    sources={ [['Feedback components', 'main/ui/feedback.tsx'], ['Navigation Progress Bar', 'main/ui/navigation-progress-bar.tsx'], ['Toast provider', 'main/ui/toast.tsx'], ['Styles', 'main/ui/feedback.module.scss']] }
-    usage={'<InlineNotice>Prices may vary by region.</InlineNotice>\n<Alert tone="warning">Some entries need review.</Alert>\n<Progress label="Import progress" value={65} showPercentage />\n<EmptyState title="No results" action={<Button onClick={clear}>Clear filters</Button>} />\n// In a persistent layout inside the Router\n<NavigationProgressBar />\n// Inside ToastProvider\nconst notify = useToast()\nnotify({ title: "Changes saved", tone: "success" })'}>
+    sources={ [['Feedback components', 'main/ui/feedback.tsx'], ['GameCardSkeleton', 'games/game-card.tsx'], ['Navigation Progress Bar', 'main/ui/navigation-progress-bar.tsx'], ['Toast provider', 'main/ui/toast.tsx'], ['Styles', 'main/ui/feedback.module.scss']] }
+    usage={'<GameCardSkeleton />\n<BrandLoader label="Loading media" />\n<InlineNotice>Prices may vary by region.</InlineNotice>\n<Alert tone="warning">Some entries need review.</Alert>\n<Progress label="Import progress" value={65} showPercentage />\n<EmptyState title="No results" action={<Button onClick={clear}>Clear filters</Button>} />\n// In a persistent layout inside the Router\n<NavigationProgressBar />\n// Inside ToastProvider\nconst notify = useToast()\nnotify({ title: "Changes saved", tone: "success" })'}>
     <div className={styles.grid}>
       <section className={styles.card}>
         <h3>Inline notice and alerts</h3>
@@ -25,6 +26,10 @@ export function Feedback() {
         <Alert>Archived entries are hidden by default.</Alert>
       </section>
       <div className={styles.stack}>
+        <section className={styles.card}>
+          <h3>Delayed media loading</h3>
+          <BrandLoader label="Loading media" />
+        </section>
         <section className={styles.card}>
           <h3>Toast</h3>
           <ToastExamples />
@@ -106,16 +111,8 @@ function SkeletonExample() {
 
   return <section className={styles.card}>
     <h3>Skeleton</h3>
-    <div className={styles.loadedCard} aria-busy={loading}>
-      {loading ? <>
-        <Skeleton className={styles.skeletonCover} />
-        <div className={styles.skeletonLines}>
-          <Skeleton style={{ inlineSize: '75%' }} /><Skeleton /><Skeleton style={{ inlineSize: '58%' }} />
-        </div>
-      </> : <>
-        <div className={styles.exampleCover}><GameControllerIcon size={26} aria-hidden="true" /></div>
-        <div><strong>Indie discoveries</strong><p>A collection of independent games.</p></div>
-      </>}
+    <div aria-busy={loading}>
+      {loading ? <GameCardSkeleton /> : <GameCard game={galleryGame(0, 'en')} locale="en" />}
     </div>
     <div className={styles.row}><Button size="compact" variant="secondary" disabled={loading} onClick={() => setLoading(true)}>Load preview</Button></div>
   </section>

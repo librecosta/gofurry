@@ -13,9 +13,5 @@
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .fields { display: grid; gap: var(--space-12); margin-block-start: var(--space-8); }
 .filterList { display: grid; gap: var(--space-4); }
-.loadedCard { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: var(--space-12); font-size: var(--type-ui-size); }
-.skeletonCover, .exampleCover { block-size: 54px; border-radius: var(--radius-medium); }
-.exampleCover { display: grid; place-items: center; background: var(--field); color: var(--text-muted); }
-.skeletonLines { display: grid; gap: var(--space-8); }
 @media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 420px) { .stateGrid { grid-template-columns: minmax(0, 1fr); } }

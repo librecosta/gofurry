@@ -21,7 +21,17 @@ WHERE s.public_id>sqlc.arg(after_id)::text AND (sqlc.arg(state)::text='' OR s.st
  AND (sqlc.arg(keyword)::text='' OR s.public_id=sqlc.arg(keyword) OR EXISTS (
   SELECT 1 FROM site_localizations l WHERE l.site_id=s.id AND strpos(lower(l.name),lower(sqlc.arg(keyword)))>0)
   OR EXISTS (SELECT 1 FROM site_addresses a WHERE a.site_id=s.id AND a.active AND strpos(lower(a.url),lower(sqlc.arg(keyword)))>0))
-ORDER BY s.public_id LIMIT sqlc.arg(take_rows)::integer;
+ORDER BY s.public_id LIMIT sqlc.arg(take_rows)::integer OFFSET sqlc.arg(skip_rows)::bigint;
+
+-- name: ManagementSitesCount :one
+SELECT count(*) FROM sites s
+WHERE (sqlc.arg(state)::text='' OR s.status=sqlc.arg(state))
+ AND (sqlc.arg(rating)::text='' OR s.content_rating=sqlc.arg(rating))
+ AND (sqlc.arg(operating_status)::text='' OR s.operating_status=sqlc.arg(operating_status))
+ AND (NOT sqlc.arg(uncategorized)::boolean OR s.primary_category IS NULL)
+ AND (sqlc.arg(keyword)::text='' OR s.public_id=sqlc.arg(keyword) OR EXISTS (
+  SELECT 1 FROM site_localizations l WHERE l.site_id=s.id AND strpos(lower(l.name),lower(sqlc.arg(keyword)))>0)
+  OR EXISTS (SELECT 1 FROM site_addresses a WHERE a.site_id=s.id AND a.active AND strpos(lower(a.url),lower(sqlc.arg(keyword)))>0));
 
 -- name: ManagementSiteText :many
 SELECT locale,name,summary,body FROM site_localizations WHERE site_id=$1 ORDER BY locale;
@@ -39,7 +49,20 @@ WHERE g.public_id>sqlc.arg(after_id)::text AND (sqlc.arg(state)::text='' OR g.st
  AND (sqlc.arg(keyword)::text='' OR g.public_id=sqlc.arg(keyword) OR EXISTS (
   SELECT 1 FROM game_localizations l WHERE l.game_id=g.id AND strpos(lower(l.name),lower(sqlc.arg(keyword)))>0)
   OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.active AND s.external_key=sqlc.arg(keyword)))
-ORDER BY g.public_id LIMIT sqlc.arg(take_rows)::integer;
+ORDER BY g.public_id LIMIT sqlc.arg(take_rows)::integer OFFSET sqlc.arg(skip_rows)::bigint;
+
+-- name: ManagementGamesCount :one
+SELECT count(*) FROM games g
+WHERE (sqlc.arg(state)::text='' OR g.status=sqlc.arg(state))
+ AND (sqlc.arg(platform)::text='' OR EXISTS (
+  SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.active AND s.platform_code=sqlc.arg(platform)))
+ AND (sqlc.arg(keyword)::text='' OR g.public_id=sqlc.arg(keyword) OR EXISTS (
+  SELECT 1 FROM game_localizations l WHERE l.game_id=g.id AND strpos(lower(l.name),lower(sqlc.arg(keyword)))>0)
+  OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.active AND s.external_key=sqlc.arg(keyword)));
+
+-- name: ManagementDistributionOwner :one
+SELECT g.public_id FROM game_sources s JOIN games g ON g.id=s.game_id
+WHERE s.platform_code=sqlc.arg(platform)::text AND s.distribution_key=game_distribution_key(sqlc.arg(platform),sqlc.arg(address)::text,sqlc.arg(external_id)::text);
 
 -- name: ManagementGame :one
 SELECT * FROM games WHERE public_id=$1;

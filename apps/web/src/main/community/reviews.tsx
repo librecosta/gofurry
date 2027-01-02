@@ -342,7 +342,7 @@ export function ReviewActions({
             locale={locale}
             label={shareText}
             title={item.name + ' · ' + t('评价', 'Review') + ' · GoFurry'}
-            url={new URL(targetURL(item, locale) + '?tab=reviews&review=' + r.id, location.origin).href}
+            url={new URL(targetURL(item, locale) + (item.kind === 'site' ? '?review=' : '?tab=reviews&review=') + r.id, location.origin).href}
           />
         ) : (
           <DropdownMenu trigger={trigger}>
@@ -655,7 +655,7 @@ export function PersonalReview({
       <Link
         className={s.entity}
         to={targetURL(item.target, locale)}
-        search={{ tab: 'reviews', review: item.id }}
+        search={{ tab: item.target.kind === 'game' ? 'reviews' : undefined, review: item.id }}
       >
         <TargetImage item={item.target} base={base} />
         {item.target.name}

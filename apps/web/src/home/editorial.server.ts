@@ -41,14 +41,16 @@ export async function readHomepageEditorial(locale: Locale, signal: AbortSignal)
     throw new Error('Invalid homepage additions')
   }
   const games = value.games
-  if (!['featured', 'released', 'offers', 'free', 'trending', 'upcoming'].every(key =>
-    Array.isArray(games[key]) && games[key].every(game)) ||
+  if (!Array.isArray(games.featured) || games.featured.length > 16 || !games.featured.every(game) ||
+    !Array.isArray(games.trending) || games.trending.length > 6 || !games.trending.every(game) ||
+    !['released', 'offers', 'free', 'upcoming'].every(key =>
+      Array.isArray(games[key]) && games[key].every(game)) ||
     !Array.isArray(games.genres) || !games.genres.every(editorialLabel) ||
     !Array.isArray(games.news) || !games.news.every(news)) throw new Error('Invalid homepage games')
   return {
     recent: value.recent,
-    featured_sites: decodeCards(value.featured_sites),
-    trending: decodeCards(value.trending, 5),
+    featured_sites: decodeCards(value.featured_sites, 24),
+    trending: decodeCards(value.trending, 6),
     random: decodeCards(value.random, 3),
     games: games as HomepageEditorial['games'],
   }

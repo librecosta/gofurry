@@ -123,6 +123,7 @@ test('personal queue and official reply use the signed session', async ({ page }
   await page.goto('/zh/support/tickets')
   await page.getByRole('button', { name: '知道了' }).click()
   await expect(page).toHaveURL(/\/zh\/account\/tickets$/)
+  await expect(page.locator('main form + *')).toHaveCSS('margin-block-start', '16px')
   await page.getByRole('tab', { name: '反馈' }).click()
   const search = page.getByRole('searchbox', { name: '搜索工单' })
   await search.fill('10428')
@@ -153,12 +154,14 @@ test('personal queue and official reply use the signed session', async ({ page }
   await expect(page.getByRole('tab', { name: '反馈' })).toHaveAttribute('aria-selected', 'true')
 })
 
-test('locked links offer only a private link report and never request media', async ({page})=>{
+test('locked links expose no reports or media before a successful visit', async ({page})=>{
  const proof='opaque-only'
  let media=0
- await page.addInitScript(()=>{localStorage.setItem('gf-share-language','en');localStorage.setItem('gofurry.cookieNotice','seen')})
+ await page.addInitScript(()=>{localStorage.setItem('gf-share-language','en')})
  await page.route('**/api/v1/me',r=>r.fulfill({json:{authenticated:false}}))
- await page.route('**/shared-access',r=>r.fulfill({json:{gate:'password',report:proof}}))
+ await page.route('**/shared-access',r=>r.fulfill({json:r.request().postDataJSON().action==='preview'?{items:[]}:r.request().postDataJSON().password==='valid'
+  ? {report:proof,total:1,items:[{id:'test',grant:'thumbnail',width:800,height:600,mime:'image/webp'}],download:'view',endpoint:'/shared-media'}
+  : {gate:'password'}}))
  await page.route('**/shared-media',r=>{media++;return r.abort()})
  await page.route('**/api/v1/support',r=>{
  const req=r.request()
@@ -171,7 +174,14 @@ test('locked links offer only a private link report and never request media', as
  await page.setViewportSize({width:360,height:800})
  await page.goto('/s/'+'f'.repeat(52))
  await expect(page.getByRole('button',{name:'Report this image'})).toHaveCount(0)
- await page.getByRole('button',{name:'Report link'}).click()
+ await expect(page.getByRole('button',{name:'More actions'})).toHaveCount(0)
+ await expect(page.getByRole('button',{name:'Report link'})).toHaveCount(0)
+ expect(media).toBe(0)
+ await page.getByLabel('Password',{exact:true}).fill('valid')
+ await page.getByRole('button',{name:'Continue'}).click()
+ await page.getByRole('button',{name:'More actions'}).click()
+ await expect(page.getByRole('menuitem')).toHaveCount(1)
+ await page.getByRole('menuitem',{name:'Report link'}).click()
  const d=page.getByRole('dialog')
  await d.getByRole('combobox').click()
  await page.getByRole('option',{name:/Spam/}).click()
@@ -179,5 +189,4 @@ test('locked links offer only a private link report and never request media', as
  await expect(d.getByRole('link',{name:'View ticket'})).toHaveAttribute('href','/support/tickets/0123456789abcdef')
  expect(await d.locator('code').innerText()).toHaveLength(43)
  expect(await d.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBeTruthy()
- expect(media).toBe(0)
 })

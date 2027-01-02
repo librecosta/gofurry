@@ -5,9 +5,9 @@
   padding-block: var(--space-32) var(--space-48);
   font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--font-sans);
 
-  :is(h1, h2, h3, p, dl, dd, ul) { margin: 0; }
+  :where(h1, h2, h3, p, dl, dd, ul) { margin: 0; }
   code { font-family: var(--font-mono); font-size: var(--type-caption-size); }
-  :is(a, summary, [role='radio']):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+  :is(.sidebar a, .catalog a, .specimenFooter a, summary):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
 }
 
 .sidebar {
@@ -16,6 +16,7 @@
   align-self: start;
 
   nav { display: grid; gap: var(--space-4); }
+  @media (width > 780px) { max-block-size: calc(100dvh - var(--space-48)); overflow-y: auto; }
   a {
     border-radius: var(--radius-medium);
     color: var(--text-secondary);
@@ -47,27 +48,6 @@
   padding-block: var(--space-4) var(--space-8);
   h1 { font-size: var(--type-h1-size); line-height: var(--type-h1-line); font-weight: var(--type-h1-weight); }
   p { margin-block-start: var(--space-4); color: var(--text-secondary); }
-}
-
-.appearance {
-  display: flex;
-  padding: var(--space-4);
-  gap: var(--space-4);
-  border-radius: var(--radius-large);
-  background: var(--surface);
-
-  [role='radio'] {
-    cursor: pointer;
-    appearance: none;
-    border: 0;
-    border-radius: var(--radius-medium);
-    padding: var(--space-4) var(--space-12);
-    background: transparent;
-    color: var(--text-secondary);
-    font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
-    &:hover { background: var(--surface-hover); color: var(--text); }
-    &:is([data-checked], :active) { background: var(--selected); color: var(--text); }
-  }
 }
 
 .specimen {
@@ -237,11 +217,23 @@
   list-style: none;
 }
 
-@media (max-width: 780px) {
-  .layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-20); padding-block-start: var(--space-16); }
-  .sidebar { position: static; nav { display: flex; flex-wrap: wrap; } }
+@mixin stacked {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-20);
+  padding-block-start: var(--space-16);
+  .sidebar {
+    position: static;
+    max-block-size: none;
+    overflow: visible;
+    nav { display: flex; flex-wrap: wrap; }
+  }
   .navTitle { flex-basis: 100%; }
   .catalogLink { margin-block-start: 0; }
+}
+
+.layout[data-wide] { @include stacked; }
+@media (max-width: 780px) {
+  .layout { @include stacked; }
 }
 
 @media (max-width: 580px) {

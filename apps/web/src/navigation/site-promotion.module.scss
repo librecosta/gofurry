@@ -1,0 +1,68 @@
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  padding: var(--space-12) var(--space-20);
+  color: var(--text);
+  background: var(--surface);
+  border-radius: var(--radius-large);
+  text-decoration: none;
+
+  picture { flex: none; inline-size: min(30%, 192px); }
+  img { display: block; inline-size: 100%; aspect-ratio: 3; object-fit: contain; }
+  &:hover, &:active { background: var(--surface-hover); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+}
+
+.strip[data-promotion] {
+  color: #f9f5ff;
+  background: #36324e;
+  picture { inline-size: min(22%, 100px); }
+  img { aspect-ratio: 490 / 305; }
+  &:hover, &:active { background: #453d60; }
+}
+
+.copy { display: grid; gap: var(--space-4); min-inline-size: 0; }
+.heading, .action { display: flex; align-items: center; gap: var(--space-8); }
+.heading strong {
+  font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.label {
+  flex: none;
+  border-radius: var(--radius-small);
+  padding: 1px 6px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+.summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line);
+  color: var(--text-secondary);
+  [data-promotion] & { color: #ddd6ef; }
+}
+.action {
+  margin-inline-start: auto;
+  flex: none;
+  font-size: var(--type-ui-size);
+  font-weight: var(--type-ui-weight-emphasis);
+}
+@container (max-width: 599px) {
+  .strip { padding: var(--space-12); gap: var(--space-8); }
+  .strip[data-advertisement] {
+    flex-wrap: wrap;
+    picture { flex-basis: 100%; }
+    img { max-block-size: 80px; }
+    .copy { flex: 1; }
+  }
+  .heading { flex-wrap: wrap; gap: var(--space-4); }
+  .action { font-size: 0; gap: 0; }
+}

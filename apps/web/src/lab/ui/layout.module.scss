@@ -1,10 +1,4 @@
-.shell {
-  width: min(1180px, 100%);
-  margin-inline: auto;
-  padding: 0 clamp(16px, 4vw, 44px) 48px;
-
-  &:has([data-gallery-section='timelines']) { width: min(var(--page-content-max), 100%); }
-}
+.shell { padding-block-end: var(--space-48); }
 
 .header {
   display: flex;
@@ -44,4 +38,4 @@
   svg { margin-top: 8px; }
 }
 
-.shell a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.header a:focus-visible, .landing a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }

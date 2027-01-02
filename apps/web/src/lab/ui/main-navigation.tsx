@@ -1,24 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Button } from '../../main/ui/actions'
-import { Breadcrumb, PageNav, Pagination, Tabs } from '../../main/ui/navigation'
+import { Breadcrumb, Pagination, Tabs } from '../../main/ui/navigation'
+import { ChannelNavigation } from '../../main/channel-navigation'
 import { Specimen } from './main-specimen'
 import styles from './main-navigation-samples.module.scss'
 
-const destinations = [
-  { label: 'Sites', href: '/sites' }, { label: 'Games', href: '/games' },
-  { label: 'Gallery', href: '/lab/ui/main?section=navigation', current: true },
-]
 const cursorBatches = [
   ['Trailside stories', 'Community dispatch'], ['New worlds to explore', 'Independent games roundup'],
 ]
 
 export function Navigation() {
   const [numberedPage, setNumberedPage] = useState(1)
-  const [compactPage, setCompactPage] = useState(2)
-
   return <Specimen id="navigation" title="Navigation" description="Move between pages, switch local views and browse longer lists."
-    sources={ [['Component source', 'main/ui/navigation.tsx'], ['Styles', 'main/ui/navigation.module.scss'], ['Load more button', 'main/ui/actions.tsx']] }
-    usage={'<PageNav label="Browse" items={destinations} />\n<Tabs.Root defaultValue="latest">\n  <Tabs.List aria-label="Articles" variant="soft">\n    <Tabs.Tab value="latest">Latest</Tabs.Tab>\n  </Tabs.List>\n  <Tabs.Panel value="latest">Latest articles</Tabs.Panel>\n</Tabs.Root>\n<Pagination page={page} pageCount={12} onPageChange={setPage} />\n<Breadcrumb items={ancestors} current={title} />\n<Button loading={loading} onClick={loadNext}>Load more</Button>'}>
+    sources={ [['Component source', 'main/ui/navigation.tsx'], ['ChannelNavigation', 'main/channel-navigation.tsx'], ['Styles', 'main/ui/navigation.module.scss'], ['Load more button', 'main/ui/actions.tsx']] }
+    usage={'<ChannelNavigation pathname="/games" locale="en" />\n<Tabs.Root defaultValue="latest">\n  <Tabs.List aria-label="Articles">\n    <Tabs.Tab value="latest">Latest</Tabs.Tab>\n  </Tabs.List>\n  <Tabs.Panel value="latest">Latest articles</Tabs.Panel>\n</Tabs.Root>\n<Pagination page={page} pageCount={12} onPageChange={setPage} />\n<Breadcrumb items={ancestors} current={title} />\n<Button loading={loading} onClick={loadNext}>Load more</Button>'}>
     <div className={styles.grid}>
       <section className={styles.card}>
         <h3>Editorial tabs</h3>
@@ -33,21 +28,8 @@ export function Navigation() {
         </Tabs.Root>
       </section>
       <section className={styles.card}>
-        <h3>Soft tabs</h3>
-        <Tabs.Root defaultValue="latest">
-          <Tabs.List aria-label="Announcement view" variant="soft">
-            <Tabs.Tab value="latest">Latest</Tabs.Tab>
-            <Tabs.Tab value="saved">Saved</Tabs.Tab>
-          </Tabs.List>
-          <Tabs.Panel value="latest" className={styles.tabPanel}>Recent announcements.</Tabs.Panel>
-          <Tabs.Panel value="saved" className={styles.tabPanel}>Announcements you have saved.</Tabs.Panel>
-        </Tabs.Root>
-      </section>
-      <section className={styles.card}>
-        <h3>Page links</h3>
-        <PageNav label="Browse GoFurry" items={destinations} />
-        <h3>Channel links</h3>
-        <PageNav label="Channel navigation" variant="channel" items={destinations} />
+        <h3>Channel navigation</h3>
+        <ChannelNavigation pathname="/games" locale="en" />
         <h3>Breadcrumb</h3>
         <Breadcrumb items={[{ href: '/', label: 'Home' }, { href: '/games', label: 'Games' }]}
           current="A longer title for the independent games yearbook" />
@@ -56,8 +38,6 @@ export function Navigation() {
         <h3>Pagination</h3>
         <p>Numbered</p>
         <Pagination page={numberedPage} pageCount={12} onPageChange={setNumberedPage} label="Numbered pagination" />
-        <p>Compact</p>
-        <Pagination page={compactPage} pageCount={7} onPageChange={setCompactPage} variant="compact" label="Compact pagination" />
       </section>
       <CursorExample />
     </div>

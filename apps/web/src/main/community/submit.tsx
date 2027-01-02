@@ -49,7 +49,7 @@ export function Submit() {
   useProfileRefresh(() => { if (!started) reload() })
   const data = started ?? current ?? previous
   return (
-    <section className={s.page} onInputCapture={() => {
+    <section className={s.page} data-guest={!session || undefined} onInput={() => {
       if (data && !started) setDraft({ key: formKey, credit: data.credit })
     }}>
       <header className={s.pageHeader}>
@@ -57,7 +57,7 @@ export function Submit() {
         <ReturnToHub />
       </header>
       {!session ? (
-        <Login />
+        <div className={s.login}><Login /></div>
       ) : error && !started ? (
         <ErrorState title={error} />
       ) : (

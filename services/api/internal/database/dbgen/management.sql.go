@@ -87,6 +87,24 @@ func (q *Queries) ManagementCollections(ctx context.Context, arg ManagementColle
 	return items, nil
 }
 
+const managementDistributionOwner = `-- name: ManagementDistributionOwner :one
+SELECT g.public_id FROM game_sources s JOIN games g ON g.id=s.game_id
+WHERE s.platform_code=$1::text AND s.distribution_key=game_distribution_key($1,$2::text,$3::text)
+`
+
+type ManagementDistributionOwnerParams struct {
+	Platform   string `json:"platform"`
+	Address    string `json:"address"`
+	ExternalID string `json:"external_id"`
+}
+
+func (q *Queries) ManagementDistributionOwner(ctx context.Context, arg ManagementDistributionOwnerParams) (string, error) {
+	row := q.db.QueryRow(ctx, managementDistributionOwner, arg.Platform, arg.Address, arg.ExternalID)
+	var public_id string
+	err := row.Scan(&public_id)
+	return public_id, err
+}
+
 const managementGame = `-- name: ManagementGame :one
 SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution, showcase_eligible FROM games WHERE public_id=$1
 `
@@ -267,7 +285,7 @@ WHERE g.public_id>$1::text AND ($2::text='' OR g.status=$2)
  AND ($4::text='' OR g.public_id=$4 OR EXISTS (
   SELECT 1 FROM game_localizations l WHERE l.game_id=g.id AND strpos(lower(l.name),lower($4))>0)
   OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.active AND s.external_key=$4))
-ORDER BY g.public_id LIMIT $5::integer
+ORDER BY g.public_id LIMIT $6::integer OFFSET $5::bigint
 `
 
 type ManagementGamesParams struct {
@@ -275,6 +293,7 @@ type ManagementGamesParams struct {
 	State    string `json:"state"`
 	Platform string `json:"platform"`
 	Keyword  string `json:"keyword"`
+	SkipRows int64  `json:"skip_rows"`
 	TakeRows int32  `json:"take_rows"`
 }
 
@@ -293,6 +312,7 @@ func (q *Queries) ManagementGames(ctx context.Context, arg ManagementGamesParams
 		arg.State,
 		arg.Platform,
 		arg.Keyword,
+		arg.SkipRows,
 		arg.TakeRows,
 	)
 	if err != nil {
@@ -318,6 +338,29 @@ func (q *Queries) ManagementGames(ctx context.Context, arg ManagementGamesParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const managementGamesCount = `-- name: ManagementGamesCount :one
+SELECT count(*) FROM games g
+WHERE ($1::text='' OR g.status=$1)
+ AND ($2::text='' OR EXISTS (
+  SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.active AND s.platform_code=$2))
+ AND ($3::text='' OR g.public_id=$3 OR EXISTS (
+  SELECT 1 FROM game_localizations l WHERE l.game_id=g.id AND strpos(lower(l.name),lower($3))>0)
+  OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.active AND s.external_key=$3))
+`
+
+type ManagementGamesCountParams struct {
+	State    string `json:"state"`
+	Platform string `json:"platform"`
+	Keyword  string `json:"keyword"`
+}
+
+func (q *Queries) ManagementGamesCount(ctx context.Context, arg ManagementGamesCountParams) (int64, error) {
+	row := q.db.QueryRow(ctx, managementGamesCount, arg.State, arg.Platform, arg.Keyword)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const managementOverviewCounts = `-- name: ManagementOverviewCounts :many
@@ -469,7 +512,7 @@ WHERE s.public_id>$1::text AND ($2::text='' OR s.status=$2)
  AND ($6::text='' OR s.public_id=$6 OR EXISTS (
   SELECT 1 FROM site_localizations l WHERE l.site_id=s.id AND strpos(lower(l.name),lower($6))>0)
   OR EXISTS (SELECT 1 FROM site_addresses a WHERE a.site_id=s.id AND a.active AND strpos(lower(a.url),lower($6))>0))
-ORDER BY s.public_id LIMIT $7::integer
+ORDER BY s.public_id LIMIT $8::integer OFFSET $7::bigint
 `
 
 type ManagementSitesParams struct {
@@ -479,6 +522,7 @@ type ManagementSitesParams struct {
 	OperatingStatus string `json:"operating_status"`
 	Uncategorized   bool   `json:"uncategorized"`
 	Keyword         string `json:"keyword"`
+	SkipRows        int64  `json:"skip_rows"`
 	TakeRows        int32  `json:"take_rows"`
 }
 
@@ -501,6 +545,7 @@ func (q *Queries) ManagementSites(ctx context.Context, arg ManagementSitesParams
 		arg.OperatingStatus,
 		arg.Uncategorized,
 		arg.Keyword,
+		arg.SkipRows,
 		arg.TakeRows,
 	)
 	if err != nil {
@@ -528,6 +573,38 @@ func (q *Queries) ManagementSites(ctx context.Context, arg ManagementSitesParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const managementSitesCount = `-- name: ManagementSitesCount :one
+SELECT count(*) FROM sites s
+WHERE ($1::text='' OR s.status=$1)
+ AND ($2::text='' OR s.content_rating=$2)
+ AND ($3::text='' OR s.operating_status=$3)
+ AND (NOT $4::boolean OR s.primary_category IS NULL)
+ AND ($5::text='' OR s.public_id=$5 OR EXISTS (
+  SELECT 1 FROM site_localizations l WHERE l.site_id=s.id AND strpos(lower(l.name),lower($5))>0)
+  OR EXISTS (SELECT 1 FROM site_addresses a WHERE a.site_id=s.id AND a.active AND strpos(lower(a.url),lower($5))>0))
+`
+
+type ManagementSitesCountParams struct {
+	State           string `json:"state"`
+	Rating          string `json:"rating"`
+	OperatingStatus string `json:"operating_status"`
+	Uncategorized   bool   `json:"uncategorized"`
+	Keyword         string `json:"keyword"`
+}
+
+func (q *Queries) ManagementSitesCount(ctx context.Context, arg ManagementSitesCountParams) (int64, error) {
+	row := q.db.QueryRow(ctx, managementSitesCount,
+		arg.State,
+		arg.Rating,
+		arg.OperatingStatus,
+		arg.Uncategorized,
+		arg.Keyword,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const recordManagementOperation = `-- name: RecordManagementOperation :exec

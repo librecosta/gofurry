@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef, ReactNode } from 'react'
+import { useEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { Progress as BaseProgress } from '@base-ui/react/progress'
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr/CheckCircle'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/ssr/CircleNotch'
@@ -44,6 +44,15 @@ export function Progress({ label, value, showPercentage = false, valueText }: { 
 
 export function Spinner({ size = 16, label }: { size?: 16 | 20 | 24; label?: string }) {
   return <CircleNotchIcon size={size} className={styles.spinner} role={label ? 'status' : undefined} aria-label={label} aria-hidden={!label || undefined} />
+}
+
+export function BrandLoader({ label, className }: { label: string; className?: string }) {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const delay = setTimeout(() => setVisible(true), 200)
+    return () => clearTimeout(delay)
+  }, [])
+  return visible ? <span className={cx(styles.brandLoader, className)} role="status" aria-label={label} /> : null
 }
 
 export function LoadingRegion({ label }: { label: string }) {

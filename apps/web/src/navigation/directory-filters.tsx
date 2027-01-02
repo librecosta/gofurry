@@ -84,7 +84,7 @@ export function DirectoryFilterDialog({ filters, tags, locale, onApply }: Filter
   const m = copy[locale]
   const [draft, setDraft] = useState(filters)
   const active = directoryFilterCount(filters)
-  return <Dialog title={m.filters} description={m.filterHint} closeLabel={m.close} placement="bottom" size="wide"
+  return <Dialog title={m.filters} closeLabel={m.close} placement="bottom" size="wide"
     trigger={<Button variant="secondary" size="compact" onClick={() => setDraft(filters)}>
       <SlidersHorizontalIcon size={16} aria-hidden />{m.filters}{active ? ' (' + active + ')' : ''}
     </Button>}

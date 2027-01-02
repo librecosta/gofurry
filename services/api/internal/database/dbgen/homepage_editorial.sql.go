@@ -71,14 +71,20 @@ func (q *Queries) HomepageRecent(ctx context.Context, locale string) ([]Homepage
 }
 
 const lockHomepageEditorial = `-- name: LockHomepageEditorial :one
-SELECT revision FROM homepage_editorial WHERE singleton FOR UPDATE
+SELECT revision,featured_sites,featured_games FROM homepage_editorial WHERE singleton FOR UPDATE
 `
 
-func (q *Queries) LockHomepageEditorial(ctx context.Context) (int64, error) {
+type LockHomepageEditorialRow struct {
+	Revision      int64    `json:"revision"`
+	FeaturedSites []string `json:"featured_sites"`
+	FeaturedGames []string `json:"featured_games"`
+}
+
+func (q *Queries) LockHomepageEditorial(ctx context.Context) (LockHomepageEditorialRow, error) {
 	row := q.db.QueryRow(ctx, lockHomepageEditorial)
-	var revision int64
-	err := row.Scan(&revision)
-	return revision, err
+	var i LockHomepageEditorialRow
+	err := row.Scan(&i.Revision, &i.FeaturedSites, &i.FeaturedGames)
+	return i, err
 }
 
 const managedHomepageEntities = `-- name: ManagedHomepageEntities :many
@@ -201,7 +207,7 @@ FROM unnest($1::text[]) WITH ORDINALITY wanted(public_id,position)
 JOIN site_public_navigation visible ON visible.public_id=wanted.public_id AND visible.discoverable
 JOIN sites s ON s.id=visible.id
 LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
-ORDER BY wanted.position
+ORDER BY wanted.position LIMIT 24
 `
 
 func (q *Queries) PublicHomepageSites(ctx context.Context, publicIds []string) ([][]byte, error) {

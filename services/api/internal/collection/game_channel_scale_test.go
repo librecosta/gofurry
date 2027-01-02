@@ -107,14 +107,14 @@ WHERE s.external_key::bigint BETWEEN 3200000001 AND 3200000004`, prior+1, size)
 			criteria.After = first.After
 			next, err := editor.GameDirectory(ctx, market, criteria)
 			must(t, err)
-			if len(first.Items) != 24 || len(next.Items) != 24 || first.After == "" || first.Items[23].PublicID == next.Items[0].PublicID {
+			if len(first.Items) != 48 || len(next.Items) != 48 || first.After == "" || first.Items[47].PublicID == next.Items[0].PublicID {
 				t.Fatal("scale keyset broken")
 			}
 		})
 		measure("directory developer/genre/name", func() {
 			result, err := editor.GameDirectory(ctx, market, catalog.ChannelCriteria{Locale: "en", Keyword: "burrow studio", Genres: []string{"adventure"}, Sort: "name_asc"})
 			must(t, err)
-			if len(result.Items) != 24 || result.Total == nil || *result.Total != int64(size) || result.After == "" {
+			if len(result.Items) != 48 || result.Total == nil || *result.Total != int64(size) || result.After == "" {
 				t.Fatal("scale filters broken")
 			}
 		})
@@ -125,8 +125,8 @@ WHERE s.external_key::bigint BETWEEN 3200000001 AND 3200000004`, prior+1, size)
 		next, err := editor.GameDirectory(ctx, market, criteria)
 		must(t, err)
 		if first.Total == nil || *first.Total != int64(size) || next.Total == nil || *next.Total != *first.Total ||
-			len(first.Items) != 24 || len(next.Items) != 24 ||
-			first.Items[23].PublicID != ids[23] || next.Items[0].PublicID != ids[24] || next.Items[23].PublicID != ids[47] {
+			len(first.Items) != 48 || len(next.Items) != 48 ||
+			first.Items[47].PublicID != ids[47] || next.Items[0].PublicID != ids[48] || next.Items[47].PublicID != ids[95] {
 			t.Fatal("scale developer search lost its normalized keyset order")
 		}
 		measure("homepage", func() {

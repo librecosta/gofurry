@@ -26,7 +26,6 @@ export function AccountPages({ page, total, go, busy }: {
   return (
     <div className={styles.pager}>
       <Pagination
-        variant="numbered"
         page={page}
         pageCount={pageCount}
         onPageChange={go}

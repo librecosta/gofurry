@@ -1,4 +1,3 @@
-import { isMarket } from './markets'
 import { text as messages } from './messages'
 import { businessQuery, withCampaign } from '../catalog/campaign'
 import { errorHead, pageTitle, publicSummary, websiteMetadata } from '../catalog/metadata'
@@ -47,9 +46,13 @@ export const readGamePage = createServerFn({ method: 'GET' }).validator((input: 
     setResponseStatus(400)
     return { state: 'invalid' }
   }
+  if (input.kind === 'members' && criteria.view !== 'editorial') {
+    criteria.view = 'timeline'
+    criteria.phase ??= 'released'
+  }
   try {
     const [result, promotions] = await Promise.all([
-      readGames(input.kind, input.locale, input.kind === 'members' ? { ...criteria, view: criteria.view ?? 'timeline' } : criteria, request.signal, {
+      readGames(input.kind, input.locale, criteria, request.signal, {
         id: input.id, limit: input.kind === 'directory' ? directoryPageSize : undefined,
       }),
       input.kind === 'home' && !original.pathname.startsWith('/_serverFn/') ? readOverviewPromotions(request, input.locale) : undefined,
@@ -81,9 +84,7 @@ export async function loadGames(kind: Kind, params: { language?: string; publicI
   if (result.state === 'missing') throw notFound()
   const collection = result.state === 'ready' && 'members' in result.data ? result.data : undefined
   const path = kind === 'members' && !collection ? pathname : gamePath(kind, locale, collection)
-  // The ranking selector never changes the discovery cards or their regions.
-  const ranking = kind === 'home' ? new URLSearchParams(query).get('ranking_market') : null
-  const canonical = isMarket(ranking) ? '?ranking_market=' + ranking : criteriaQuery(criteria ?? {})
+  const canonical = criteriaQuery(criteria ?? {})
   if (result.state === 'ready' && criteria && (path !== pathname || canonical !== query)) {
     throw redirect({ href: withCampaign(path + canonical, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   }

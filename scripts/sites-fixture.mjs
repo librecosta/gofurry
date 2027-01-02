@@ -3,7 +3,7 @@ export function sitesFixtureSQL(mode, logo, cover) {
   return `
 UPDATE sites SET status='archived',archived_at=now() WHERE status='published';
 WITH fixture AS MATERIALIZED (
- SELECT i,uuidv7() id,'0000000000001'||lpad(to_hex(i),3,'0') AS public_id FROM generate_series(1,40) i
+ SELECT i,uuidv7() id,'0000000000001'||lpad(to_hex(i),3,'0') AS public_id FROM generate_series(1,64) i
 ), sites_written AS (
  INSERT INTO sites(id,public_id,slug,status,published_at,first_published_at,archived_at,content_rating,primary_category,secondary_categories,
    navigation_tags,logo_asset_key,featured_cover_asset_key)
@@ -41,7 +41,11 @@ WITH fixture AS MATERIALIZED (
  WHERE i=1 OR i BETWEEN 4 AND 11
 )
 UPDATE site_navigation_editorial
-SET featured_sites=ARRAY(SELECT public_id FROM fixture WHERE i<=4 ORDER BY i),revision=revision+1;
+SET featured_sites=ARRAY(SELECT public_id FROM fixture WHERE i<=12 ORDER BY i),revision=revision+1;
+INSERT INTO game_interaction_days(game_id,utc_day,detail_views,outbound_clicks)
+SELECT g.id,(now() AT TIME ZONE 'UTC')::date-d,20,2
+FROM (SELECT id FROM game_channel_public ORDER BY public_id LIMIT 8) g CROSS JOIN generate_series(0,1) d
+ON CONFLICT DO NOTHING;
 UPDATE homepage_editorial SET
  featured_sites=ARRAY(SELECT public_id FROM site_public_navigation WHERE discoverable ORDER BY public_id LIMIT 24),
  featured_games=ARRAY(SELECT public_id FROM game_channel_public ORDER BY public_id LIMIT 20),

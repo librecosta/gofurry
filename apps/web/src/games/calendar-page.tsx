@@ -8,10 +8,12 @@ import { Button, IconButton, InternalLink } from '../main/ui/actions'
 import { SegmentedControl } from '../main/ui/choices'
 import { SectionHeader } from '../main/ui/editorial'
 import { EmptyState, ErrorState, Skeleton } from '../main/ui/feedback'
+import { MediaFrame } from '../main/ui/media-frame'
 import { formatTimelineDate } from '../main/ui/timeline-date'
-import { addMonths, calendarDay, calendarKinds, calendarViews, dayDate, overlaps, rangeSearch, viewOf,
+import { addMonths, calendarDay, calendarKinds, calendarPreviewLimits, calendarViews, dayDate, overlaps, rangeSearch, viewOf,
   type CalendarKind, type CalendarReport, type CalendarScope, type CalendarSearch, type CalendarView } from './calendar-data'
-import { EventTrigger, eventDates } from './calendar-event'
+import { mediaURL } from './data'
+import { EventCover, EventTrigger, eventDates } from './calendar-event'
 import type { CalendarPageData } from './calendar-load'
 import { calendarCopy } from './calendar-messages'
 import { CalendarMonth } from './calendar-month'
@@ -95,7 +97,7 @@ function CalendarContent({ page: { report, search, locale, mode }, navigate }: {
     {report.windowed_games.length > 0 && <section className={styles.secondarySection} aria-labelledby="calendar-windowed">
       <SectionHeader id="calendar-windowed" title={m.windowed} />
       <ul className={styles.cardGrid} role="list">
-        {report.windowed_games.map(game => <li key={game.public_id}><CalendarGameCard game={game} locale={locale} includeDate /></li>)}
+        {report.windowed_games.map(game => <li key={game.public_id}><CalendarGameCard game={game} locale={locale} /></li>)}
       </ul>
     </section>}
     {kind !== 'events' && <CalendarTBASection scope={scope} />}
@@ -111,7 +113,7 @@ function CalendarPeriods({ report, view, scope, kind, openMonth }: {
   const number = new Intl.NumberFormat(locale).format
   const monthFormat = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'long' })
   const date = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'short', day: 'numeric' })
-  const limit = view === 'quarter' ? 6 : 3
+  const limit = calendarPreviewLimits[view]
   return <div className={styles.periodGrid} data-view={view}>
     {Array.from({ length: rangeMonths[view] }, (_, index) => {
       const from = addMonths(report.from, index)
@@ -132,15 +134,22 @@ function CalendarPeriods({ report, view, scope, kind, openMonth }: {
           {items.slice(0, limit).map(item => 'game' in item
             ? <li key={`game/${item.game.public_id}`}>
               <InternalLink to={entityPath('games', item.game.public_id, item.game.slug, locale)} preload={false} className={styles.periodGame}>
-                <time className={styles.metadata} dateTime={item.day}>{date.format(dayDate(item.day))}</time>
-                <span lang={item.game.text.locale}>{item.game.text.name}</span>
-                <span className={styles.metadata}>{gamePhase(item.game, locale)}</span>
+                <span className={styles.periodCopy}>
+                  <time className={styles.metadata} dateTime={item.day}>{date.format(dayDate(item.day))}</time>
+                  <span lang={item.game.text.locale} title={item.game.text.name}>{item.game.text.name}</span>
+                  <span className={styles.metadata}>{gamePhase(item.game, locale)}</span>
+                </span>
+                <MediaFrame ratio="game" src={mediaURL(item.game.cover?.thumbnail_url) ?? mediaURL(item.game.cover?.full_url)}
+                  alt="" loading="lazy" emptyLabel={m.missingCover} errorLabel={m.missingCover} />
               </InternalLink>
             </li> : <li key={`event/${item.event.public_id}`}>
               <EventTrigger event={item.event} scope={scope} presentation="row">
-                <span lang={item.event.text.locale}>{item.event.text.name}</span>
-                <span className={styles.metadata}>{eventDates(item.event, locale)}
-                  {item.event.cancelled && ` · ${m.cancelled}`}</span>
+                <span className={styles.periodCopy}>
+                  <span lang={item.event.text.locale}>{item.event.text.name}</span>
+                  <span className={styles.metadata}>{eventDates(item.event, locale)}
+                    {item.event.cancelled && ` · ${m.cancelled}`}</span>
+                </span>
+                {mediaURL(item.event.cover_url) && <EventCover event={item.event} locale={locale} />}
               </EventTrigger>
             </li>)}
         </ul> : <EmptyState title={m.noPeriod} heading="p" />}

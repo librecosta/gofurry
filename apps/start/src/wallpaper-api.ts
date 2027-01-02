@@ -1,4 +1,4 @@
-import { withRequestSignal } from '@gofurry/account/request-signal'
+import { throwIfAborted, withRequestSignal } from '@gofurry/account/request-signal'
 export type Asset = { url: string; width: number; height: number; bytes: number; content_type: string }
 export type Wallpaper = { id: string; title: string; credit: string; source_url: string; created_at: string; published_at: string; sfw: boolean; preview: Asset; image: Asset }
 export type WallpaperPage = { backgrounds: Wallpaper[]; total: number; page: number; page_size: number }
@@ -46,7 +46,7 @@ export function wallpaperPage(page: number, query: string) {
   const abort = new AbortController()
   const promise = wallpaperRequest<WallpaperPage>('?page=' + page + '&page_size=9&q=' + encodeURIComponent(query), abort.signal)
     .then(value => {
-      abort.signal.throwIfAborted()
+      throwIfAborted(abort.signal)
       if (pages.size >= 3) pages.delete(pages.keys().next().value!)
       pages.set(key, { value, at: Date.now() })
       return value

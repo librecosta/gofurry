@@ -1,8 +1,11 @@
 import { getRequest } from '@tanstack/react-start/server'
 import { readBudget } from '../catalog/read-budgets'
 import { createServerFn } from '@tanstack/react-start'
-import { notFound, redirect } from '@tanstack/react-router'
+import { redirectToPreferredLanguage } from '../preferences'
+import { notFound, redirect, type ParsedLocation } from '@tanstack/react-router'
 import { Publisher, type Official, type Copy } from '@gofurry/account/notifications'
+import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
+import { ButtonLink } from './ui/actions'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { webConfig } from '../web-config.server'
@@ -53,6 +56,7 @@ export async function loadPublication(
   article: boolean,
   page: number,
   signal: AbortSignal,
+  location?: ParsedLocation,
 ) {
   if (
     (language && language !== 'en' && language !== 'zh') ||
@@ -71,6 +75,7 @@ export async function loadPublication(
     (page > 1 && !result.items.length)
   )
     throw notFound()
+  if (post && location) redirectToPreferredLanguage(location, post.languages)
   if (post && !post.texts[locale])
     throw redirect({ href: localizedPath(path, post.languages[0]!), statusCode: 302 })
   return { ...result, locale, page, path, detail: !!slug }
@@ -105,7 +110,7 @@ export function Publications({ data }: { data: Page }) {
   const path = localizedPath('/announcements', locale)
   return (
     <section className={styles.page}>
-      {detail ? <a href={path}>← {label(locale)}</a> : <h1>{label(locale)}</h1>}
+      {!detail && <h1>{label(locale)}</h1>}
       {!items.length && <p>{zh ? '暂无公告' : 'No announcements yet'}</p>}
       {items.map(p => {
         const lang = p.texts[locale] ? locale : p.languages[0]!
@@ -130,7 +135,13 @@ export function Publications({ data }: { data: Page }) {
         )
         return detail ? (
           <article lang={lang} key={p.slug}>
-            <h1>{copy.title}</h1>
+            <header className={styles.heading}>
+              <h1>{copy.title}</h1>
+              <ButtonLink variant="ghost" size="compact" href={path}>
+                <ArrowLeftIcon size={16} aria-hidden />
+                {label(locale)}
+              </ButtonLink>
+            </header>
             {meta}
             {cover}
             <div className={styles.body} dangerouslySetInnerHTML={{ __html: copy.html! }} />

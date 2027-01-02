@@ -1,7 +1,7 @@
 import { ReadingProvider } from './community/reading-cache'
 import { write } from '../account/client'
 import { browserEvents } from '@gofurry/account/events'
-import { Button } from './ui/actions'
+import { Button, ButtonLink } from './ui/actions'
 import { ErrorState } from './ui/feedback'
 import { CurrentAccount, useCurrentAccount, sessionBoundary } from '../account/current'
 import { useNavigationIntent } from './navigation-intent'
@@ -12,7 +12,7 @@ import { ContentAccess, type UnlockRequest } from './content-context'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { mainContentEndpoint } from '../content-preference'
 import { defaultLocale, localizedPath, type Locale } from '../locale-path'
-import { usePreferences } from '../preferences'
+import { languageHref, rememberLanguage, usePreferences } from '../preferences'
 import { ChannelNavigation } from './channel-navigation'
 import { GlobalFooter } from './global-footer'
 import { GlobalHeader, BrowserPreferences, type HeaderPreferences } from './global-header'
@@ -23,6 +23,15 @@ import { useToast } from './ui/toast'
 import styles from './main-site-shell.module.scss'
 
 const ContentUnlockDialog = lazy(() => import('./content-confirmation'))
+
+export function MainNotFound() {
+  const { locale } = usePreferences()
+  return <section className={styles.missing}>
+    <h1>404</h1>
+    <p>{locale === 'zh' ? '找不到此页面。' : 'This page was not found.'}</p>
+    <ButtonLink variant="ghost" href={localizedPath('/', locale)}>{locale === 'zh' ? '返回首页' : 'Return home'}</ButtonLink>
+  </section>
+}
 
 function refreshContent() {
   const url = new URL(window.location.href)
@@ -41,8 +50,9 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const renewing = Boolean(renewalExpiresAt)
   const path = localizedPath(pathname, defaultLocale())
   const legalPage = ['/terms', '/privacy', '/legal'].includes(path)
-  const section = path.split('/')[1]
+  const [, section] = path.split('/')
   const workspace = section === 'messages' || section === 'account' || section === 'users'
+  const compactPage = ['search', 'contribute', 'submit', 'support', 'announcements', 'articles'].includes(section)
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
   const links = useMatches({ select: matches => matches[matches.length - 1]?.links })
@@ -87,13 +97,11 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   }
 
   function changeLanguage(next: Locale) {
+    rememberLanguage(next)
     if (locale === next) return
     const alternate = links?.find(link => link?.rel === 'alternate' && link.hrefLang === next)
     const to = alternate?.href ? new URL(alternate.href).pathname : localizedPath(pathname, next)
-    const search: Record<string, unknown> = { ...location.search }
-    // Directory keysets are bound to the original locale. Numeric pages are portable.
-    if (/\/(?:games|sites)\/(?:directory|collections)/.test(path)) delete search.after
-    void navigate({ to, search, hash: location.hash, state: true })
+    void navigate({ href: languageHref(location, next, to), replace: true, state: true })
   }
 
   async function changeContent(body: { mode: 'SFW' | 'NSFW' } | {
@@ -253,12 +261,15 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       <NavigationProgressBar />
       <GlobalHeader account={account.entry} onLogout={logout} signingOut={signingOut} channel={channel} {...controls} />
       <ChannelNavigation pathname={pathname} locale={locale} />
-      <main className={styles.content} data-channel={channel}>
-        <PageContainer><ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}><ReadingProvider><BrowserPreferences value={controls}>{children}</BrowserPreferences></ReadingProvider></CurrentAccount.Provider></ContentAccess></PageContainer>
+      <main className={styles.content} data-channel={channel} data-centered={!workspace || undefined}>
+        <PageContainer flush={workspace} className={compactPage ? styles.compactPage : undefined}>
+          <ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}><ReadingProvider><BrowserPreferences value={controls}>{children}</BrowserPreferences></ReadingProvider></CurrentAccount.Provider></ContentAccess>
+        </PageContainer>
       </main>
-      {!workspace && <><GlobalFooter locale={locale} />
-      <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
-        compactEdge={path === '/games/directory' || path === '/games/collections'} /></>}
+      {!workspace && <>
+        <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'} centered />
+        <GlobalFooter locale={locale} />
+      </>}
     </div>
     {((renewing && !legalPage) || unlock) && <Suspense fallback={null}>
       <ContentUnlockDialog locale={locale} acceptedBefore={Boolean(contentExpiresAt)} renewal={renewing}

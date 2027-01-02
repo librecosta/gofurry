@@ -33,6 +33,8 @@ const media = {
 }
 const variants = {
   1: { ...media, images: [{ asset_type: 'library_capsule', url: image + 'portrait.png' }, ...media.images] },
+  8: { ...media, images: [], movies: [], screenshots: Array.from({ length: 16 }, (_, n) =>
+    ({ full_url: image + 'screen-' + n + '.jpg' })) },
   2: undefined,
   3: { version: 2, locale: 'en', fallback: true, images: [], screenshots: [], movies: [] },
   4: { ...media, cover: undefined, images: [], screenshots: [], movies: [
@@ -58,7 +60,7 @@ function gallery(published, locale) {
 
 createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost')
-  const match = /^\/api\/v1\/games\/p00000000000000([1-7])$/.exec(url.pathname)
+  const match = /^\/api\/v1\/games\/p00000000000000([1-8])$/.exec(url.pathname)
   response.setHeader('X-GoFurry-Content-Mode', 'SFW')
   response.setHeader('Content-Type', 'application/json')
   if (url.pathname === '/readyz') { response.end('{}'); return }
@@ -88,6 +90,20 @@ createServer((request, response) => {
       genre_options: [], taxonomy: [], after: after ? undefined : 'second' }))
     return
   }
+  const story = n => ({
+    gid: String(n), app_id: '1', title: 'Announcement ' + n, published_at: '2026-12-01T10:00:00Z',
+    url: 'https://store.steampowered.com/news/app/1/view/' + n, summary: 'Development notes '.repeat(12),
+  })
+  if (url.pathname === '/api/v1/games/p000000000000008/gallery' && url.searchParams.get('after') === '1~15') {
+    response.end(JSON.stringify({ locale: 'en', fallback: false, items: [
+      { position: 16, movie: media.movies[0] }, { position: 17, role: 'screenshot', full_url: image + 'last.jpg' },
+    ] }))
+    return
+  }
+  if (url.pathname === '/api/v1/games/p000000000000008/news' && url.searchParams.get('after') === 'next') {
+    response.end(JSON.stringify({ items: [story(6), story(7), story(7), story(8)] }))
+    return
+  }
   if (!match) {
     response.writeHead(404).end('{}')
     return
@@ -107,11 +123,15 @@ createServer((request, response) => {
     published_details: n === '1' ? {
       locale: 'en', fallback: url.searchParams.get('locale') !== 'en',
       about_the_game: '<h4>Field report</h4><p>Keep <strong>moving</strong>.</p><ul><li>First item</li></ul><a href="https://example.test/post" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer"><strong>Source notes</strong></a>',
+    } : n === '3' ? {
+      locale: 'en', fallback: false,
+      about_the_game: '<p> <strong> </strong></p><p>&nbsp;<video muted loop controls playsinline width="320" height="180" preload="none"><source src="' + video + 'direct.webm" type="video/webm"></video></p>' +
+        '<h4>Trailer</h4><video controls playsinline width="320" height="180" preload="none"><source src="' + video + 'direct.mp4" type="video/mp4"></video>',
     } : undefined,
     official_links: n === '1' ? [{ kind: 'website', url: 'https://example.test/game#start', zh: '游戏官网' }] : [],
     system_requirements: n === '1' ? [{ platform: 'steam', app_id: 1, locale: 'en', market: 'cn', egress_region: 'cn',
-      observed_at: '2026-12-01T14:00:00Z', version: 'review', windows: { minimum: '<p>4 GB memory</p>' } }] : undefined,
-    gallery_presentation: gallery(published, url.searchParams.get('locale')),
-    related: [], news: { items: [] }, news_status: 'available',
+      observed_at: '2026-12-01T14:00:00Z', version: 'review', windows: { minimum: '<p>4 GB memory</p>' }, macos: { minimum: '<p>macOS 14</p>' }, linux: { recommended: '<p>Ubuntu</p>' } }] : undefined,
+    gallery_presentation: n === '8' ? { ...gallery(published, 'en'), next: '1~15' } : gallery(published, url.searchParams.get('locale')),
+    related: [], news: n === '8' ? { items: [1, 2, 3, 4, 5, 6].map(story), after: 'next' } : { items: [] }, news_status: 'available',
   }))
 }).listen(17561, '127.0.0.1')

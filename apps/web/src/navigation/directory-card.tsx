@@ -23,7 +23,7 @@ export function DirectoryCard({ site, ctx, sort }: { site: Card; ctx: CardContex
     <Link className={styles.identity} to={profile} preload={false} aria-labelledby={titleId}>
       <SiteLogo className={styles.logo} name={label.name} locale={label.locale} src={site.logo_url} />
       <div>
-        <h2 id={titleId} className={styles.name} lang={label.locale}>{label.name}</h2>
+        <h2 id={titleId} className={styles.name} lang={label.locale} title={label.name}>{label.name}</h2>
         <Metadata items={[{ text: categoryLabel(site, locale) }]} />
         <SiteOperatingBadge status={site.operating_status} locale={locale} />
       </div>

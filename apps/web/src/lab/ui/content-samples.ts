@@ -8,7 +8,6 @@ import type { ReadyProfile } from '../../games/profile'
 import { newsArticleID, profileMediaURL, storyURL, utcDate } from '../../games/profile-data'
 import { publishedMediaURL } from '../../games/published-media'
 import { readGames } from '../../games/read.server'
-import { localizedPath } from '../../locale-path'
 import type { NewsEntry } from '../../main/ui/editorial'
 import { safeImageURL, type Home } from '../../navigation/data'
 import { categories } from '../../navigation/messages'
@@ -16,7 +15,6 @@ import { readHome } from '../../navigation/read.server'
 
 export type ContentSamples = {
   gamesHref: string
-  sitesHref: string
   game?: { title: string; href: string; summary?: string; cover?: string }
   site?: { title: string; href: string; summary?: string; category?: string; logo?: string }
   siteOverview?: {  discovery: Home }
@@ -37,7 +35,6 @@ export const readContentSamples = createServerFn({ method: 'GET' }).validator((p
   ])
   const content: ContentSamples = {
     gamesHref: gamePath('directory', locale),
-    sitesHref: localizedPath('/sites/directory', locale),
     news: [],
   }
   const discovery = sites.status === 'fulfilled' ? sites.value : undefined

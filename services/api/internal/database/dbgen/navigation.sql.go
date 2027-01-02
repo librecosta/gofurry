@@ -328,13 +328,13 @@ WITH featured AS (
  FROM site_navigation_editorial e
  CROSS JOIN LATERAL unnest(e.featured_sites) WITH ORDINALITY AS chosen(public_id,position)
  JOIN site_public_navigation s ON s.public_id=chosen.public_id AND s.discoverable
- WHERE NOT $1::boolean ORDER BY chosen.position LIMIT 4
+ WHERE NOT $1::boolean ORDER BY chosen.position LIMIT 6
 ), trending AS (
  SELECT s.id,row_number() OVER (ORDER BY h.score DESC,s.public_id)::integer AS rank,
   round(h.score::numeric / 64000000)::bigint AS heat_score
  FROM site_navigation_heat h JOIN site_public_navigation s ON s.id=h.site_id
  WHERE $2::boolean AND s.discoverable AND (NOT $1::boolean OR round(h.score::numeric/64000000)>0)
- ORDER BY h.score DESC,s.public_id LIMIT CASE WHEN $1::boolean THEN 5 ELSE 6 END
+ ORDER BY h.score DESC,s.public_id LIMIT 6
 ), recent AS (
  SELECT s.id,row_number() OVER (ORDER BY s.first_published_at DESC NULLS LAST,s.public_id)::integer AS rank
  FROM site_public_navigation s WHERE NOT $1::boolean AND s.first_published_at IS NOT NULL AND s.discoverable
@@ -388,7 +388,7 @@ const navigationRandom = `-- name: NavigationRandom :many
 WITH candidates AS MATERIALIZED (
  SELECT v.id,row_number() OVER (ORDER BY v.public_id=ANY($1::text[]),
   v.public_id=ANY($2::text[]),random(),v.public_id) AS position
- FROM site_public_navigation v WHERE v.discoverable ORDER BY position LIMIT 3
+ FROM site_public_navigation v WHERE v.discoverable ORDER BY position LIMIT $3::integer
 )
 SELECT jsonb_build_object('public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,
  'secondary_categories',s.secondary_categories,'tags',s.navigation_tags,'first_published_at',s.first_published_at,
@@ -403,10 +403,11 @@ ORDER BY c.position
 type NavigationRandomParams struct {
 	PreviousIds []string `json:"previous_ids"`
 	AvoidIds    []string `json:"avoid_ids"`
+	BatchSize   int32    `json:"batch_size"`
 }
 
 func (q *Queries) NavigationRandom(ctx context.Context, arg NavigationRandomParams) ([][]byte, error) {
-	rows, err := q.db.Query(ctx, navigationRandom, arg.PreviousIds, arg.AvoidIds)
+	rows, err := q.db.Query(ctx, navigationRandom, arg.PreviousIds, arg.AvoidIds, arg.BatchSize)
 	if err != nil {
 		return nil, err
 	}

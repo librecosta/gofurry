@@ -220,7 +220,7 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 		if req.Replace != nil || !u.open(req.Import, &t) || t.Deadline <= time.Now().Unix() || t.Digest != req.Original.SHA256 {
 			return nil, changed
 		}
-		n, err := q.AttachImport(ctx, dbgen.AttachImportParams{Intent: g.UploadID, Link: t.Link, Revision: t.Revision, Item: t.Item, Pinned: t.Pinned, Adult: t.Adult})
+		n, err := q.AttachImport(ctx, dbgen.AttachImportParams{Intent: g.UploadID, Link: t.Link, Revision: t.Revision, Item: t.Item, Pinned: t.Pinned})
 		if err != nil {
 			return nil, err
 		}

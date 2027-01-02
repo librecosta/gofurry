@@ -2,7 +2,7 @@ import { metadata, publicHead } from './metadata'
 import { createHmac } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { mainContentEndpoint, contentAccessVersion } from '../src/content-preference'
-import { setContentMode } from './content-confirmation'
+import { guestAccount, setContentMode } from './content-confirmation'
 
 const preview = process.env.CATALOG_PREVIEW_WEB!
 const sfw = process.env.CATALOG_SFW_WEB!
@@ -14,6 +14,7 @@ const restricted = '/games/000000000000000k/restricted-fixture'
 const confirmed = { mode: 'NSFW', ageConfirmed: true, termsAccepted: true, termsID: contentAccessVersion }
 
 test('confirmation opens without disclosing restricted data and resets on dismissal', async ({ page, context }) => {
+  await guestAccount(context, preview)
   const preferences = page.getByRole('button', { name: 'Preferences', exact: true })
   const dialog = page.getByRole('dialog', { name: 'Enable NSFW mode' })
   const accept = dialog.getByRole('button', { name: 'Enable NSFW' })
@@ -22,7 +23,7 @@ test('confirmation opens without disclosing restricted data and resets on dismis
     await preferences.click()
     const groups = page.getByRole('radiogroup', { name: /^(Appearance|Language|Content preference)$/ })
     await expect(groups).toHaveCount(3)
-    for (const [index, label] of ['Appearance', 'Language', 'Content preference'].entries()) {
+    for (const [index, label] of ['Language', 'Appearance', 'Content preference'].entries()) {
       await expect(groups.nth(index)).toHaveAccessibleName(label)
     }
     const warnings = page.getByRole('switch', { name: 'External link warnings' })
@@ -261,6 +262,9 @@ test('older signed NSFW choice requires updated content rules before unlocking a
 
 test('dismissing renewal persists SFW and a previous SFW choice never starts renewal', async ({ page, context }) => {
   for (const action of ['Switch to SFW', 'Close', 'Escape', 'quiet']) {
+    // Each scenario starts with a legacy credential from before browser scopes.
+    // A previous dismissal rotated the scope and must reject that credential.
+    await context.clearCookies({ name: 'gf_content_scope' })
     const value = signed(Math.floor(Date.now() / 1000) - day, 'commercial-terms-1', action === 'quiet' ? 'SFW' : 'NSFW')
     await context.addCookies([{ url: preview, name: 'gf-nsfw-confirmation', value, httpOnly: true }])
     await page.goto(preview + restricted)
@@ -274,6 +278,11 @@ test('dismissing renewal persists SFW and a previous SFW choice never starts ren
     await expect(page.getByText('Restricted artwork')).toBeVisible()
     await expect(dialog).toHaveCount(0)
     expect(await (await context.request.get(preview + mainContentEndpoint)).json()).toEqual({ mode: 'SFW' })
+    if (action !== 'quiet') {
+      // Replaying the old choice in this browser generation cannot reopen renewal.
+      await context.addCookies([{ url: preview, name: 'gf-nsfw-confirmation', value, httpOnly: true }])
+      expect(await (await context.request.get(preview + mainContentEndpoint)).json()).toEqual({ mode: 'SFW' })
+    }
   }
   await page.getByRole('button', { name: 'Unlock content' }).click()
   await expect(page.getByRole('dialog').getByRole('checkbox')).toHaveCount(2)
@@ -402,6 +411,7 @@ test('a signed-in client sees the same public head in both modes', async ({ page
 })
 
 test('direct details gate media and navigation, preserve acceptance and resume only on confirmation', async ({ page, context }) => {
+  await guestAccount(context, preview)
   const site = '/sites/000000000000000m/island-archive'
   let visits = 0
   await context.route('https://**island.example.org/**', async route => {

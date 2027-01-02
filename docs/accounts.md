@@ -40,7 +40,7 @@ Use same-origin requests. Keep these responses out of shared caches, HTML loader
 
 Main reads the profile after hydration. Start and [Workspace](workspace.md) use the same account client on mount. The localized `/account` shell (overview, `profile`, `reviews`, `contributions`, `tickets`, `preferences` and `security`) is private and excluded from indexing. No user data is included in server-rendered HTML. Foreground tabs recheck after an account change or a return to the page. The `gf-account` channel only signals invalidation. Start keeps its search draft in the current tab across sign-in and consumes it on return. The UI Gallery uses isolated examples.
 
-Main language follows each tab's URL. The header and account settings share browser defaults for appearance (system unless explicitly set), [Steam market](catalog.md) and optional external-link warnings. These survive sign-out and account switches. Start and Workspace keep separate device preferences. Workspace scopes the local upload default to the [current UID](workspace.md).
+Main follows the link language until the visitor explicitly selects a language. The browser remembers this choice in the host-only `gf-main-locale` cookie for one year. The header and account settings share browser defaults for appearance (system unless explicitly set), [Steam market](catalog.md) and optional external-link warnings. These survive sign-out and account switches. Start and Workspace keep separate device preferences. Workspace scopes the local upload default to the [current UID](workspace.md).
 
 Community visibility, default submission credit, like messages, subscriptions and source preferences belong to the GoFurry account. Changing a default leaves individual credits and read receipts intact. Tabs send invalidation hints and fetch authorized data again. A failed account check hides the unverified snapshot until retry. See [content mode recovery](main-content-confirmation.md#credential-lifecycle).
 
@@ -131,18 +131,17 @@ Grant the existing private bucket credential write, read and delete under `suppo
 ### Link reports and appeals
 
 Use the same ticket endpoint, session or guest code and idempotency token.
-For `kind=report`, pass the opaque `target` from the link's `report` field
-or an authorized item's `report` field. These 15-minute envelopes are
-purpose-bound. A locked page can supply only the link target. The API
-checks the current revision and revalidates the alias, pinned bytes,
-membership, classification and visibility for an image. Keep the slug,
-password, grant and target out of the title, logs and query strings.
-The stored report identifies the link, owner, version, phase and optional
-image, membership and content version. There is no copy of the image.
+For `kind=report`, pass the opaque `target` issued only after successful
+link access. The 15-minute envelope binds the link and policy version.
+Locked pages and individual items supply no targets. At submission the API
+rechecks availability and snapshots only version IDs of visible members.
+Staff can target a specific version only while it is still in scope.
+Keep the slug, password, grant and target out of titles, logs and query
+strings. Historical image reports retain their original evidence.
 A reporter sees their thread and the target type. The owner sees only
 disclosable decisions. Staff history and peer reports stay private.
 
-Categories are `child_safety`, `intimate`, `danger`, `rights`, `rating`,
+Categories are `child_safety`, `intimate`, `danger`, `rights`,
 `spam` and `other`. The first three use a separate urgent budget of two
 per account or one per guest per UTC day. Ordinary reports allow ten or
 three respectively. Network limits are 100 or 12 with two additional

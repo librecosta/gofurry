@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Align Main discovery, directories, profiles, publications and account tools with the shared Modern Editorial layout. Remember explicit language choices and retire public advertising inquiries.
+- Add searchable game rankings, release timelines, calendar and yearbook views, and inline media with theater and fullscreen controls. Reuse player statistics across searches and pages.
+- Keep site cursors aligned with heat updates and admit short-lived cache entries under capacity pressure. Support numbered Management lists and editorial candidate intake.
+- Unify protected single and multi-image previews. Retire private share ratings and individual image reports while preserving access checks, share reports and moderation history.
+- Stop writers, verify a restorable backup, apply migrations 202701020001 through 202701030002 and refresh runtime grants before restarting. Private share changes are forward-only. Allow for the player history backfill and update the matching Admin.
+
 - Group directory filters and collection rules, expand homepage selections and restore recent discoveries. Start reuses weather data and loads core controls earlier.
 - Add submissions, attributed corrections, reviews, the message center, account workspaces, public profiles and privacy-aware follows. Reuse review editing on game and site pages.
 - Add product status, versioned restrictions, reports and appeals. Check legacy community limits before migration 202612310031. Upgrade through 202612310035 and reapply grants before reopening writes.

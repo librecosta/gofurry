@@ -148,7 +148,7 @@ function TechnologyTable({ facts, locale }: { facts: Fingerprint[]; locale: Loca
   const m = copy[locale]
   const sources = [...new Set(facts.map(fact => fact.source))]
   return <div className={styles.evidence}>
-    <Table caption={m.passive} size="compact" variant="striped" minInlineSize="29rem">
+    <Table caption={m.passive} size="compact" variant="striped">
       <thead><tr>
         <th scope="col">{m.technologyName}</th><th scope="col">{m.category}</th><th scope="col">{m.confidence}</th>
         <th scope="col">{m.firstObserved}</th><th scope="col">{m.observed}</th>
@@ -156,9 +156,9 @@ function TechnologyTable({ facts, locale }: { facts: Fingerprint[]; locale: Loca
       <tbody>{facts.map(fact => <tr key={fact.technology}>
         <th scope="row">{technologyNames[fact.technology]}</th>
         <td>{fact.category ? <Tag palette={technologyPalettes[fact.category]}>{m.technologyCategories[fact.category]}</Tag> : m.unknown}</td>
-        <td>{m[fact.confidence]}</td>
-        <td className={styles.technologyDate}>{fact.first_observed_at ? <ObservationDate value={fact.first_observed_at} locale={locale} /> : m.unknown}</td>
-        <td className={styles.technologyDate}><ObservationDate value={fact.last_observed_at} locale={locale} />
+        <td data-label={m.confidence}>{m[fact.confidence]}</td>
+        <td data-label={m.firstObserved} className={styles.technologyDate}>{fact.first_observed_at ? <ObservationDate value={fact.first_observed_at} locale={locale} /> : m.unknown}</td>
+        <td data-label={m.observed} className={styles.technologyDate}><ObservationDate value={fact.last_observed_at} locale={locale} />
           {fact.observation_state === 'last_observed' && <div className={styles.metadata}>{m.historical}</div>}
         </td>
       </tr>)}</tbody>

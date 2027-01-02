@@ -11,7 +11,7 @@ import { readCatalogAPI } from '../catalog/read-api.server'
 import { defaultLocale, localizedPath, type Locale } from '../locale-path'
 import { readMainContentPreference } from '../preferences'
 import { webConfig } from '../web-config.server'
-import { parseCalendarSearch, viewOf, type CalendarEvent, type CalendarReport, type CalendarScope, type CalendarSearch, type CalendarTBA } from './calendar-data'
+import { calendarPreviewLimits, parseCalendarSearch, viewOf, type CalendarEvent, type CalendarReport, type CalendarScope, type CalendarSearch, type CalendarTBA } from './calendar-data'
 
 type Result = { state: 'ready'; report: CalendarReport; origin: string; mode: CalendarScope['mode'] } | { state: 'unavailable' }
 export type CalendarPageData = Result & { locale: Locale; search: CalendarSearch; filtered: boolean }
@@ -45,9 +45,19 @@ const readCalendarPage = createServerFn({ method: 'GET' }).validator((data: { lo
   const mode = readMainContentPreference()
   try {
     const query = apiCalendarSearch(data.search, data.locale)
-    if (viewOf(data.search) !== 'month') query.set('view', 'overview')
     const report = await readCalendarResource<CalendarReport>('calendar', query)
     if (!report) throw new Error('Missing calendar')
+    const view = viewOf(data.search)
+    if (view !== 'month') {
+      // The API orders releases by day. Later covers cannot reach a month's preview, even without events.
+      const counts = new Map<string, number>()
+      for (const game of report.dated_games) {
+        const month = game.day.slice(0, 7)
+        const count = (counts.get(month) ?? 0) + 1
+        counts.set(month, count)
+        if (count > calendarPreviewLimits[view]) delete game.cover
+      }
+    }
     return { state: 'ready', report, mode, origin: publicOrigin() }
   } catch {
     setResponseStatus(503)

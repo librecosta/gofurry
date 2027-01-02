@@ -119,27 +119,23 @@ WITH settings AS (
  WHERE x.pool IN ('growth','all') AND c.visible
   AND NOT game_steam_demo(s.id)
  ORDER BY c.id,(s.id=c.intake_display_source) DESC NULLS LAST,s.external_key
-), hourly AS (
- SELECT DISTINCT ON (s.work,sample_hour) s.work,d.utc_day,
-  date_trunc('hour',(p.sample->>1)::timestamptz,'UTC') AS sample_hour,
-  (p.sample->>0)::bigint AS players
- FROM steam_sources s JOIN game_player_daily d ON d.game_source_id=s.id CROSS JOIN settings x
- CROSS JOIN LATERAL game_player_sample_points(d.samples) p(slot,sample)
- LEFT JOIN collection_bindings b ON b.id::text=p.sample->>3 AND b.game_source_id=s.id
- LEFT JOIN collection_sources v2 ON v2.id=b.source_id AND v2.namespace='harvest-v2' AND v2.provider='steam'
- WHERE d.utc_day>=x.today-10 AND d.utc_day<x.today
-  AND (p.sample->>1)::timestamptz < (x.today::timestamp AT TIME ZONE 'UTC')
-  AND (d.egress_region=$5::text OR v2.id IS NOT NULL)
- ORDER BY s.work,sample_hour,(p.sample->>1)::timestamptz DESC,d.egress_region
+), totals AS (
+ SELECT s.work,
+  count(*) FILTER (WHERE d.day>=x.today-3)::int AS recent_days,
+  count(*) FILTER (WHERE d.day<x.today-3)::int AS baseline_days,
+  sum(d.players) FILTER (WHERE d.day>=x.today-3) / sum(d.n) FILTER (WHERE d.day>=x.today-3) AS recent,
+  sum(d.players) FILTER (WHERE d.day<x.today-3) / sum(d.n) FILTER (WHERE d.day<x.today-3) AS baseline
+ FROM steam_sources s CROSS JOIN settings x
+ CROSS JOIN LATERAL player_observation_days(s.id,x.today-10,x.today,
+  (x.today::timestamp AT TIME ZONE 'UTC')-interval '1 microsecond',$5::text,
+  ARRAY(SELECT b.id::text FROM collection_bindings b JOIN collection_sources c ON c.id=b.source_id
+   WHERE b.game_source_id=s.id AND c.namespace='harvest-v2' AND c.provider='steam'),'showcase')
+  d(day,n,players,peak,quarters)
+ GROUP BY s.work
 ), growth AS (
- SELECT h.work,
-   count(DISTINCT h.utc_day) FILTER (WHERE h.utc_day>=x.today-3)::int AS recent_days,
-   count(DISTINCT h.utc_day) FILTER (WHERE h.utc_day<x.today-3)::int AS baseline_days,
-   round(avg(h.players) FILTER (WHERE h.utc_day>=x.today-3),1)::double precision AS recent,
-   round(avg(h.players) FILTER (WHERE h.utc_day<x.today-3),1)::double precision AS baseline,
-   coalesce(avg(h.players) FILTER (WHERE h.utc_day>=x.today-3),0) AS recent_mean,
-   coalesce(avg(h.players) FILTER (WHERE h.utc_day<x.today-3),0) AS baseline_mean
- FROM hourly h CROSS JOIN settings x GROUP BY h.work
+ SELECT work,recent_days,baseline_days,round(recent,1)::double precision AS recent,
+  round(baseline,1)::double precision AS baseline,coalesce(recent,0) AS recent_mean,
+  coalesce(baseline,0) AS baseline_mean FROM totals
 ), evidence AS MATERIALIZED (
  SELECT c.id, c.public_id, c.slug, c.first_published_at, c.intake_display_source, c.showcase_eligible, c.visible,x.today,
    f.release_state,f.release_day,f.release,

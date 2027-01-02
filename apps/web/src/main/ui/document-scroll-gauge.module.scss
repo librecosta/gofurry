@@ -5,9 +5,11 @@
   position: fixed;
   z-index: var(--layer-gauge);
   inset-inline-end: max(clamp(8px, 1.5vw, 20px), env(safe-area-inset-right));
-  inset-block-end: calc(var(--space-16) + env(safe-area-inset-bottom));
+  --clearance: calc(var(--space-16) + env(safe-area-inset-bottom));
+  inset-block-end: var(--clearance);
   inline-size: 44px;
-  block-size: calc(var(--track-height) + 18px);
+  --gauge-height: calc(var(--track-height) + 18px);
+  block-size: var(--gauge-height);
   border-radius: var(--radius-medium);
   touch-action: none;
   user-select: none;
@@ -54,10 +56,22 @@
   .gauge { inset-inline-end: env(safe-area-inset-right); }
 }
 
-.gauge[data-compact-edge] {
-  inset-inline-end: env(safe-area-inset-right);
-  inline-size: 24px;
-  .percent { right: -6px; transform: translateY(-130%); }
+.gauge[data-alongside] {
+  // Stick above the viewport edge until the footer reaches the gauge's normal position.
+  position: sticky;
+  flex: none;
+  align-self: flex-start;
+  inset-inline-end: auto;
+  margin-inline-start: calc(50% + var(--center-width) / 2);
+  margin-block: calc(-1 * (var(--gauge-height) + var(--clearance))) var(--clearance);
+  &[data-viewport] {
+    position: fixed;
+    inset-inline-start: 0;
+    margin-block: 0;
+  }
+  .percent { right: auto; left: calc(100% + 8px); }
+  // Leave room for the track, the full percentage and a native scrollbar.
+  @media (max-width: 1359px) { display: none; }
 }
 
 @media (forced-colors: active) {

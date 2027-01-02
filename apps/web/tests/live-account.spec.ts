@@ -262,6 +262,45 @@ test('overview reads only counts and capacity and drops both on a session switch
   await expect(main.getByRole('link', { name: 'View profile' })).toHaveCount(0)
 })
 
+test('profile gauge follows the native viewport through append and tab restoration', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 780 })
+  await page.route(me, r => r.fulfill({ json: { authenticated: false } }))
+  await page.route('**/community-data', r => {
+    const { tab, page: index } = r.request().postDataJSON()
+    const items = tab === 'reviews' ? Array.from({ length: 12 }, (_, i) => ({
+      id: String(index * 12 + i), positive: true, created: '2026-01-01', body: 'Public review',
+      target: { kind: 'game', id: '0123456789abcdef', slug: 'demo', name: 'Demo' }, likes: 0,
+    })) : []
+    return r.fulfill({ json: {
+      author: { name: 'Cedar', uid: profile.uid, tier: null, profile: true },
+      joined: '2026-12', tab, reviews: 24, contributions: 0, items, total: items.length ? 24 : 0,
+    } })
+  })
+  await page.goto('/users/85730461?tab=reviews')
+  const viewport = page.getByRole('region', { name: 'Profile', exact: true })
+  const gauge = page.getByRole('slider', { name: 'Page scroll progress' })
+  await expect(gauge).toBeVisible()
+  await expect(page.locator('main [data-axis] > [data-orientation="vertical"]:visible')).toHaveCount(0)
+  await gauge.press('End')
+  await expect(page.locator('main article')).toHaveCount(24)
+  const progress = () => viewport.evaluate(el => Math.round(el.scrollTop * 100 / (el.scrollHeight - el.clientHeight)))
+  await expect.poll(progress).toBeGreaterThan(0)
+  await expect(gauge).toHaveAttribute('aria-valuenow', String(await progress()))
+  await gauge.press('Home')
+  await gauge.press('PageDown')
+  await expect.poll(progress).toBe(10)
+  const before = await viewport.evaluate(el => el.scrollTop)
+  await page.getByRole('tab', { name: 'Contributions' }).click()
+  await expect(page.getByText('No public contributions yet')).toBeVisible()
+  await page.goBack()
+  await expect(page.locator('main article')).toHaveCount(24)
+  await expect.poll(() => viewport.evaluate(el => el.scrollTop)).toBe(before)
+  await expect(gauge).toHaveAttribute('aria-valuenow', '10')
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+  await page.setViewportSize({ width: 390, height: 780 })
+  await expect(gauge).toBeHidden()
+})
+
 test('visitor preview uses one public profile request without the owner session header', async ({ page }) => {
   await page.route(me, r => r.fulfill({ json: profile }))
   const commands: string[] = []

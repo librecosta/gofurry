@@ -14,11 +14,6 @@ import actionStyles from '../main/ui/actions.module.scss'
 import { cx } from '../styles/classes'
 import styles from './about.module.scss'
 
-export const aboutDescription = {
-  en: 'Learn about GoFurry, a discovery and services platform for the furry community that documents how its websites and games change over time.',
-  zh: '了解 GoFurry。我们为 Furry 社群提供内容发现与服务，记录兽圈网站与游戏随时间发生的变化。',
-} as const
-
 const copy = {
   en: {
     intro: [

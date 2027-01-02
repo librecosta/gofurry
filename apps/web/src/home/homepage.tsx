@@ -19,13 +19,8 @@ import { GameUpdates, UpcomingGames } from '../games/discovery-lists'
 import { GenreLinks } from '../games/genre-links'
 import { SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
-import type { HomepageContent } from './load'
+import { homeTitle, type HomepageContent } from './load'
 import styles from './homepage.module.scss'
-
-export const homeTitle = {
-  en: 'GoFurry - Discover Furry Websites, Communities & Games',
-  zh: 'GoFurry - 兽人网站导航、社区发现与游戏资讯',
-}
 
 const copy = {
   en: {
@@ -78,24 +73,24 @@ export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
           </ButtonLink>
         </div>
         <DailyDiscovery site={editorial ? editorial.random[0] ?? null : undefined} date={page.date} locale={locale} />
-        {editorial && (editorial.trending.length > 0 || editorial.games.trending.length > 0) &&
-          <div className={styles.rankings}>
-            <Ranking kind="sites" items={editorial.trending} locale={locale} />
-            <Ranking kind="games" items={editorial.games.trending} locale={locale} />
-          </div>}
-        {!!editorial?.recent.length && <section className={styles.recent} aria-labelledby="homepage-recent">
-          <h2 id="homepage-recent">{locale === 'zh' ? '最新收录' : 'Recently Added'}</h2>
-          <ul role="list">{editorial.recent.slice(0, 6).map(item => <li key={item.kind + item.public_id}>
-            <Link className={styles.row} to={entityPath(item.kind, item.public_id, item.slug, locale)} preload={false}>
-              <Tag palette={item.kind === 'games' ? 'violet' : 'blue'}>
-                {item.kind === 'games' ? text.game : text.site}
-              </Tag>
-              <span className={styles.name} lang={item.locale} title={item.name}>{item.name}</span>
-            </Link>
-          </li>)}</ul>
-        </section>}
       </div>
       {editorial && <FeaturedSites sites={editorial.featured_sites} locale={locale} />}
+      {editorial && (editorial.trending.length > 0 || editorial.games.trending.length > 0) &&
+        <div className={styles.rankings}>
+          <Ranking kind="sites" items={editorial.trending} locale={locale} />
+          <Ranking kind="games" items={editorial.games.trending} locale={locale} />
+        </div>}
+      {!!editorial?.recent.length && <section className={styles.recent} aria-labelledby="homepage-recent">
+        <h2 id="homepage-recent">{locale === 'zh' ? '最新收录' : 'Recently Added'}</h2>
+        <ul role="list">{editorial.recent.map(item => <li key={item.kind + item.public_id}>
+          <Link className={styles.row} to={entityPath(item.kind, item.public_id, item.slug, locale)} preload={false}>
+            <Tag palette={item.kind === 'games' ? 'violet' : 'blue'}>
+              {item.kind === 'games' ? text.game : text.site}
+            </Tag>
+            <span className={styles.name} lang={item.locale} title={item.name}>{item.name}</span>
+          </Link>
+        </li>)}</ul>
+      </section>}
     </div>
     {games ? <div className={styles.games}>
       {grid('featured', games.featured, gamePath('home', locale))}

@@ -9,6 +9,7 @@ export const systems = ['windows', 'macos', 'linux', 'android', 'ios', 'web', 'n
 export const phases = ['upcoming', 'released', 'unknown'] as const
 export const datedTimelinePhases = ['released', 'upcoming_overdue', 'upcoming'] as const
 export const undatedTimelinePhases = ['released_unknown', 'upcoming_tba', 'unknown'] as const
+export const timelinePhases = ['released', 'released_unknown', 'upcoming_overdue', 'upcoming', 'upcoming_tba', 'unknown'] as const
 export const prices = ['free', 'discount'] as const
 export const sorts = ['added_desc', 'heat_7d', 'release_desc', 'upcoming_asc', 'updated_desc', 'price_asc', 'price_desc', 'discount_desc', 'name_asc'] as const
 export const collectionSorts = ['published_desc', 'members_desc', 'members_asc', 'name_asc', 'name_desc'] as const
@@ -50,11 +51,10 @@ export type CollectionSummary = Summary & { member_count: number; preview_games:
 export type CollectionList = List<CollectionSummary> & { total: number }
 export type TaxonomyGroup = EditorialLabel & { terms: EditorialLabel[] }
 export type Directory = List<Game> & { total: number; genre_options: EditorialLabel[]; taxonomy: TaxonomyGroup[] }
-export const directoryPageSize = 32
+export const directoryPageSize = 48
 export type Home = {
   recent: Game[]; upcoming: Game[]; released: Game[]; offers: Game[]; free: Game[]; trending: Game[]
   genres: EditorialLabel[]
-  resources: { name: string; url: string }[]
   collections: Summary[]
   news: (Pick<Summary, "public_id" | "slug" | "localizations"> & { gid: string; app_id: string; title: string; url: string; published_at: string;
     article_id?: string; author?: string; cover_url?: string; game_cover?: Game["cover"] })[]
@@ -86,10 +86,9 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
   if (raw.length > 6000 || /%(?![0-9A-Fa-f]{2})/.test(raw)) return null
   const out: Criteria = {}
   const allowed = kind === 'directory' ? ['q','genre','tag','store','system','phase','price','market','min_price','max_price','language','tags','tags_all','tags_exclude','rating',...dateFilters,'sort','after']
-    : kind === 'collections' ? ['q','sort','after'] : kind === 'members' ? ['view','after'] : []
+    : kind === 'collections' ? ['q','sort','after'] : kind === 'members' ? ['view','phase','after'] : []
   const seen = new Set<string>()
   for (const [key, value] of new URLSearchParams(businessQuery(raw))) {
-    if (kind === 'home' && key === 'ranking_market') continue
     if (kind === 'directory' && key === 'market' && !isMarket(value)) continue
     if (!allowed.includes(key) || seen.has(key) || /[\p{Cc}\uFFFD]/u.test(value)) return null
     seen.add(key)
@@ -125,7 +124,7 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
       if (!/^[A-Za-z0-9_-]{1,2048}$/.test(value)) return null
       out.after = value
     } else {
-      const choices = { store: stores, system: systems, phase: phases, price: prices, market: Object.keys(countries),
+      const choices = { store: stores, system: systems, phase: kind === 'members' ? timelinePhases : phases, price: prices, market: Object.keys(countries),
         sort: kind === 'collections' ? collectionSorts : sorts, view: ['editorial', 'timeline'] } as const
       if (!Object.prototype.hasOwnProperty.call(choices, key)) return null
       const name = key as keyof typeof choices
@@ -134,6 +133,7 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
       if (canonical) out[name] = canonical
     }
   }
+  if (kind === 'members' && out.view === 'editorial' && out.phase) return null
   const any = new Set([out.genre, out.tag, out.tags].flatMap(v => v?.split(',') ?? []))
   const terms = [...any, ...(out.tags_all?.split(',') ?? []), ...(out.tags_exclude?.split(',') ?? [])]
   if (terms.length > 92 || new Set(terms).size !== terms.length) return null

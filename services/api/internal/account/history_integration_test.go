@@ -17,7 +17,7 @@ func TestShareHistoryDeadlines(t *testing.T) {
 	ctx := t.Context()
 	q := dbgen.New(a.pool)
 	first := a.publish(t, "a", "")
-	const options = `"options":{"title":"Coast","download":"view","strip":true,"nsfw":false}`
+	const options = `"options":{"title":"Coast","download":"view","strip":true}`
 	create := func() intentResult {
 		return a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],%s}`, first.Image, options), 200, "")
 	}

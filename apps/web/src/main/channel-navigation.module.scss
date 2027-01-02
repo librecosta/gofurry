@@ -2,27 +2,30 @@
   background: var(--page-background);
 }
 
-.container { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); container-type: inline-size; }
-.actions { display: flex; flex: none; align-items: center; gap: var(--space-4); }
-.random { white-space: nowrap; }
+.container {
+  border-block-end: 1px solid var(--divider);
+  container-type: inline-size;
+}
 
 @mixin compact-channel-nav {
-  .container > nav {
-    --channel-nav-gap: var(--space-8);
-    min-inline-size: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
+  --channel-nav-gap: var(--space-8);
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 
-    a:focus-visible { outline-offset: -2px; }
-  }
+  a:focus-visible { outline-offset: -2px; }
 }
 
 @container (inline-size < 400px) {
-  @include compact-channel-nav;
+  .container > nav { @include compact-channel-nav; }
+}
+
+@container (400px <= inline-size < 520px) {
+  [data-channel='games'] .container > nav { @include compact-channel-nav; }
 }
 
 @supports not (container-type: inline-size) {
   @media (max-width: 480px) {
-    @include compact-channel-nav;
+    .container > nav { @include compact-channel-nav; }
   }
 }

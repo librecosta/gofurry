@@ -1,5 +1,12 @@
-.calendar { display: grid; gap: var(--space-24); padding-block: var(--space-24) var(--space-48); }
-.calendar > h1, .periodMonth > h3 { margin: 0; }
+.calendar {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+  padding-block: var(--space-16) var(--space-40);
+}
+.calendar > h1 { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.periodTitle > header, .selectedDay > header, .secondarySection > header, .periodMonth > h3 { margin: 0; }
 .toolbar, .period, .periodTitle, .periodActions, .dayTop, .eventFlags {
   display: flex;
   align-items: center;
@@ -10,7 +17,11 @@
 .periodActions { gap: var(--space-4); }
 .schedule, .secondarySection {
   display: grid;
-  gap: var(--space-16);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+}
+.secondarySection {
+  margin-block-start: var(--space-12);
   padding-block-start: var(--space-16);
   border-block-start: 1px solid var(--divider);
 }
@@ -19,7 +30,7 @@
 .calendarSkeleton { min-block-size: 420px; }
 .detailSkeleton { min-block-size: 120px; }
 
-.monthLayout { display: grid; gap: var(--page-column-gap); align-items: start; }
+.monthLayout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-24); align-items: start; }
 .monthGrid { display: grid; gap: var(--space-8); min-inline-size: 0; }
 .week { display: grid; gap: var(--space-4); min-inline-size: 0; }
 .weekdays, .days, .eventTracks {
@@ -109,17 +120,16 @@
 .eventTrigger[data-presentation='bar'] svg { flex: none; }
 .eventBarName { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .eventBarDate { margin-inline-start: auto; white-space: nowrap; font-size: var(--type-caption-size); }
-.selectedDay { display: grid; min-inline-size: 0; gap: var(--space-12); }
+.selectedDay { display: grid; grid-template-columns: minmax(0, 1fr); min-inline-size: 0; gap: var(--space-12); }
 .dayList, .cardGrid, .periodItems, .eventFacts { display: grid; margin: 0; padding: 0; list-style: none; }
 .dayList { gap: var(--space-16); }
 .dayList > li, .cardGrid > li { min-inline-size: 0; }
 .cardGrid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 192px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-20) var(--space-16);
 }
+.eventTrigger[data-presentation='card'] { display: grid; gap: var(--space-4); }
 .eventTrigger[data-presentation='card'], .eventTrigger[data-presentation='row'], .periodGame {
-  display: grid;
-  gap: var(--space-4);
   inline-size: 100%;
   min-inline-size: 0;
   background: transparent;
@@ -131,8 +141,7 @@
 .eventPlaceholder { aspect-ratio: 460 / 215; background: var(--event-fill); color: var(--event-ink); }
 .cancelled { color: var(--danger-text); }
 
-.periodGrid { display: grid; gap: var(--space-12); align-items: start; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.periodGrid[data-view='year'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.periodGrid { display: grid; gap: var(--space-16); align-items: start; grid-template-columns: minmax(0, 1fr); }
 .periodMonth {
   display: flex;
   flex-direction: column;
@@ -145,12 +154,25 @@
 }
 .periodMonth > p { margin: 0; }
 .periodMonth > button { align-self: start; margin-block-start: auto; }
-.periodItems { gap: var(--space-4); }
+.periodItems { gap: var(--space-8); }
+.periodCopy {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+  gap: 2px;
+  [lang] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--type-ui-weight-emphasis); }
+}
+.periodGame:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .eventTrigger[data-presentation='row'], .periodGame {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--type-ui-size);
   padding: var(--space-4) var(--space-8);
   border-inline-start: 2px solid var(--event-ink, var(--category-blue-text));
   border-radius: var(--radius-small);
   color: var(--text);
+  > [data-ratio] { inline-size: min(38%, 120px); border-radius: var(--radius-small); }
 }
 .eventTrigger[data-presentation='row'] { background: var(--event-fill); }
 .eventTrigger[data-presentation='row']:hover, .periodGame:hover { background: var(--surface-hover); }
@@ -163,27 +185,32 @@
 .eventFacts svg { flex: none; align-self: center; color: var(--text-secondary); }
 .eventDescription { margin: 0; padding-block-start: var(--space-12); border-block-start: 1px solid var(--divider); white-space: pre-line; }
 
-@media (min-width: 1024px) {
-  .monthLayout { grid-template-columns: minmax(0, 3fr) minmax(180px, 1fr); }
+@container (min-width: 460px) {
+  .cardGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (min-width: 1152px) {
+@container (min-width: 840px) {
+  .cardGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container (min-width: 620px) {
+  .periodGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 960px) {
+  .monthLayout { grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); }
+  .periodGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 1080px) {
   .dayList[data-dense='true'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 1023px) {
-  .dayList { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
-  .periodGrid[data-view='year'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (width < 960px) {
+  .dayList { grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); }
 }
-@media (max-width: 767px) {
-  .calendar { gap: var(--space-16); }
-  .dayList, .cardGrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr)); }
-  .periodGrid, .periodGrid[data-view='year'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (width < 700px) {
+  .monthLayout { gap: var(--space-16); }
   .day { block-size: 66px; padding: var(--space-4); }
+  .dayTop { gap: 2px; flex-wrap: wrap; font-size: var(--type-ui-size); }
   .dayPreview { display: none; }
   .dayMarks > [data-mark='game'] { display: inline-block; }
   .eventBarDate, .eventTrigger[data-presentation='bar']:not([data-cancelled]) > svg { display: none; }
   .eventTrigger[data-presentation='bar'] { padding-inline: var(--space-4); }
-}
-@media (max-width: 439px) {
-  .periodGrid[data-view='quarter'] { grid-template-columns: minmax(0, 1fr); }
   .periodMonth { padding: var(--space-12); }
 }

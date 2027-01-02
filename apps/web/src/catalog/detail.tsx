@@ -8,7 +8,6 @@ import type { Locale } from '../locale-path'
 import { readSiteDetail, type SiteDetail } from './detail-server'
 import { errorHead, pageTitle, publicSummary, websiteMetadata } from './metadata'
 import { entityPath, isPublicID } from './public-path'
-import styles from './detail.module.scss'
 
 export type CatalogParams = { language?: string; publicId: string; slug?: string }
 type DetailPage = PageContext & { state: 'published'; detail: SiteDetail; locale: Locale }
@@ -25,7 +24,13 @@ export async function loadSiteDetail(params: CatalogParams, pathname: string, se
   if (result.state === 'unavailable') return { state: 'unavailable', locale }
   const { detail } = result
   const path = entityPath('sites', publicId, detail.slug, locale)
-  if (pathname !== path) throw redirect({ href: withCampaign(path, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+  if (pathname !== path) {
+    const params = new URLSearchParams(search)
+    const review = params.get('review') ?? ''
+    const target = isPublicID(review) ? path + '?review=' + review
+      : params.get('tab') === 'reviews' ? path + '#reviews' : path
+    throw redirect({ href: withCampaign(target, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+  }
   return { ...result, locale }
 }
 
@@ -56,8 +61,4 @@ export function detailHead(data: DetailPageData | undefined) {
     entity: { '@type': 'WebSite', name, url: official },
     breadcrumbs: [...siteBreadcrumbs(locale, category), { label: name, href: url }],
   })
-}
-
-export function MissingDetail() {
-  return <section className={styles.detail}><h1>404</h1><p lang="zh">找不到此页面。</p><p lang="en">This page was not found.</p></section>
 }

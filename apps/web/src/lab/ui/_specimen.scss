@@ -1,0 +1,9 @@
+// Surrounding test surface only. Components keep their own interaction states.
+@mixin stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-24);
+  padding: clamp(var(--space-12), 2.5vw, var(--space-24));
+  border-radius: var(--radius-large);
+  background: var(--page-background);
+}

@@ -7,8 +7,35 @@
 .content {
   flex: 1;
   min-inline-size: 0;
-  padding-block-start: var(--page-section-gap);
-  &[data-channel='home'] { padding-block-start: 0; }
+  &[data-centered] {
+    display: flex;
+    ~ footer { margin-block-start: 0; }
+  }
+}
+
+.shell > [data-centered], .shell[data-workspace] {
+  background: var(--surface-hover);
+  background: var(--page-surround);
+}
+
+.shell > [data-centered] > div {
+  background: var(--page-background);
+}
+
+.compactPage {
+  display: flex;
+  flex-direction: column;
+  padding-block-start: var(--space-16);
+}
+
+.missing {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-block-size: 100%;
+  padding-block: var(--space-32);
+  gap: var(--space-12);
+  h1, p { margin: 0; }
 }
 
 .shell[data-workspace] {
@@ -20,8 +47,6 @@
   min-block-size: 0;
   block-size: var(--viewport-height);
   block-size: 100dvh;
-  background: var(--surface-hover);
-  background: color-mix(in srgb, var(--page-background) 30%, var(--chart-grid));
   > header {
     flex: none;
     z-index: 2;
@@ -30,6 +55,6 @@
   .content {
     min-block-size: 0;
     padding: 0;
-    > div { height: 100%; width: min(100%, 1200px); }
+    > div { height: 100%; }
   }
 }

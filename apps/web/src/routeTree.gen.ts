@@ -43,6 +43,7 @@ import { Route as Char123LanguageChar125ArticlesSlugRouteImport } from './routes
 import { Route as Char123LanguageChar125GamesIndexRouteImport } from './routes/{-$language}.games.index'
 import { Route as Char123LanguageChar125GamesCalendarRouteImport } from './routes/{-$language}.games.calendar'
 import { Route as Char123LanguageChar125GamesDirectoryRouteImport } from './routes/{-$language}.games.directory'
+import { Route as Char123LanguageChar125GamesRankingsRouteImport } from './routes/{-$language}.games.rankings'
 import { Route as Char123LanguageChar125MessagesIndexRouteImport } from './routes/{-$language}.messages.index'
 import { Route as Char123LanguageChar125MessagesIdRouteImport } from './routes/{-$language}.messages.$id'
 import { Route as Char123LanguageChar125NotificationsIndexRouteImport } from './routes/{-$language}.notifications.index'
@@ -54,7 +55,6 @@ import { Route as Char123LanguageChar125UsersUidRouteImport } from './routes/{-$
 import { Route as ApiV1AdvertisingInteractionsRouteImport } from './routes/api.v1.advertising.interactions'
 import { Route as ApiV1GamesCollectionsRouteImport } from './routes/api.v1.games.collections'
 import { Route as ApiV1GamesDirectoryRouteImport } from './routes/api.v1.games.directory'
-import { Route as ApiV1GamesRandomRouteImport } from './routes/api.v1.games.random'
 import { Route as ApiV1PreferencesContentRouteImport } from './routes/api.v1.preferences.content'
 import { Route as ApiV1SitesDirectoryRouteImport } from './routes/api.v1.sites.directory'
 import { Route as ApiV1SitesRandomRouteImport } from './routes/api.v1.sites.random'
@@ -268,6 +268,12 @@ const Char123LanguageChar125GamesDirectoryRoute =
     path: '/{-$language}/games/directory',
     getParentRoute: () => rootRouteImport,
   } as any)
+const Char123LanguageChar125GamesRankingsRoute =
+  Char123LanguageChar125GamesRankingsRouteImport.update({
+    id: '/{-$language}/games/rankings',
+    path: '/{-$language}/games/rankings',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const Char123LanguageChar125MessagesIndexRoute =
   Char123LanguageChar125MessagesIndexRouteImport.update({
     id: '/{-$language}/messages/',
@@ -330,11 +336,6 @@ const ApiV1GamesCollectionsRoute = ApiV1GamesCollectionsRouteImport.update({
 const ApiV1GamesDirectoryRoute = ApiV1GamesDirectoryRouteImport.update({
   id: '/api/v1/games/directory',
   path: '/api/v1/games/directory',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiV1GamesRandomRoute = ApiV1GamesRandomRouteImport.update({
-  id: '/api/v1/games/random',
-  path: '/api/v1/games/random',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiV1PreferencesContentRoute = ApiV1PreferencesContentRouteImport.update({
@@ -494,6 +495,7 @@ export interface FileRoutesByFullPath {
   '/{-$language}/articles/$slug': typeof Char123LanguageChar125ArticlesSlugRoute
   '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
+  '/{-$language}/games/rankings': typeof Char123LanguageChar125GamesRankingsRoute
   '/{-$language}/messages/$id': typeof Char123LanguageChar125MessagesIdRoute
   '/{-$language}/notifications/$id': typeof Char123LanguageChar125NotificationsIdRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
@@ -509,7 +511,6 @@ export interface FileRoutesByFullPath {
   '/api/v1/advertising/interactions': typeof ApiV1AdvertisingInteractionsRoute
   '/api/v1/games/collections': typeof ApiV1GamesCollectionsRoute
   '/api/v1/games/directory': typeof ApiV1GamesDirectoryRoute
-  '/api/v1/games/random': typeof ApiV1GamesRandomRoute
   '/api/v1/preferences/content': typeof ApiV1PreferencesContentRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
@@ -562,6 +563,7 @@ export interface FileRoutesByTo {
   '/{-$language}/articles/$slug': typeof Char123LanguageChar125ArticlesSlugRoute
   '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
+  '/{-$language}/games/rankings': typeof Char123LanguageChar125GamesRankingsRoute
   '/{-$language}/messages/$id': typeof Char123LanguageChar125MessagesIdRoute
   '/{-$language}/notifications/$id': typeof Char123LanguageChar125NotificationsIdRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
@@ -577,7 +579,6 @@ export interface FileRoutesByTo {
   '/api/v1/advertising/interactions': typeof ApiV1AdvertisingInteractionsRoute
   '/api/v1/games/collections': typeof ApiV1GamesCollectionsRoute
   '/api/v1/games/directory': typeof ApiV1GamesDirectoryRoute
-  '/api/v1/games/random': typeof ApiV1GamesRandomRoute
   '/api/v1/preferences/content': typeof ApiV1PreferencesContentRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
@@ -633,6 +634,7 @@ export interface FileRoutesById {
   '/{-$language}/articles/$slug': typeof Char123LanguageChar125ArticlesSlugRoute
   '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
+  '/{-$language}/games/rankings': typeof Char123LanguageChar125GamesRankingsRoute
   '/{-$language}/messages/$id': typeof Char123LanguageChar125MessagesIdRoute
   '/{-$language}/notifications/$id': typeof Char123LanguageChar125NotificationsIdRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
@@ -648,7 +650,6 @@ export interface FileRoutesById {
   '/api/v1/advertising/interactions': typeof ApiV1AdvertisingInteractionsRoute
   '/api/v1/games/collections': typeof ApiV1GamesCollectionsRoute
   '/api/v1/games/directory': typeof ApiV1GamesDirectoryRoute
-  '/api/v1/games/random': typeof ApiV1GamesRandomRoute
   '/api/v1/preferences/content': typeof ApiV1PreferencesContentRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
@@ -705,6 +706,7 @@ export interface FileRouteTypes {
     | '/{-$language}/articles/$slug'
     | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
+    | '/{-$language}/games/rankings'
     | '/{-$language}/messages/$id'
     | '/{-$language}/notifications/$id'
     | '/{-$language}/sites/directory'
@@ -720,7 +722,6 @@ export interface FileRouteTypes {
     | '/api/v1/advertising/interactions'
     | '/api/v1/games/collections'
     | '/api/v1/games/directory'
-    | '/api/v1/games/random'
     | '/api/v1/preferences/content'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
@@ -773,6 +774,7 @@ export interface FileRouteTypes {
     | '/{-$language}/articles/$slug'
     | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
+    | '/{-$language}/games/rankings'
     | '/{-$language}/messages/$id'
     | '/{-$language}/notifications/$id'
     | '/{-$language}/sites/directory'
@@ -788,7 +790,6 @@ export interface FileRouteTypes {
     | '/api/v1/advertising/interactions'
     | '/api/v1/games/collections'
     | '/api/v1/games/directory'
-    | '/api/v1/games/random'
     | '/api/v1/preferences/content'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
@@ -843,6 +844,7 @@ export interface FileRouteTypes {
     | '/{-$language}/articles/$slug'
     | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
+    | '/{-$language}/games/rankings'
     | '/{-$language}/messages/$id'
     | '/{-$language}/notifications/$id'
     | '/{-$language}/sites/directory'
@@ -858,7 +860,6 @@ export interface FileRouteTypes {
     | '/api/v1/advertising/interactions'
     | '/api/v1/games/collections'
     | '/api/v1/games/directory'
-    | '/api/v1/games/random'
     | '/api/v1/preferences/content'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
@@ -908,6 +909,7 @@ export interface RootRouteChildren {
   Char123LanguageChar125ArticlesSlugRoute: typeof Char123LanguageChar125ArticlesSlugRoute
   Char123LanguageChar125GamesCalendarRoute: typeof Char123LanguageChar125GamesCalendarRoute
   Char123LanguageChar125GamesDirectoryRoute: typeof Char123LanguageChar125GamesDirectoryRoute
+  Char123LanguageChar125GamesRankingsRoute: typeof Char123LanguageChar125GamesRankingsRoute
   Char123LanguageChar125MessagesIdRoute: typeof Char123LanguageChar125MessagesIdRoute
   Char123LanguageChar125NotificationsIdRoute: typeof Char123LanguageChar125NotificationsIdRoute
   Char123LanguageChar125SitesDirectoryRoute: typeof Char123LanguageChar125SitesDirectoryRoute
@@ -920,7 +922,6 @@ export interface RootRouteChildren {
   Char123LanguageChar125SupportIndexRoute: typeof Char123LanguageChar125SupportIndexRoute
   ApiV1GamesCollectionsRoute: typeof ApiV1GamesCollectionsRoute
   ApiV1GamesDirectoryRoute: typeof ApiV1GamesDirectoryRoute
-  ApiV1GamesRandomRoute: typeof ApiV1GamesRandomRoute
   ApiV1PreferencesContentRoute: typeof ApiV1PreferencesContentRoute
   ApiV1SitesDirectoryRoute: typeof ApiV1SitesDirectoryRoute
   ApiV1SitesRandomRoute: typeof ApiV1SitesRandomRoute
@@ -1181,6 +1182,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char123LanguageChar125GamesDirectoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/{-$language}/games/rankings': {
+      id: '/{-$language}/games/rankings'
+      path: '/{-$language}/games/rankings'
+      fullPath: '/{-$language}/games/rankings'
+      preLoaderRoute: typeof Char123LanguageChar125GamesRankingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/{-$language}/messages/': {
       id: '/{-$language}/messages/'
       path: '/{-$language}/messages'
@@ -1256,13 +1264,6 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/games/directory'
       fullPath: '/api/v1/games/directory'
       preLoaderRoute: typeof ApiV1GamesDirectoryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/games/random': {
-      id: '/api/v1/games/random'
-      path: '/api/v1/games/random'
-      fullPath: '/api/v1/games/random'
-      preLoaderRoute: typeof ApiV1GamesRandomRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/preferences/content': {
@@ -1537,6 +1538,8 @@ const rootRouteChildren: RootRouteChildren = {
     Char123LanguageChar125GamesCalendarRoute,
   Char123LanguageChar125GamesDirectoryRoute:
     Char123LanguageChar125GamesDirectoryRoute,
+  Char123LanguageChar125GamesRankingsRoute:
+    Char123LanguageChar125GamesRankingsRoute,
   Char123LanguageChar125MessagesIdRoute: Char123LanguageChar125MessagesIdRoute,
   Char123LanguageChar125NotificationsIdRoute:
     Char123LanguageChar125NotificationsIdRoute,
@@ -1555,7 +1558,6 @@ const rootRouteChildren: RootRouteChildren = {
     Char123LanguageChar125SupportIndexRoute,
   ApiV1GamesCollectionsRoute: ApiV1GamesCollectionsRoute,
   ApiV1GamesDirectoryRoute: ApiV1GamesDirectoryRoute,
-  ApiV1GamesRandomRoute: ApiV1GamesRandomRoute,
   ApiV1PreferencesContentRoute: ApiV1PreferencesContentRoute,
   ApiV1SitesDirectoryRoute: ApiV1SitesDirectoryRoute,
   ApiV1SitesRandomRoute: ApiV1SitesRandomRoute,

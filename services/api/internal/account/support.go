@@ -197,7 +197,7 @@ func (s *Service) ticketPayload(in ticketInput) ([]byte, error) {
 			in.Body = in.Title
 		}
 		return json.Marshal(fiber.Map{"kind": in.Kind, "action": in.Action, "token": in.Token, "title": in.Title, "category": in.Category, "body": in.Body, "files": in.Files,
-			"link": raw.Link, "version": raw.Version, "pinned": raw.Pinned, "item": raw.Item, "adult": raw.Adult})
+			"link": raw.Link, "version": raw.Version})
 	case "appeal":
 		if in.Decision == nil || strings.TrimSpace(in.Body) == "" {
 			return nil, fiber.ErrBadRequest

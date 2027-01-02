@@ -17,7 +17,7 @@ export async function readCatalogAPI(url: URL, signal: AbortSignal) {
   const visitor = catalogRequestVisitor(getRequest())
   headers.set('Authorization', `Bearer ${token}`)
   if (visitor) headers.set('X-GoFurry-Read-Client', visitor)
-  if (/^\/api\/v1\/(?:homepage\/editorial|games\/(?:discovery|directory|collections\/[^/]+|showcase|random))$/.test(url.pathname)) {
+  if (/^\/api\/v1\/(?:homepage\/editorial|games\/(?:discovery|rankings|directory|collections\/[^/]+|showcase))$/.test(url.pathname)) {
     const locale = url.searchParams.get('locale') === 'zh' ? 'zh' : 'en'
     const markets = priceMarkets(locale, storeRegion(getCookie(regionCookie)), url.searchParams.get('market') ?? undefined)
     url.searchParams.set('regions', markets.join(','))

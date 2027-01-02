@@ -77,7 +77,5 @@
 .description { display: block; color: var(--text-muted); font-size: var(--type-metadata-size); }
 
 @media (max-width: 767.98px) {
-  .columns { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); }
-  .categories { padding-block-end: var(--space-8); border-block-end: 1px solid var(--divider); &::after { display: none; } }
-  .links:not([hidden]) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .menu { display: none; }
 }

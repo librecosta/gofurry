@@ -81,3 +81,25 @@
   min-block-size: 112px;
   color: var(--text-secondary);
 }
+
+.brandLoader {
+  display: grid;
+  inline-size: 68px;
+  aspect-ratio: 1;
+  pointer-events: none;
+  &::before, &::after {
+    content: '';
+    grid-area: 1 / 1;
+  }
+  &::before {
+    background: var(--brand-orange);
+    mask: url('/brand/gofurry-symbol.svg') center / 60% auto no-repeat;
+  }
+  &::after {
+    border: 2px solid var(--brand-orange);
+    border-inline-start-color: transparent;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    @media (prefers-reduced-motion: reduce) { animation: none; }
+  }
+}

@@ -1,5 +1,5 @@
 .sheet {
-  padding-block-start: var(--space-20);
+  padding-block: var(--space-16) var(--space-40);
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -14,15 +14,13 @@
 }
 .cover {
   display: grid;
-  place-content: center;
-  justify-items: center;
+  place-items: center;
   inline-size: 80px;
-  block-size: 76px;
+  aspect-ratio: 1;
   border-radius: var(--radius-large);
   background: var(--primary);
   color: var(--primary-foreground);
-  span { font-size: 11px; line-height: 1.4; text-transform: uppercase; letter-spacing: .06em; }
-  strong { font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
+  strong { font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
 }
 .identity {
   display: grid;
@@ -31,12 +29,7 @@
   > p { margin: 0; }
   > p:first-of-type { color: var(--text-secondary); }
 }
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin-block-start: var(--space-8);
-}
+.back { margin-block-start: var(--space-8); }
 .columns {
   display: grid;
   align-items: start;
@@ -48,6 +41,8 @@
 .body {
   grid-area: body;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
   gap: var(--page-section-gap);
   > section { min-inline-size: 0; }
 }
@@ -276,8 +271,8 @@
 }
 @media (max-width: 767.98px) {
   .header { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-12); }
-  .cover { inline-size: 64px; block-size: 64px; strong { font-size: 24px; } }
-  .back { grid-column: 2; margin-block-start: 0; }
+  .cover { inline-size: 64px; strong { font-size: 20px; } }
+  .back { grid-column: 2; justify-self: start; margin-block-start: 0; }
   .metrics { gap: var(--space-8); }
   .coverageLists, .evidenceFacts { grid-template-columns: 1fr; }
   .evidenceFacts + .evidenceFacts { border-block-start: 1px solid var(--divider); padding-block-start: var(--space-12); }

@@ -11,9 +11,10 @@ end and have not been cancelled.
 `kind` supports `all`, `games` and `events`. `locale` supports `zh` and `en`
 and defaults to English. The response returns `from`,
 `until`, `as_of`, `dated_games`, `windowed_games` and `events`.
-The quarter and year pages request `view=overview` to omit covers for
-exact-date text rows. Exact-date counts and ordering, windowed game cards
-and event detail are unchanged.
+All three calendar views use the default response with covers. Quarter and
+year show up to six and three entries per month respectively, including events.
+The Web loader strips excess exact-date covers per month before serialization.
+The optional API projection `view=overview` still omits exact-date covers.
 
 Each game uses the authority selected by `game_channel_facts`, including
 any confirmed Early Access label. It appears at most once per response.

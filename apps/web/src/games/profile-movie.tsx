@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
+import { useHydrated } from '@tanstack/react-router'
+import { Button } from '../main/ui/actions'
+import { BrandLoader } from '../main/ui/feedback'
+import { ImageControls, MovieControls, type Cinema } from '../main/ui/media-controls'
+import { SeekFrame } from './seek-frame'
 import type { Locale } from '../locale-path'
 import { profileCopy } from './profile-copy'
 import type { PublicGameMovie, SteamMovieSources } from './profile-data'
-import { editorialMovieID, officialMediaURL, publishedMediaURL } from './published-media'
+import { movieStream } from './movie-stream'
+import { editorialMovieID } from './published-media'
 import styles from './profile.module.scss'
 
 const files = [
@@ -10,16 +16,17 @@ const files = [
   ['webm_max', 'video/webm'], ['webm_480', 'video/webm'],
 ] as const satisfies readonly (readonly [keyof SteamMovieSources, string])[]
 const hlsMime = 'application/vnd.apple.mpegurl'
-const loadPolicy = {
-  default: { maxTimeToFirstByteMs: 6500, maxLoadTimeMs: 12000, timeoutRetry: null, errorRetry: null },
-}
 
 type Failure = 'videoNetwork' | 'videoDecode' | 'videoUnsupported' | 'videoManifest'
 type State = 'loading' | 'ready' | Failure | 'videoDash' | 'videoNoSource'
 
-export function PublishedMoviePlayer({ movie, label, locale }: { movie: PublicGameMovie; label: string; locale: Locale }) {
+export function PublishedMoviePlayer({ movie, label, locale, cinema }: {
+  movie: PublicGameMovie; label: string; locale: Locale; cinema: Cinema
+}) {
+  const hydrated = useHydrated()
   const video = useRef<HTMLVideoElement>(null)
   const [status, setStatus] = useState<State>('loading')
+  const [retry, setRetry] = useState(0)
   const m = profileCopy[locale]
 
   useEffect(() => {
@@ -45,6 +52,7 @@ export function PublishedMoviePlayer({ movie, label, locale }: { movie: PublicGa
     function release() {
       clearTimer()
       element.onerror = element.oncanplay = element.onwaiting = element.onplaying = element.onpause = null
+      element.onloadedmetadata = element.onseeking = element.onseeked = element.onplay = null
       element.pause()
       player?.destroy()
       player = undefined
@@ -73,9 +81,24 @@ export function PublishedMoviePlayer({ movie, label, locale }: { movie: PublicGa
 
       setStatus('loading')
       watch(option.mode === 'file' ? 'videoNetwork' : 'videoManifest')
-      element.oncanplay = () => { if (active()) { clearTimer(); setStatus('ready') } }
-      element.onplaying = element.onpause = clearTimer
-      element.onwaiting = () => { if (!element.paused && active()) watch('videoNetwork') }
+      function ready() {
+        if (!active()) return
+        clearTimer()
+        setStatus('ready')
+      }
+      function buffering() {
+        if (!active() || element.paused || element.seeking || element.ended) return
+        setStatus('loading')
+        watch('videoNetwork')
+      }
+      // With metadata preloading the paused poster can be ready long before canplay.
+      element.onloadedmetadata = () => { if (element.paused) ready() }
+      element.oncanplay = element.onplaying = element.onpause = element.onseeking = ready
+      element.onwaiting = buffering
+      element.onplay = element.onseeked = () => {
+        if (element.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) buffering()
+        else ready()
+      }
       element.onerror = () => advance(element.error?.code === 3 ? 'videoDecode' :
         option.mode === 'native-hls' ? 'videoManifest' : 'videoNetwork')
 
@@ -84,28 +107,11 @@ export function PublishedMoviePlayer({ movie, label, locale }: { movie: PublicGa
         return
       }
       try {
-        const { default: Hls, FetchLoader } = await import('hls.js/light')
+        const module = await import('hls.js/light')
+        const Hls = module.default
         if (!active()) return
         if (!Hls.isSupported()) { advance('videoUnsupported'); return }
-        const instance = new Hls({
-          enableWorker: false,
-          loader: FetchLoader,
-          fetchSetup: async (context, init: RequestInit) => {
-            const allowed = editorialMovieID(movie.movie_id)
-              ? officialMediaURL(context.url) && new URL(context.url).origin === new URL(option.url).origin
-              : publishedMediaURL(context.url, 'stream')
-            if (!allowed) throw new Error('Invalid stream URL')
-            // Keep loader-owned abort signals and Range headers for fMP4.
-            return new Request(context.url, { ...init, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' })
-          },
-          manifestLoadPolicy: loadPolicy,
-          playlistLoadPolicy: loadPolicy,
-          fragLoadPolicy: loadPolicy,
-          keyLoadPolicy: loadPolicy,
-          maxBufferLength: 15,
-          maxMaxBufferLength: 30,
-          backBufferLength: 15,
-        })
+        const instance = movieStream(module, movie, option.url)
         player = instance
         instance.on(Hls.Events.MEDIA_ATTACHED, () => { if (active()) instance.loadSource(option.url) })
         instance.on(Hls.Events.ERROR, (_, error) => {
@@ -121,14 +127,22 @@ export function PublishedMoviePlayer({ movie, label, locale }: { movie: PublicGa
 
     void attempt(0)
     return () => { disposed = true; release() }
-  }, [movie])
+  }, [movie, retry])
 
   const failed = status !== 'ready' && status !== 'loading'
   return <div className={styles.movie}>
-    <video ref={video} aria-label={label} controls playsInline preload="metadata" crossOrigin={editorialMovieID(movie.movie_id) ? undefined : 'anonymous'}
+    <video ref={video} aria-label={label} playsInline preload="metadata" crossOrigin={editorialMovieID(movie.movie_id) ? undefined : 'anonymous'}
       poster={movie.thumbnail_url} hidden={failed} />
+    {!failed && hydrated && <MovieControls video={video} locale={locale} cinema={cinema}
+      preview={(source, seconds) => <SeekFrame source={source} movie={movie} seconds={seconds} />} />}
+    {failed && hydrated && <ImageControls locale={locale} cinema={cinema} />}
     {failed && movie.thumbnail_url && <img src={movie.thumbnail_url} alt={label}
       decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
-    {status !== 'ready' && <p role="status" className={styles.movieStatus}>{m[status]}</p>}
+    {status === 'loading' && <BrandLoader label={m.loading} className={styles.mediaLoader} />}
+    {failed && <div className={styles.mediaFailed}>
+      <span role="status">{m[status]}</span>
+      {status !== 'videoDash' && status !== 'videoNoSource' && status !== 'videoUnsupported' &&
+        <Button type="button" variant="secondary" size="compact" onClick={() => setRetry(value => value + 1)}>{m.retry}</Button>}
+    </div>}
   </div>
 }

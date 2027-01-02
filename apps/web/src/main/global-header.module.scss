@@ -11,8 +11,9 @@
   background: var(--masthead-background);
 }
 
-.row {
+.header .row {
   --header-logo-width: 128px;
+  padding-inline: max(6px, env(safe-area-inset-left)) max(var(--space-12), env(safe-area-inset-right));
   display: grid;
   grid-template-columns: var(--header-logo-width) minmax(0, 1fr) auto;
   grid-template-areas: 'brand navigation actions';
@@ -74,23 +75,6 @@
   }
 }
 
-.ecosystemToggle {
-  display: none;
-  place-items: center;
-  inline-size: var(--space-24);
-  min-block-size: var(--control-compact);
-  margin-inline-start: var(--space-4);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-medium);
-  color: inherit;
-  background: transparent;
-  cursor: pointer;
-  &:hover { background: var(--masthead-hover); }
-  &:is(:active, [aria-expanded='true']) { background: var(--masthead-selected); }
-  &[aria-expanded='true'] svg { transform: rotate(180deg); }
-}
-
 .actions {
   grid-area: actions;
   display: flex;
@@ -144,7 +128,8 @@
 }
 
 @media (max-width: 767.98px) {
-  .row {
+  .header .row {
+    padding-inline-end: max(var(--space-16), env(safe-area-inset-right));
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: var(--page-header-height) var(--control-default);
     grid-template-areas: 'brand actions' 'navigation navigation';
@@ -152,10 +137,7 @@
   }
 
   .navigation, .actions { margin-inline-start: 0; }
-  .ecosystemToggle { display: grid; inline-size: var(--space-32); }
-
-  .start { padding: 0; }
-  .startLabel { display: none; }
+  .start { display: none; }
 }
 
 .avatar {

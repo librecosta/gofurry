@@ -83,9 +83,9 @@ func (q *Queries) ApplyShareStats(ctx context.Context, payload []byte) (int64, e
 }
 
 const attachImport = `-- name: AttachImport :execrows
-INSERT INTO share_imports(intent,link,version,item,pinned,adult)
- SELECT $1::uuid,$2::uuid,$3::bigint,$4::uuid,$5::uuid,$6::boolean
- WHERE share_import_valid($2,$3,$4,$5,$6)
+INSERT INTO share_imports(intent,link,version,item,pinned)
+ SELECT $1::uuid,$2::uuid,$3::bigint,$4::uuid,$5::uuid
+ WHERE share_import_valid($2,$3,$4,$5)
 `
 
 type AttachImportParams struct {
@@ -94,7 +94,6 @@ type AttachImportParams struct {
 	Revision int64     `json:"revision"`
 	Item     uuid.UUID `json:"item"`
 	Pinned   uuid.UUID `json:"pinned"`
-	Adult    bool      `json:"adult"`
 }
 
 func (q *Queries) AttachImport(ctx context.Context, arg AttachImportParams) (int64, error) {
@@ -104,7 +103,6 @@ func (q *Queries) AttachImport(ctx context.Context, arg AttachImportParams) (int
 		arg.Revision,
 		arg.Item,
 		arg.Pinned,
-		arg.Adult,
 	)
 	if err != nil {
 		return 0, err
@@ -166,7 +164,7 @@ func (q *Queries) GallerySharedImages(ctx context.Context, arg GallerySharedImag
 }
 
 const importValid = `-- name: ImportValid :one
-SELECT NOT EXISTS(SELECT FROM share_imports WHERE intent=$1 AND NOT share_import_valid(link,version,item,pinned,adult)) AS valid
+SELECT NOT EXISTS(SELECT FROM share_imports WHERE intent=$1 AND NOT share_import_valid(link,version,item,pinned)) AS valid
 `
 
 func (q *Queries) ImportValid(ctx context.Context, intent uuid.UUID) (bool, error) {
@@ -248,14 +246,13 @@ SELECT id,owner,version,coalesce(password_hash,'')::text AS secret,
    SELECT FROM account_lifecycle WHERE id=s.owner AND state='active' AND close_at IS NULL)
    THEN 'restricted' ELSE phase END::text AS phase,expires,
  CASE WHEN password_hash IS NULL AND (NOT s.sync OR share_synced(s))
-   THEN coalesce(share_projection(s,$1::boolean,$2::text,
-     $3::integer,$4::uuid,$5::text),'null'::jsonb)
+   THEN coalesce(share_projection(s,$1::text,
+     $2::integer,$3::uuid,$4::text),'null'::jsonb)
  END::jsonb AS projection
-FROM gallery_shares s WHERE slug=$6::text
+FROM gallery_shares s WHERE slug=$5::text
 `
 
 type ShareGateParams struct {
-	Adult     bool       `json:"adult"`
 	Operation string     `json:"operation"`
 	Idx       int32      `json:"idx"`
 	Asset     *uuid.UUID `json:"asset"`
@@ -278,7 +275,6 @@ type ShareGateRow struct {
 // step only after the Go gate succeeds.
 func (q *Queries) ShareGate(ctx context.Context, arg ShareGateParams) (ShareGateRow, error) {
 	row := q.db.QueryRow(ctx, shareGate,
-		arg.Adult,
 		arg.Operation,
 		arg.Idx,
 		arg.Asset,
@@ -302,11 +298,9 @@ const shareGrantCurrent = `-- name: ShareGrantCurrent :one
 SELECT EXISTS (
  SELECT FROM gallery_shares s WHERE s.id=$1::uuid AND s.version=$2::bigint
  AND share_available(s) AND (NOT s.sync OR share_synced(s))
- AND ($3::boolean OR NOT (s.nsfw OR EXISTS(
-   SELECT FROM share_members(s.id) WHERE adult AND NOT hidden)))
- AND cardinality($4::uuid[]) = (
+ AND cardinality($3::uuid[]) = (
    SELECT count(*) FROM share_items m JOIN gallery_images i ON i.id=m.image AND i.content_id=m.pinned
-   WHERE m.link=s.id AND m.alias=ANY($4::uuid[]) AND m.present AND NOT m.blocked
+   WHERE m.link=s.id AND m.alias=ANY($3::uuid[]) AND m.present AND NOT m.blocked
    AND i.trash_id IS NULL AND i.pending_since IS NULL AND NOT EXISTS(
      SELECT FROM share_current d WHERE d.owner=s.owner AND d.scope='content' AND d.digest=i.original_sha256))
 ) AS valid
@@ -315,33 +309,26 @@ SELECT EXISTS (
 type ShareGrantCurrentParams struct {
 	Link     uuid.UUID   `json:"link"`
 	Revision int64       `json:"revision"`
-	Consent  bool        `json:"consent"`
 	Aliases  []uuid.UUID `json:"aliases"`
 }
 
 // Revalidate at delivery, after signing or loading any local media. Alias
 // rotation on confirmation prevents a replacement inheriting an older grant.
 func (q *Queries) ShareGrantCurrent(ctx context.Context, arg ShareGrantCurrentParams) (bool, error) {
-	row := q.db.QueryRow(ctx, shareGrantCurrent,
-		arg.Link,
-		arg.Revision,
-		arg.Consent,
-		arg.Aliases,
-	)
+	row := q.db.QueryRow(ctx, shareGrantCurrent, arg.Link, arg.Revision, arg.Aliases)
 	var valid bool
 	err := row.Scan(&valid)
 	return valid, err
 }
 
 const shareVisit = `-- name: ShareVisit :one
-SELECT share_visit($1::text,$2::bigint,$3::boolean,$4::text,
- $5::integer,$6::uuid,$7::text)::jsonb AS result
+SELECT share_visit($1::text,$2::bigint,$3::text,
+ $4::integer,$5::uuid,$6::text)::jsonb AS result
 `
 
 type ShareVisitParams struct {
 	Slug      string     `json:"slug"`
 	Revision  int64      `json:"revision"`
-	Adult     bool       `json:"adult"`
 	Operation string     `json:"operation"`
 	Idx       int32      `json:"idx"`
 	Asset     *uuid.UUID `json:"asset"`
@@ -352,7 +339,6 @@ func (q *Queries) ShareVisit(ctx context.Context, arg ShareVisitParams) ([]byte,
 	row := q.db.QueryRow(ctx, shareVisit,
 		arg.Slug,
 		arg.Revision,
-		arg.Adult,
 		arg.Operation,
 		arg.Idx,
 		arg.Asset,

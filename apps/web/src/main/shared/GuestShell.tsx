@@ -1,4 +1,3 @@
-import { CookieNotice } from '../../cookie-notice'
 import { SunIcon } from '@phosphor-icons/react/dist/ssr/Sun'
 import { MoonIcon } from '@phosphor-icons/react/dist/ssr/Moon'
 import { EyeIcon } from '@phosphor-icons/react/dist/ssr/Eye'
@@ -8,7 +7,6 @@ import { ClockIcon } from '@phosphor-icons/react/dist/ssr/Clock'
 import { PauseCircleIcon } from '@phosphor-icons/react/dist/ssr/PauseCircle'
 import { LinkBreakIcon } from '@phosphor-icons/react/dist/ssr/LinkBreak'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/ssr/WarningCircle'
-import { ShieldCheckIcon } from '@phosphor-icons/react/dist/ssr/ShieldCheck'
 import '@gofurry/account/notifications.css'
 import { useState, useRef } from 'react'
 import { write } from '@gofurry/account/client'
@@ -19,8 +17,6 @@ import { usePreferences } from '../../preferences'
 import { Button, IconButton } from '../ui/actions'
 import { TextField } from '../ui/fields'
 import { Spinner } from '../ui/feedback'
-import ContentUnlockDialog from '../content-confirmation'
-import { mainContentEndpoint } from '../../content-preference'
 import { label, stateKey } from './access'
 import surface from '../ui/overlays.module.scss'
 import css from '../Shared.module.scss'
@@ -127,9 +123,6 @@ export function GuestBar({ slug, z, language }: { slug: string; z: boolean; lang
           </Button>
         )}
       </header>
-      <div className={css.notice}>
-        <CookieNotice locale={locale} product="main" />
-      </div>
       {error && <p role="alert">{label(z, 'error')}</p>}
     </>
   )
@@ -155,9 +148,7 @@ export function AccessState({
   submit: (password?: string) => void
 }) {
   const [pass, set] = useState(''),
-    [visible, reveal] = useState(false),
-    [confirm, ask] = useState(false)
-  const focus = useRef<HTMLButtonElement>(null)
+    [visible, reveal] = useState(false)
   const code = gate || error
   if (!code)
     return (
@@ -172,11 +163,9 @@ export function AccessState({
       ? PauseCircleIcon
       : gate === 'expired'
         ? ClockIcon
-        : gate === 'adult'
-          ? ShieldCheckIcon
-          : gate
-            ? LinkBreakIcon
-            : WarningCircleIcon
+        : gate
+          ? LinkBreakIcon
+          : WarningCircleIcon
   const toggle = visible ? (z ? '隐藏密码' : 'Hide password') : z ? '显示密码' : 'Show password'
   return (
     <section className={css.gate}>
@@ -212,30 +201,6 @@ export function AccessState({
               {z ? '访问分享' : 'Continue'}
             </Button>
           </form>
-        ) : gate === 'adult' ? (
-          <>
-            <Button ref={focus} onClick={() => ask(true)}>
-              {z ? '确认访问' : 'Confirm access'}
-            </Button>
-            {confirm && (
-              <ContentUnlockDialog
-                locale={z ? 'zh' : 'en'}
-                acceptedBefore={false}
-                onClose={() => ask(false)}
-                finalFocus={focus}
-                onAccept={async body => {
-                  const res = await fetch(mainContentEndpoint, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ mode: 'NSFW', ...body }),
-                  })
-                  if (!res.ok) throw Error()
-                  ask(false)
-                  submit()
-                }}
-              />
-            )}
-          </>
         ) : states[code] ? (
           <>
             <p>{states[code][z ? 0 : 1]}</p>

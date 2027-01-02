@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -130,7 +130,7 @@ test('directory history and Start menu preserve the navigation path, with native
   await expect(page.locator('body')).toHaveAttribute('data-navigation-fixture', 'retained')
   await page.goBack()
   await expect(page).toHaveURL(edge + filtered)
-  await expect(page.getByRole('button', { name: 'Remove Forum' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove Any · Forum' })).toBeVisible()
   await expect(source).toBeVisible()
   await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(scroll, 0)
   await page.goto(edge + '/start')
@@ -170,15 +170,163 @@ test('directory history and Start menu preserve the navigation path, with native
   await expect(info.getByRole('link', { name: 'Wiki' })).toHaveAttribute('href', '/sites/directory?tags=wiki')
 })
 
-test('site information takes priority if the screenshot is absent or fails', async ({ page }) => {
+test('site information and compact promotion survive a missing screenshot', async ({ page }) => {
   await page.route('**/sites/covers/**', route => route.fulfill({ status: 404 }))
+  await page.route('**/api/v1/advertising?*', route => route.fulfill({ json: [] }))
   for (const site of [lantern, path]) {
     await page.goto(edge + site)
     const rail = page.locator('main aside:has(#site-information)')
     await rail.scrollIntoViewIfNeeded()
-    await expect(rail.locator('[aria-labelledby=site-information] + [data-advertisement]')).toHaveCount(1)
+    await expect(rail.locator('[data-promotion]')).toHaveCount(1)
     await expect(rail.locator('[data-ratio=landscape]')).toHaveCount(0)
   }
+})
+
+async function expectProfileDivider(page: Page) {
+  const rail = page.locator('main aside:has(#site-information)')
+  await expect(rail).toHaveCSS('border-inline-start-width', '1px')
+  const bounds = await rail.evaluate(node => {
+    const { top, bottom } = node.getBoundingClientRect()
+    return [top - document.querySelector('main article > header')!.getBoundingClientRect().bottom,
+      bottom - document.querySelector('main')!.getBoundingClientRect().bottom]
+  })
+  expect(bounds).toEqual([0, 0])
+}
+
+test('site divider reaches the footer on short pages and alternate links retain keyboard feedback', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1800 })
+  await page.goto(edge + lantern)
+  await expectProfileDivider(page)
+  await page.goto(edge + path)
+  const link = page.getByRole('link', { name: 'https://mirror.field-guide.example.com/browse?view=community' })
+  await expect(link).toHaveCSS('text-decoration-line', 'none')
+  await link.hover()
+  await expect(link).toHaveCSS('--underline-size', '1')
+  await page.mouse.move(0, 0)
+  await link.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(link).toBeFocused()
+  await expect(link).toHaveCSS('outline-style', 'solid')
+  await page.setViewportSize({ width: 320, height: 720 })
+  await expect(page.locator('main aside:has(#site-information)')).toHaveCSS('display', 'contents')
+  expect(await link.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true)
+})
+
+test('mobile site content precedes reviews in DOM and focus order, including after a direct fragment load', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.route('**/api/v1/me', route => route.fulfill({ json: { authenticated: false } }))
+  await page.route('**/api/v1/advertising?*', route => route.fulfill({ json: [] }))
+  await page.route('**/community-data', route => route.fulfill({ json: { items: [], more: false, yes: 0, no: 0, texts: 0, own: null } }))
+  await page.route('**/sites/covers/**', route => route.fulfill({
+    contentType: 'image/avif', path: join(process.cwd(), '../../services/api/internal/storage/testdata/site-cover.avif'),
+  }))
+  await page.goto(edge + path + '#reviews')
+  await expect(page.locator('#reviews')).toBeInViewport()
+  const modules = page.locator('main button:has([data-ratio]), #site-about, #site-information, main summary, #site-related, main [data-promotion], #reviews')
+  const order = await modules.evaluateAll(nodes => nodes.map(node => [node.id || node.tagName, node.getBoundingClientRect().top]))
+  expect(order.map(row => row[0])).toEqual(['BUTTON', 'site-about', 'site-information', 'SUMMARY', 'site-related', 'A', 'reviews'])
+  expect(order.every((row, i) => !i || row[1] > order[i - 1][1])).toBe(true)
+  await page.locator('[aria-labelledby="site-related"] a').last().focus()
+  await page.keyboard.press('Tab')
+  await expect(page.locator('[data-promotion]')).toBeFocused()
+  await page.getByRole('button', { name: 'View site screenshot' }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Image viewer' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close', exact: true }).press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await page.locator('main summary').press('Enter')
+  await expect(page.getByRole('table', { name: 'Passive observation' })).toBeVisible()
+  expect(await page.locator('main table').evaluate(t => t.scrollWidth <= t.parentElement!.clientWidth)).toBe(true)
+  expect(errors).toEqual([])
+})
+
+test('continuous site reviews load on demand, append once and keep the same stream at mobile width', async ({ page }) => {
+  const batches: number[] = []
+  await page.setViewportSize({ width: 390, height: 720 })
+  await page.route('**/api/v1/me', route => route.fulfill({ json: { authenticated: false } }))
+  await page.route('**/community-data', route => {
+    const request = route.request().postDataJSON()
+    if (request.action === 'contributors') return route.fulfill({ json: { items: [], more: false } })
+    const summary = { yes: 12, no: 1, texts: 13, text_yes: 12 }
+    if (request.action === 'summary') return route.fulfill({ json: summary })
+    batches.push(request.page)
+    const items = Array.from({ length: request.page ? 2 : 12 }, (_, index) => {
+      const n = request.page ? 12 + index : index + 1
+      return { id: String(n).padStart(16, '0'), body: 'Review number ' + n, created: '2026-01-01T00:00:00Z', positive: n <= 12, likes: 0 }
+    })
+    return route.fulfill({ json: { ...summary, items, more: request.page === 0, own: null } })
+  })
+  await page.goto(edge + path)
+  const section = page.locator('#reviews')
+  const summary = page.getByRole('button', { name: /13 reviews/ })
+  await expect(summary).toBeVisible()
+  await expect(page.locator('main [role=tablist]')).toHaveCount(0)
+  expect(batches).toEqual([])
+  await summary.press('Enter')
+  await expect(section).toBeFocused()
+  await expect(section.locator('article')).toHaveCount(12)
+  await expect(section.getByRole('button', { name: 'Sign in to review' })).toBeInViewport()
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await expectProfileDivider(page)
+  await section.locator('article').last().scrollIntoViewIfNeeded()
+  await expect(section.locator('article')).toHaveCount(13)
+  await expectProfileDivider(page)
+  await expect(section.getByText('No more content')).toBeVisible()
+  expect(batches).toEqual([0, 1])
+  await expect(page.locator('#site-about')).toBeVisible()
+})
+
+test('site review links preserve the continuous profile and support writing, editing and deleting', async ({ page }) => {
+  await page.route('**/api/v1/me', route => route.fulfill({ json: {
+    authenticated: true, uid: 86522222, display_name: 'QA', session_tag: 'active', avatar: null,
+    membership: { effective_tier: 'free' },
+  } }))
+  const changes: string[] = []
+  let own: { body: string; positive: boolean; revision: number } | null = null
+  await page.route('**/community-data', route => {
+    const data = route.request().postDataJSON()
+    if (data.action === 'contributors') return route.fulfill({ json: { items: [] } })
+    if (data.action === 'save' || data.action === 'delete') {
+      expect(data).toMatchObject({ kind: 'site', target: id, revision: changes.length })
+      expect(route.request().headers()['x-gofurry-session']).toBe('active')
+      changes.push(data.action)
+      own = data.action === 'delete' ? null : {
+        ...data, id: '2222222222222222', revision: changes.length, status: 'published', mine: true, likes: 0,
+        author: { name: 'QA', uid: 86522222 }, created: '2026-12-01T00:00:00Z',
+      }
+      return route.fulfill({ json: { status: 'published' } })
+    }
+    return route.fulfill({ json: {
+      yes: Number(!!own?.positive), no: Number(own?.positive === false), texts: Number(!!own),
+      text_yes: Number(!!own?.positive), own, items: own ? [own] : [], more: false,
+    } })
+  })
+  await page.goto(edge + path + '?tab=reviews')
+  const reviews = page.locator('#reviews')
+  const dialog = page.getByRole('dialog')
+  const write = reviews.getByRole('button', { name: 'Write a review' })
+  await expect(write).toBeInViewport()
+  await expect(page.locator('#site-about')).toHaveCount(1)
+  await write.click()
+  await dialog.getByRole('radio', { name: 'Recommended', exact: true }).click()
+  await dialog.getByRole('textbox').fill('My original review')
+  await dialog.getByRole('button', { name: 'Publish review' }).click()
+  await expect(reviews).toContainText('My original review')
+  const actions = reviews.getByRole('button', { name: 'More actions' })
+  await actions.click()
+  await page.getByRole('menuitem', { name: 'Edit review' }).click()
+  await dialog.getByRole('radio', { name: 'Not recommended' }).click()
+  await dialog.getByRole('textbox').fill('My edited review')
+  await dialog.getByRole('button', { name: 'Save changes' }).click()
+  await expect(reviews).toContainText('My edited review')
+  await actions.click()
+  await page.getByRole('menuitem', { name: 'Delete review' }).click()
+  await dialog.getByRole('button', { name: 'Confirm deletion' }).click()
+  await expect(write).toBeVisible()
+  await expect(reviews.locator('article')).toHaveCount(0)
+  expect(changes).toEqual(['save', 'save', 'delete'])
 })
 
 test('profile renders readable columns, localized text and last-confirmed evidence in both themes', async ({ page, context }) => {

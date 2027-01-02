@@ -14,7 +14,6 @@ export const reportReasons = {
   intimate: ['非自愿私密影像或严重隐私侵害', 'Non-consensual imagery or severe privacy abuse'],
   danger: ['违法或严重危险内容', 'Illegal or dangerous content'],
   rights: ['版权或其他权利侵害', 'Copyright or other rights'],
-  rating: ['内容分级错误', 'Incorrect content rating'],
   spam: ['垃圾内容、欺诈或推广', 'Spam, fraud or promotion'],
   other: ['其他问题', 'Other issue'],
 }
@@ -27,7 +26,11 @@ export function ticketLabel(t: Ticket, i: number) {
   if (t.kind === 'report')
     return (
       (i ? 'Report · ' : '举报 · ') +
-      (reportReasons[t.category as keyof typeof reportReasons]?.[i] ?? t.category)
+      (t.category === 'rating'
+        ? i
+          ? 'Historical rating dispute'
+          : '历史分级争议'
+        : (reportReasons[t.category as keyof typeof reportReasons]?.[i] ?? t.category))
     )
   return categories[t.category as keyof typeof categories]?.[i] ?? t.category
 }
@@ -199,7 +202,7 @@ export async function screenshot(file: File) {
       ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
       for (const quality of [0.94, 0.86, 0.76, 0.65]) {
-        const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality))
+        const out = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', quality))
         if (out?.type !== 'image/webp') throw Error()
         if (out.size <= 1024 ** 2) return await screenshotFile(out)
       }

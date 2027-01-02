@@ -1,6 +1,5 @@
 import { webConfig, isLoopbackHostname } from './web-config.server'
 import { catalogRequestVisitor } from './catalog/read-api.server'
-import { readContentConfirmation } from './content-preference.server'
 import { shareMedia } from '@gofurry/browser/share-media'
 export async function devDelivery(request: Request) {
   if (!import.meta.env.DEV || !isLoopbackHostname(new URL(request.url).hostname))
@@ -22,7 +21,6 @@ export async function guestAccess(request: Request) {
   const headers = new Headers({
     'content-type': 'application/json',
     Authorization: 'Bearer ' + cfg.web_read_token,
-    'X-GoFurry-Content-Mode': readContentConfirmation().mode,
   })
   const visitor = catalogRequestVisitor(request)
   if (visitor) headers.set('X-GoFurry-Read-Client', visitor)

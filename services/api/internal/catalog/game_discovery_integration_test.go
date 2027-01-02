@@ -513,12 +513,6 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	}) {
 		t.Fatalf("observed peak %+v", peak)
 	}
-	random, err := s.RandomGame(ctx, market, "en", full.PublicID)
-	ok(t, err)
-	if random.PublicID == full.PublicID || random.PublicID == hidden.PublicID {
-		t.Fatalf("invalid random candidate %+v", random)
-	}
-
 	t.Run("homepage fills each lane after excluding higher priority picks", func(t *testing.T) {
 		// The highest discounts belong to picks and recent releases. None of
 		// the first eight discounts may consume a slot in the offers grid.
@@ -589,5 +583,162 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 				t.Fatal("missing free title")
 			}
 		}
+	})
+	t.Run("overview genre editing", func(t *testing.T) {
+		config, err := s.ManagementGameOverviewEditorial(ctx)
+		ok(t, err)
+		if len(config.GenreOptions) < 2 {
+			t.Fatal("missing genre options")
+		}
+		edit := GameOverviewEditorialEdit{Revision: config.Revision, GenreCodes: []string{config.GenreOptions[1].Code, config.GenreOptions[0].Code}}
+		saved, err := s.SaveGameOverviewEditorial(ctx, edit)
+		ok(t, err)
+		config.Revision = saved.Revision
+		defer func() {
+			_, err := s.SaveGameOverviewEditorial(ctx, config.GameOverviewEditorialEdit)
+			ok(t, err)
+		}()
+		if _, err := s.SaveGameOverviewEditorial(ctx, edit); err != ErrConflict {
+			t.Fatalf("stale revision accepted or failed unexpectedly: %v", err)
+		}
+		overview, err := s.GameHome(ctx, market, "en")
+		ok(t, err)
+		if len(overview.Genres) != 2 || overview.Genres[0].Code != edit.GenreCodes[0] || overview.Genres[1].Code != edit.GenreCodes[1] {
+			t.Fatalf("unexpected genre order: %+v", overview.Genres)
+		}
+	})
+	t.Run("chart eligibility and stable positions", func(t *testing.T) {
+		chart := func(kind string) GameChart {
+			result, e := s.GameChart(ctx, market, "en", kind, key, 1, time.Now().UTC())
+			ok(t, e)
+			return result
+		}
+		played := chart("players")
+		if len(played.Items) != 1 || played.Items[0].PublicID != mixed.PublicID || *played.Items[0].Peak != 0 || *played.Items[0].Average != 55 {
+			t.Fatalf("unexpected observed player statistics: %+v", played)
+		}
+		deals := chart("discount")
+		if len(deals.Items) == 0 || deals.Items[0].Quote.State != "zero_price" || *deals.Items[0].Quote.Amounts.Discount != 100 {
+			t.Fatalf("lost limited 100 percent discount: %+v", deals)
+		}
+		for _, entry := range deals.Items {
+			if entry.Quote.StoreCountry != "cn" || entry.Quote.Amounts.Currency != "CNY" || entry.Quote.State == "free" || entry.Free {
+				t.Fatal("mixed or free quote")
+			}
+		}
+		if result := chart("rising"); result.Total != 0 || len(result.Items) != 0 {
+			t.Fatal("sparse samples qualified for growth")
+		}
+	})
+	t.Run("paired UTC periods, coverage and search", func(t *testing.T) {
+		at := now.Truncate(24 * time.Hour).Add(36 * time.Hour)
+		var ids []string
+		// The first two qualify exactly at 5/10/5, including two missing recent days.
+		// The third ties on growth with a higher gain. A missing baseline day must
+		// not remove a real zero from the trend or affect the paired means.
+		for i := range 12 {
+			app := fmt.Sprint(seed + 500 + int64(i))
+			game := makeGame(fmt.Sprintf("paired-%d", i), []Source{{PlatformCode: "steam", ExternalKey: app}}, nil, true)
+			ids = append(ids, game.PublicID)
+			exec(`INSERT INTO game_player_daily(game_source_id,egress_region,utc_day,samples)
+    SELECT s.id,'cn',d.day,jsonb_object_agg((h*2)::text,jsonb_build_array(
+      CASE WHEN n=0 THEN 999999
+       WHEN $3::int=2 AND n=1 THEN 0
+       WHEN $3=3 AND n>7 THEN 0
+       WHEN $3=4 AND n>7 THEN 4
+       WHEN $3=5 AND n<=7 THEN 9
+       WHEN $3=6 THEN CASE WHEN n>7 THEN 10 ELSE 14 END
+       WHEN $3=2 THEN CASE WHEN n>7 THEN 10 ELSE 20 END
+       WHEN $3=10 AND n=1 AND h=0 THEN 9
+       WHEN n>7 THEN 5 ELSE 10 END,d.day::timestamp AT TIME ZONE 'UTC'+make_interval(hours=>h)))
+    FROM game_sources s CROSS JOIN generate_series(0,14) n CROSS JOIN generate_series(0,23,CASE WHEN $3=11 THEN 1 ELSE 2 END) h
+    CROSS JOIN LATERAL (SELECT ($2::timestamptz AT TIME ZONE 'UTC')::date-n AS day) d
+    WHERE s.external_key=$1 AND s.platform_code='steam'
+     AND NOT ($3 IN (0,1) AND n IN (2,4)) AND NOT ($3=2 AND n=8)
+     AND NOT ($3=7 AND n IN (1,2,3)) AND NOT ($3=8 AND h=22) AND NOT ($3=11 AND h>=12)
+     AND NOT ($3=9 AND n IN (1,2,10,11))
+    GROUP BY s.id,d.day`, app, at, i)
+		}
+		growth, e := s.GameChart(ctx, market, "en", "rising", key+" paired-", 1, at)
+		ok(t, e)
+		if growth.Total != 3 || len(growth.Items) != 3 || growth.Items[0].PublicID != ids[2] || growth.Items[1].PublicID >= growth.Items[2].PublicID {
+			t.Fatalf("order/eligibility: %+v", growth)
+		}
+		for _, entry := range growth.Items {
+			if len(entry.Trend) != 7 || *entry.Growth != 100 {
+				t.Fatalf("bad period: %+v", entry)
+			}
+			if entry.PublicID == ids[2] {
+				if entry.Trend[6] == nil || *entry.Trend[6] != 0 || *entry.Previous != 10 || *entry.Recent != 20 {
+					t.Fatal("unpaired zero or wrong day alignment")
+				}
+			} else if entry.Trend[3] != nil || entry.Trend[5] != nil || *entry.Previous != 5 || *entry.Recent != 10 {
+				t.Fatal("missing days or boundary means")
+			}
+		}
+		found, e := s.GameChart(ctx, market, "en", "rising", key+" paired-1", 1, at)
+		ok(t, e)
+		if found.Total != 1 || len(found.Items) != 1 || found.Items[0].Position <= growth.Items[0].Position {
+			t.Fatal("search reset original position")
+		}
+	})
+	t.Run("chart pagination and original rank", func(t *testing.T) {
+		for i := range 53 {
+			app := fmt.Sprint(seed + 600 + int64(i))
+			makeGame(fmt.Sprintf("pages-%02d", i), []Source{{PlatformCode: "steam", ExternalKey: app}}, nil, true)
+			players(app, int64(1000-i), time.Hour)
+		}
+		at := time.Now().UTC()
+		read := func(term string, page int) GameChart {
+			result, e := s.GameChart(ctx, market, "en", "players", key+" pages-"+term, page, at)
+			ok(t, e)
+			return result
+		}
+		first, last := read("", 1), read("", 2)
+		if len(first.Items) != 50 || len(last.Items) != 3 || first.Total != 53 || last.Total != 53 || first.Items[49].Position+1 != last.Items[0].Position {
+			t.Fatal("incorrect page bounds")
+		}
+		for i, entry := range append(first.Items, last.Items...) {
+			if *entry.Peak != int64(1000-i) {
+				t.Fatal("unstable ordering across pages")
+			}
+		}
+		found := read("50", 1)
+		if found.Total != 1 || len(found.Items) != 1 || found.Items[0].Position != last.Items[0].Position || found.Items[0].PublicID != last.Items[0].PublicID {
+			t.Fatal("search changed the rank")
+		}
+		if empty := read("", 3); empty.Total != 53 || len(empty.Items) != 0 {
+			t.Fatal("out-of-range page lost total")
+		}
+	})
+	t.Run("player day summaries follow corrections and preserve slot boundaries", func(t *testing.T) {
+		src := uuid.NewV7().String()
+		defer exec("DELETE FROM game_player_daily WHERE game_source_id=$1", src)
+		put := func(region, samples string) {
+			exec(`INSERT INTO game_player_daily(game_source_id,egress_region,utc_day,samples)
+				VALUES ($1,$2,'2026-12-01',$3)
+				ON CONFLICT (game_source_id,egress_region,utc_day) DO UPDATE SET samples=excluded.samples`, src, region, samples)
+		}
+		check := func(kind, cutoff string, count, sum, peak, quarters int) {
+			t.Helper()
+			var n, total, high, coverage int
+			ok(t, pool.QueryRow(ctx, `SELECT n,total::bigint,coalesce(peak,-1),quarters FROM
+				player_observation_days($1,'2026-12-01','2026-12-02',$2::text::timestamptz,'cn',ARRAY['v2'],$3)`,
+				src, cutoff, kind).Scan(&n, &total, &high, &coverage))
+			if n != count || total != sum || high != peak || coverage != quarters {
+				t.Fatalf("%s: got %d samples, sum %d, peak %d, coverage %d", kind, n, total, high, coverage)
+			}
+		}
+		put("cn", `{"0":[12,"2026-12-01T00:00Z"],"13":[0,"2026-12-01T06:30Z"]}`)
+		check("players", "2026-12-01T23:59Z", 2, 12, 12, 2)
+		check("players", "2026-12-02T00:00Z", 2, 12, 0, 2)
+		put("cn", `{"0":[22,"2026-12-01T00:00Z"],"13":[0,"2026-12-01T06:30Z"]}`)
+		check("players", "2026-12-01T23:59Z", 2, 22, 22, 2)
+		check("players", "2026-12-01T06:29Z", 1, 22, 22, 1)
+		put("us", `{"0":[1,"2026-12-01T00:01Z",null,"v2"],"2":[99,"2026-12-01T02:00Z"]}`)
+		check("players", "2026-12-01T23:59Z", 2, 1, 1, 2)
+		put("cn", `{"0":[22,"2026-12-01T00:00Z"],"1":[7,"2026-12-01T00:30Z"]}`)
+		check("players", "2026-12-01T23:59Z", 2, 8, 7, 1)
+		check("rising", "2026-12-01T23:59Z", 1, 7, 7, 1)
 	})
 }

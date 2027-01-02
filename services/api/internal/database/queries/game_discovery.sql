@@ -19,17 +19,6 @@ ON CONFLICT (game_id,utc_day) DO UPDATE SET detail_views=game_interaction_days.d
  outbound_clicks=game_interaction_days.outbound_clicks+excluded.outbound_clicks
 WHERE game_interaction_days.detail_views<1000000000 AND game_interaction_days.outbound_clicks<1000000000;
 
--- name: RandomPublicGame :one
-WITH candidate AS MATERIALIZED (
- SELECT g.* FROM game_channel_public g
- ORDER BY (g.public_id=sqlc.arg(exclude_id)::text),random() LIMIT 1
-)
-SELECT (game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,sqlc.arg(locale)::text,
- f.genres,f.systems,f.release_state,f.release,NULL) || jsonb_build_object('free_distribution',game_free_distribution(g.id)))::jsonb AS card
-FROM candidate g CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,
- sqlc.arg(language)::text,sqlc.arg(country)::text,sqlc.arg(egress)::text)
- f(genres,systems,developers,release_state,release_day,release);
-
 -- name: GamePlayerRankings :many
 WITH settings AS (
  SELECT sqlc.arg(as_of)::timestamptz AS at,sqlc.arg(rank_by)::text AS mode,

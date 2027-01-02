@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/librecosta/gofurry/services/api/internal/database"
@@ -56,6 +57,23 @@ func (s *Service) ManagementHomepageEditorial(ctx context.Context) (ManagedHomep
 	})
 }
 
+// Existing oversized lists can shrink or be reordered without losing picks.
+// navigationCodes has already rejected duplicate IDs.
+func withinHomepageLimit(next, current []string, limit int) bool {
+	if len(next) <= limit {
+		return true
+	}
+	if len(next) > len(current) {
+		return false
+	}
+	for _, id := range next {
+		if !slices.Contains(current, id) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Service) SaveHomepageEditorial(ctx context.Context, in HomepageEditorialEdit) (ManagementResult, error) {
 	_, sitesOK := navigationCodes(in.FeaturedSites, len(in.FeaturedSites), ValidPublicID)
 	_, gamesOK := navigationCodes(in.FeaturedGames, len(in.FeaturedGames), ValidPublicID)
@@ -67,8 +85,12 @@ func (s *Service) SaveHomepageEditorial(ctx context.Context, in HomepageEditoria
 		if err != nil {
 			return ManagementResult{}, err
 		}
-		if in.Revision != current {
+		if in.Revision != current.Revision {
 			return ManagementResult{}, ErrConflict
+		}
+		if !withinHomepageLimit(in.FeaturedSites, current.FeaturedSites, 48) ||
+			!withinHomepageLimit(in.FeaturedGames, current.FeaturedGames, 32) {
+			return ManagementResult{}, ErrInvalid
 		}
 		entities, err := q.ManagedHomepageEntities(ctx, dbgen.ManagedHomepageEntitiesParams{SiteIds: in.FeaturedSites, GameIds: in.FeaturedGames})
 		if err != nil {
@@ -95,7 +117,7 @@ func (s *Service) PreviewEditorial(ctx context.Context, kind string, ids []strin
 	limit, maxIDs := len(ids), len(ids)
 	switch kind {
 	case "channel-sites":
-		limit, maxIDs = 4, 8
+		limit, maxIDs = siteFeatureLimit, 2*siteFeatureLimit
 	case "sites", "games":
 	default:
 		return EditorialPreview{}, ErrInvalid

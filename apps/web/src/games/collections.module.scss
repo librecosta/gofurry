@@ -1,13 +1,9 @@
 .page {
+  padding-block: var(--space-16) var(--space-40);
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: var(--space-16);
   min-inline-size: 0;
-}
-
-.title {
-  margin: 0;
-  color: var(--text);
-  font: var(--type-h2-weight) var(--type-h2-size)/var(--type-h2-line) var(--font-sans);
 }
 
 .toolbar, .tools, .pageStatus {
@@ -63,7 +59,7 @@
 }
 
 .summarySkeleton { inline-size: 80%; block-size: .8em; }
-.status { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); overflow: hidden; }
+.status { margin: 0; position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); overflow: hidden; }
 
 @media (max-width: 580px) {
   .search { flex-basis: 100%; max-inline-size: none; }

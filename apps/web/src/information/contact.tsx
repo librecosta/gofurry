@@ -12,11 +12,6 @@ import { cx } from '../styles/classes'
 import { contactEmail, contactMailto, CopyContactEmail } from './contact-email'
 import styles from './contact.module.scss'
 
-export const contactDescription = {
-  zh: '联系 GoFurry，咨询商务合作、推荐或纠正收录内容、反馈技术问题，以及咨询版权和隐私事项。查看官方邮箱和社区入口。',
-  en: 'Contact GoFurry about partnerships, listings and corrections, technical feedback, copyright, or privacy. Find our official email and community links.',
-} as const
-
 const topics = [
   { id: 'business', palette: 'amber', icon: BriefcaseIcon },
   { id: 'listings', palette: 'blue', icon: NotePencilIcon },
@@ -30,11 +25,10 @@ const copy = {
     email: '官方联系邮箱',
     sendEmail: '发送邮件',
     topicHeading: '联系事项',
-    advertising: '广告合作',
     legal: '权利通知',
     privacy: '隐私政策',
     topics: {
-      business: { title: '商务合作', description: '广告、品牌、游戏推广及其他合作。', subject: 'GoFurry 商务合作' },
+      business: { title: '商务合作', description: '产品、品牌与社区项目合作。', subject: 'GoFurry 商务合作' },
       listings: { title: '内容收录与纠错', description: '推荐网站、游戏、活动，或反馈现有资料错误。', subject: 'GoFurry 内容反馈' },
       technical: { title: '技术反馈', description: '功能异常、使用问题及产品建议。', subject: 'GoFurry 技术反馈' },
       rights: { title: '版权与隐私', description: '知识产权、内容权属及隐私相关事项。', subject: 'GoFurry 版权与隐私' },
@@ -47,11 +41,10 @@ const copy = {
     email: 'Official contact email',
     sendEmail: 'Send email',
     topicHeading: 'Contact topics',
-    advertising: 'Advertising',
     legal: 'Rights Notices',
     privacy: 'Privacy Policy',
     topics: {
-      business: { title: 'Business Inquiries', description: 'Advertising, brand partnerships, game promotion, and other collaborations.', subject: 'GoFurry Business Inquiry' },
+      business: { title: 'Business Inquiries', description: 'Product, brand, and community partnerships.', subject: 'GoFurry Business Inquiry' },
       listings: { title: 'Listings & Corrections', description: 'Suggest websites, games, and events, or report inaccuracies in existing listings.', subject: 'GoFurry Content Feedback' },
       technical: { title: 'Technical Feedback', description: 'Report technical issues, ask questions, or suggest improvements.', subject: 'GoFurry Technical Feedback' },
       rights: { title: 'Copyright & Privacy', description: 'Inquiries concerning intellectual property, content ownership, and privacy.', subject: 'GoFurry Copyright & Privacy Inquiry' },
@@ -91,8 +84,6 @@ export function Contact({ locale }: { locale: Locale }) {
             <p>{description}</p>
             <div className={styles.topicLinks}>
               <Link variant="footer" href={contactMailto(subject)} externalIcon aria-label={`${text.sendEmail} (${title})`}>{text.sendEmail}</Link>
-              {id === 'business' &&
-                <InternalLink variant="footer" to={localizedPath('/advertising', locale)}>{text.advertising}</InternalLink>}
               {id === 'rights' && <>
                 <InternalLink variant="footer" to={localizedPath('/legal', locale)} hash="rights-notices">{text.legal}</InternalLink>
                 <InternalLink variant="footer" to={localizedPath('/privacy', locale)} hash="rights">{text.privacy}</InternalLink>

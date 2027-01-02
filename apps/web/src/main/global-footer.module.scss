@@ -69,8 +69,6 @@
 }
 
 .row {
-  // Keep the last line clear of the fixed scroll gauge and its percentage.
-  padding-inline-end: calc(var(--space-48) + var(--space-24) + env(safe-area-inset-right, 0px));
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -85,7 +83,6 @@
 @media (max-width: 639.98px) {
   .row { flex-direction: column; }
   .attribution {
-    margin-inline-start: 0;
     padding-block: var(--space-12);
   }
 }

@@ -219,6 +219,44 @@ test('account-only details and cloud preferences', async ({ page }) => {
     .toContainEqual({ action: 'preferences', field: 'updates', enabled: false })
 })
 
+test('empty reader stays centered across sections and excludes failed or unavailable messages', async ({ page }) => {
+  await fixture(page)
+  let denied = false
+  await page.route('**/community-data', route => {
+    const { source } = route.request().postDataJSON()
+    if (denied && source) return route.fulfill({ status: 403, json: {} })
+    return route.fulfill({ json: source ? { items: [] } : { sources: [], through: 0 } })
+  })
+  await page.goto('/messages')
+  const empty = page.getByRole('heading', { name: 'No messages' })
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 820 })
+    for (const name of width === 390 ? ['Inbox', 'Notices', 'System'] : ['My messages', 'Announcements', 'System messages']) {
+      await page.getByRole('main').getByRole('button', { name, exact: true }).click()
+      await expect(empty).toBeVisible()
+      const offsets = await empty.evaluate(el => {
+        const panel = el.parentElement!
+        const icon = panel.querySelector('svg')!.getBoundingClientRect()
+        const label = el.getBoundingClientRect()
+        const frame = panel.parentElement!.getBoundingClientRect()
+        const header = panel.parentElement!.firstElementChild!.getBoundingClientRect()
+        return [icon.left + icon.right - frame.left - frame.right, icon.top + label.bottom - header.bottom - frame.bottom]
+      })
+      for (const delta of offsets) expect(Math.abs(delta)).toBeLessThan(2)
+    }
+  }
+  await page.goto('/messages/' + id)
+  await expect(page.getByText('Message unavailable')).toBeVisible()
+  await expect(empty).toHaveCount(0)
+  denied = true
+  await page.goto('/messages?source=system')
+  await expect(page.getByText(/do not have permission/)).toBeVisible()
+  await expect(empty).toHaveCount(0)
+  denied = false
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(empty).toBeVisible()
+})
+
 test('guest has no notification request', async ({ page }) => {
   const requests: string[] = []
   await page.route('**/api/v1/me', r => r.fulfill({ json: { authenticated: false } }))

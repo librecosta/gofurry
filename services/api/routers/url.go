@@ -123,7 +123,7 @@ func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, locatio
 	}))
 	sites("/sites/:publicID", handlers.SiteDetail(directory, discovery, yearbooks, interactionsEnabled))
 	games("/games/showcase", showcase)
-	games("/games/random", handlers.RandomGame(directory, market))
+	games("/games/rankings", handlers.GameChart(directory, market))
 	games("/games/rankings/players", handlers.GameRankings(directory, market, true))
 	games("/games/rankings/market", handlers.GameRankings(directory, market, false))
 	games("/games/discovery", handlers.GameChannel(directory, market, "home"))
@@ -193,7 +193,7 @@ func RegisterGuest(app *fiber.App, u *gallery.Uploader, pool *pgxpool.Pool, shar
 		r := fiber.Locals[gallery.GuestRequest](c, "guest-request")
 		ctx, cancel := context.WithTimeout(c.Context(), 6*time.Second)
 		defer cancel()
-		v, e := u.Guest(ctx, dbgen.New(pool), r, c.Get("X-GoFurry-Content-Mode") == "NSFW")
+		v, e := u.Guest(ctx, dbgen.New(pool), r)
 		if e != nil {
 			return fiber.ErrServiceUnavailable
 		}

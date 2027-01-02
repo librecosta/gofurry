@@ -14,29 +14,36 @@ import (
 
 const reportPreview = `-- name: ReportPreview :one
 WITH allowed AS (
- SELECT t.id,r.content,r.owner FROM support_tickets t JOIN share_reports r ON r.ticket=CASE
+ SELECT t.id,i.content_id AS content,r.owner FROM support_tickets t JOIN share_reports r ON r.ticket=CASE
   WHEN t.kind='appeal' THEN (SELECT d.report FROM share_decisions d WHERE d.id=t.object_id::uuid) ELSE t.id END
  JOIN support_tickets src ON src.id=r.ticket
- WHERE t.id=$1 AND t.status IN ('open','waiting','in_progress')
+ JOIN gallery_shares s ON s.id=r.link AND s.owner=r.owner
+ JOIN gallery_images i ON i.user_id=r.owner AND i.content_id=coalesce($1::uuid,r.content)
+ JOIN share_members(r.link) m ON m.pic=i.id
+ WHERE t.id=$2 AND t.status IN ('open','waiting','in_progress')
   AND src.category NOT IN ('child_safety','intimate','danger')
   AND NOT EXISTS(SELECT FROM share_reports other JOIN support_tickets risk ON risk.id=other.ticket
-   WHERE other.owner=r.owner AND (other.link=r.link OR other.digest=r.digest) AND risk.category IN ('child_safety','intimate','danger')
+   WHERE other.owner=r.owner AND (other.link=r.link OR other.digest=i.original_sha256 OR i.content_id=ANY(other.versions))
+   AND risk.category IN ('child_safety','intimate','danger')
    AND risk.status IN ('open','waiting','in_progress'))
-  AND r.content IS NOT NULL AND report_context(t)->>'state'='active'
+  AND (r.content=i.content_id OR i.content_id=ANY(r.versions))
+  AND (NOT s.sync OR EXISTS(SELECT FROM share_scope(s) WHERE pic=i.id))
+  AND report_context(t)->>'state'='active'
 ), audited AS (
- INSERT INTO report_access(ticket,actor,content) SELECT id,$2,content FROM allowed RETURNING content
+ INSERT INTO report_access(ticket,actor,content) SELECT id,$3,content FROM allowed RETURNING content
 )
 SELECT ('gallery/'||a.owner::text||'/'||a.content::text||'/thumbnail.webp')::text AS object_key
  FROM allowed a JOIN audited b ON a.content=b.content
 `
 
 type ReportPreviewParams struct {
-	Entry string    `json:"entry"`
-	Actor uuid.UUID `json:"actor"`
+	Content *uuid.UUID `json:"content"`
+	Entry   string     `json:"entry"`
+	Actor   uuid.UUID  `json:"actor"`
 }
 
 func (q *Queries) ReportPreview(ctx context.Context, arg ReportPreviewParams) (string, error) {
-	row := q.db.QueryRow(ctx, reportPreview, arg.Entry, arg.Actor)
+	row := q.db.QueryRow(ctx, reportPreview, arg.Content, arg.Entry, arg.Actor)
 	var object_key string
 	err := row.Scan(&object_key)
 	return object_key, err
