@@ -175,6 +175,12 @@ func TestNativeMainCache(t *testing.T) {
 	read("race", 9)
 	close(release)
 	<-finished
+	if v, err := Read(old, policy, "localized", func(context.Context) (int, error) { return 1, nil }); err != nil || v != 1 {
+		t.Fatal("failed to read a dependent projection", err)
+	}
+	if v, err := Read(WithStore(ctx, s), policy, "localized", func(context.Context) (int, error) { return 2, nil }); err != nil || v != 2 {
+		t.Fatal("dependent page leaked into a newer generation", err)
+	}
 	if Current(old) {
 		t.Fatal("accepted obsolete result")
 	}

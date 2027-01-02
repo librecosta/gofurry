@@ -65,6 +65,11 @@ func (s *Service) playerBoard(ctx context.Context, kind, egress string, at time.
 			return playerBoard{}, classify(err)
 		}
 		maincache.LimitExpiry(ctx, at.UTC().Truncate(24*time.Hour).Add(24*time.Hour))
+		// Reserve room for the timestamp and JSON envelope. Do not churn
+		// snapshot-specific first pages when the board cannot be stored.
+		if len(rows) > maincache.MaxValue-128 {
+			rows = []byte("null")
+		}
 		return playerBoard{at, rows}, classify(tx.Commit(ctx))
 	})
 }
@@ -78,7 +83,7 @@ func (s *Service) GameChart(ctx context.Context, market ChannelMarket, locale, k
 	}
 	ctx, cancel := context.WithTimeout(ctx, maincache.Regular)
 	defer cancel()
-	country, _, egress := market.scope()
+	_, _, egress := market.scope()
 	board := []byte("[]")
 	direct := false
 	if kind == "players" || kind == "rising" {
@@ -90,8 +95,21 @@ func (s *Service) GameChart(ctx context.Context, market ChannelMarket, locale, k
 			direct = true
 		} else {
 			at, board = projection.AsOf, projection.Rows
+			if page == 1 && query == "" {
+				// Sequential reads avoid nested build slots. A refreshed board
+				// immediately selects a different localized first page.
+				policy := maincache.Policy{Scope: maincache.Games, Name: "player-first", TTL: maincache.Prices}
+				return maincache.Read(ctx, policy, []any{kind, egress, locale, at}, func(ctx context.Context) (GameChart, error) {
+					return s.chartPage(ctx, market, locale, kind, "", 1, at, board, false)
+				})
+			}
 		}
 	}
+	return s.chartPage(ctx, market, locale, kind, query, page, at, board, direct)
+}
+
+func (s *Service) chartPage(ctx context.Context, market ChannelMarket, locale, kind, query string, page int, at time.Time, board []byte, direct bool) (GameChart, error) {
+	country, _, egress := market.scope()
 	tx, q, err := s.channelRead(ctx)
 	if err != nil {
 		return GameChart{}, err

@@ -32,7 +32,7 @@ const (
 	Regular       = 5 * time.Second
 	Annual        = 10 * time.Second
 	Prices        = 15 * time.Minute
-	maxValue      = 256 << 10
+	MaxValue      = 256 << 10
 	prefix        = "main:v1:"
 )
 
@@ -174,7 +174,7 @@ func (s *Store) lookup(ctx context.Context, key string) ([]byte, bool) {
 	if !ok && ctx.Err() == nil {
 		s.failedValkey()
 	}
-	if !hit || len(buf) < 21 || len(buf) > maxValue+20 || binary.BigEndian.Uint32(buf[16:]) != checksum(key, buf, buf[20:]) || !jsontext.Value(buf[20:]).IsValid() {
+	if !hit || len(buf) < 21 || len(buf) > MaxValue+20 || binary.BigEndian.Uint32(buf[16:]) != checksum(key, buf, buf[20:]) || !jsontext.Value(buf[20:]).IsValid() {
 		return nil, false
 	}
 	fresh, hard := int64(binary.BigEndian.Uint64(buf)), int64(binary.BigEndian.Uint64(buf[8:]))
@@ -186,7 +186,7 @@ func (s *Store) lookup(ctx context.Context, key string) ([]byte, bool) {
 
 func (s *Store) save(ctx context.Context, p Policy, key string, data []byte, limit time.Time) {
 	now := s.now()
-	if len(data) > maxValue || now.UnixNano() < s.offlineUntil.Load() {
+	if len(data) > MaxValue || now.UnixNano() < s.offlineUntil.Load() {
 		s.rejected.Add(1)
 		return
 	}
@@ -296,12 +296,16 @@ func Read[T any](ctx context.Context, p Policy, params any, load func(context.Co
 		return load(ctx)
 	}
 	s := r.store
-	generation, err := database.PublicQueries(ctx, s.pool).MainContentGeneration(ctx, p.Scope)
-	if err != nil {
-		var zero T
-		return zero, err
+	// A projection and its localized page must use the same publication
+	// fence. Current checks this generation again before sending the response.
+	if r.scope != p.Scope || r.generation == "" {
+		generation, err := database.PublicQueries(ctx, s.pool).MainContentGeneration(ctx, p.Scope)
+		if err != nil {
+			var zero T
+			return zero, err
+		}
+		r.scope, r.generation = p.Scope, generation.String()
 	}
-	r.scope, r.generation = p.Scope, generation.String()
 	mode := database.PublicMode(ctx)
 	key := s.valkey.Key(prefix+p.Scope, strings.Join([]string{p.Name, r.generation, mode, string(encoded)}, "/"))
 	read := func(ctx context.Context) ([]byte, error) {
