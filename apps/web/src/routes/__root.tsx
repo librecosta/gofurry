@@ -4,7 +4,7 @@ import { CookieNotice } from '../cookie-notice'
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import mainDocument from '../styles/document.module.scss'
-import { mainAppearanceScript, MainPreferencesProvider, readMainPreferences, usePreferences, type MainContentPreference } from '../preferences'
+import { mainAppearanceScript, MainPreferencesProvider, readMainPreferences, redirectToPreferredLanguage, usePreferences, type MainContentPreference } from '../preferences'
 import { ToastProvider } from '../main/ui/toast'
 import { isPublicMainPath, type Locale } from '../locale-path'
 import { MainNotFound, MainSiteShell } from '../main/main-site-shell'
@@ -17,7 +17,14 @@ export const Route = createRootRouteWithContext<{ navigation: NavigationContext 
   beforeLoad: ({ location, context, matches, abortController }) => {
     const path = location.pathname
     // Only reuse shell preferences. Private loaders and content reads keep their own checks.
-    if (matches.at(-1)?.routeId.startsWith('/{-$language}/')) {
+    const route = matches.at(-1)
+    if (route?.routeId.startsWith('/{-$language}/')) {
+      const { language } = route.params as { language?: string }
+      // Publications check for a live translation in their loader before redirecting.
+      const publication = route.routeId === '/{-$language}/articles/$slug' || route.routeId === '/{-$language}/announcements/$slug'
+      if (!publication && (language === undefined || language === 'en' || language === 'zh')) {
+        redirectToPreferredLanguage(location)
+      }
       const preferences = navigationPreferences(context.navigation.current?.(), path)
       if (preferences) return { path, preferences }
     }

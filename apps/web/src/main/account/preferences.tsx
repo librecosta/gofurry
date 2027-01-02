@@ -229,8 +229,8 @@ export function SettingsPanel({ profile = false }: { profile?: boolean }) {
         <>
           <div className={s.group}>
             <h2>{t('界面与显示', 'Interface and display')}</h2>
-            <p>{t('以下设置仅应用于此浏览器。语言由当前页面地址决定。',
-              'These settings apply to this browser. The page URL determines the language.')}</p>
+            <p>{t('以下设置仅应用于此浏览器。选择语言后，打开其他语言的主站链接也会优先使用所选语言。',
+              'These settings apply to this browser. Main will use your chosen language even when you open a link in another language.')}</p>
             <HeaderPreferencesPanel {...controls} section="display" closePreferences={returnFocus} />
           </div>
           <div className={s.group}>

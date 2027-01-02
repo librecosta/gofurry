@@ -66,3 +66,14 @@ test('announcement SSR and indexing use only the available released language', a
   expect(sitemap).not.toContain('/notifications')
   expect(sitemap).not.toContain('17560/announcements/release')
 })
+
+test('missing publication translations cannot loop or overwrite the Main language choice', async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: 'gf-main-locale', value: 'en', url: baseURL! }])
+  await page.goto('/announcements/release#notice')
+  await expect(page).toHaveURL('/zh/announcements/release#notice')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh')
+  await expect(page.locator('link[hreflang=en]')).toHaveCount(0)
+  await page.goto('/zh/about')
+  await expect(page).toHaveURL('/about')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+})

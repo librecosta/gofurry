@@ -8,7 +8,9 @@ const initialLocale = 'en'
 const alternate = 'zh'
 const settings = { en: 'Preferences', zh: '偏好设置' }
 
-test('English is the default and the URL selects the language', async ({ page }) => {
+test('Main follows links until an explicit language choice and persists it across navigation', async ({ page }) => {
+  await page.goto('/zh/about')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh')
   await page.goto('/')
   const graph = page.locator('head script[type="application/ld+json"]')
   await expect(graph).toHaveCount(1)
@@ -29,8 +31,53 @@ test('English is the default and the URL selects the language', async ({ page })
 
   expect(await page.locator('html').getAttribute('data-region')).toBeNull()
   await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
+  await page.goto('/about?ref=link#team')
+  await expect(page).toHaveURL('/zh/about?ref=link#team')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh')
+  await page.getByRole('button', { name: settings.zh }).click()
+  await page.getByRole('radio', { name: 'English' }).click()
+  await expect(page).toHaveURL('/about?ref=link#team')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await page.goto('/zh/contact')
+  await expect(page).toHaveURL('/contact')
+})
+
+test('an explicit click on the current language counts and client history follows the preference', async ({ page }) => {
+  await page.goto('/about')
+  await page.getByRole('link', { name: 'Contact', exact: true }).first().click()
+  await expect(page).toHaveURL('/contact')
+  await page.getByRole('button', { name: settings.en }).click()
+  await page.getByRole('radio', { name: 'English' }).click()
+  await expect.poll(async () => (await page.context().cookies()).find(c => c.name === 'gf-main-locale')?.value).toBe('en')
+  await page.getByRole('radio', { name: '简体中文' }).click()
+  await expect(page).toHaveURL('/zh/contact')
   await page.goBack()
-  await expect(page.locator('html')).toHaveAttribute('lang', initialLocale)
+  await expect(page).toHaveURL('/zh/about')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh')
+})
+
+test('preference redirects are temporary, private and confined to localized Main routes', async ({ request }) => {
+  const options = { headers: { Cookie: 'gf-main-locale=zh' }, maxRedirects: 0 }
+  for (const path of ['/games/1234567890123457/orbit-game?tab=data', '/sites/1234567890123456/example-community',
+    '/games/directory?market=us&after=old', '/sites/directory?sort=heat_7d&cursor=old&rating=sfw', '/games/rankings?page=4', '/about']) {
+    const response = await request.get(path, options)
+    expect(response.status(), path).toBe(307)
+    expect(response.headers().location).toBe('/zh' + path.replace(/&(?:cursor|after)=old/, ''))
+    expect(response.headers()['cache-control']).toMatch(/private.*no-store/)
+    expect(response.headers().vary).toMatch(/cookie/i)
+    expect(response.headers()['cloudflare-cdn-cache-control']).toBe('no-store')
+  }
+  for (const path of ['/start/', '/workspace/', '/api/v1/auth/callback', '/auth/callback', '/s/guest', '/robots.txt',
+    '/sitemap.xml', '/readyz', '/lab/ui/main', '/brand/gofurry-favicon.png']) {
+    const response = await request.get(path, options)
+    expect(response.headers().location ?? '', path).not.toContain('/zh')
+  }
+  for (const path of ['/about', '/zh/about']) {
+    const response = await request.get(path, { maxRedirects: 0 })
+    expect(response.status()).toBe(200)
+    expect(await response.text()).toContain('<html lang="' + (path.startsWith('/zh') ? 'zh' : 'en') + '"')
+    expect(response.headers()['set-cookie'] ?? '').not.toContain('gf-main-locale')
+  }
 })
 
 test('main preferences persist while the public document stays cacheable', async ({ page, browser, request }) => {
@@ -66,7 +113,7 @@ test('main preferences persist while the public document stays cacheable', async
 })
 
 test('invalid cookies cannot change language or appearance', async ({ page, baseURL }) => {
-  await page.context().addCookies(['gf-region', 'gf-locale', 'gf-main-theme']
+  await page.context().addCookies(['gf-region', 'gf-locale', 'gf-main-locale', 'gf-main-theme']
     .map(name => ({ name, value: 'invalid', url: baseURL! })))
   await page.goto('/')
 
@@ -99,8 +146,8 @@ test('disabling link warnings requires fresh consent and never navigates on its 
   const preferences = page.getByRole('button', { name: 'Preferences' })
   const toggle = page.getByRole('switch', { name: 'External link warnings' })
   // Before hydration the real SSR anchor still has its native browser behavior.
-  const gauge = page.getByRole('slider', { name: 'Page scroll progress' })
-  await expect(gauge).toBeVisible()
+  const gauge = page.locator('[data-document-scroll-gauge]')
+  await expect(gauge).toBeAttached()
   await link.press('Enter')
   await expect(dialog).toContainText('github.com')
   await disable.click()
@@ -117,7 +164,7 @@ test('disabling link warnings requires fresh consent and never navigates on its 
   await expect(dialog).toHaveCount(0)
   await expect(page).toHaveURL(/\/contact$/)
   await page.reload()
-  await expect(gauge).toBeVisible()
+  await expect(gauge).toBeAttached()
   await preferences.click()
   await expect(toggle).not.toBeChecked()
   await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')

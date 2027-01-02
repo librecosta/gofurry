@@ -1,10 +1,11 @@
 import { announce, browserEvents } from '@gofurry/account/events'
 import { currentStore } from './main/navigation-cache'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { redirect, type ParsedLocation } from '@tanstack/react-router'
+import { createIsomorphicFn, createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { isMarket, regionCookie, storeRegion, type StoreRegion } from './games/markets'
 import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
-import { isPublicMainPath, localeForPath, type Locale } from './locale-path'
+import { isPublicMainPath, localeForPath, localizedPath, type Locale } from './locale-path'
 import { readTheme, remember, useSystemTheme, type Theme, type ThemePreference } from './appearance'
 import { mainDocumentMediaPolicy } from './games/published-media'
 import { readContentConfirmation } from './content-preference.server'
@@ -20,6 +21,39 @@ export type MainPreferences = {
 }
 
 const themeCookie = 'gf-main-theme'
+const localeCookie = 'gf-main-locale'
+const preferredLanguage = createIsomorphicFn()
+  .server(() => getCookie(localeCookie))
+  .client(() => document.cookie.split(/;\s*/).find(pair => pair.startsWith(localeCookie + '='))?.slice(localeCookie.length + 1))
+
+export function rememberLanguage(locale: Locale) {
+  remember(localeCookie, locale)
+}
+
+type LanguageLocation = Pick<ParsedLocation, 'pathname' | 'searchStr' | 'hash'>
+
+export function languageHref(location: LanguageLocation, locale: Locale, path = localizedPath(location.pathname, locale)) {
+  let search = location.searchStr
+  // Keyset cursors are bound to their language. Numeric pages and other filters are portable.
+  if (/\/(?:games|sites)\/(?:directory|collections)(?:\/|$)/.test(path) && search) {
+    const params = new URLSearchParams(search)
+    if (params.has('after') || params.has('cursor')) {
+      params.delete('after')
+      params.delete('cursor')
+      search = params.size ? '?' + params : ''
+    }
+  }
+  return path + search + (location.hash ? '#' + location.hash : '')
+}
+
+export function redirectToPreferredLanguage(location: LanguageLocation, available?: Locale[]) {
+  const next = preferredLanguage()
+  if ((next !== 'zh' && next !== 'en') || next === localeForPath(location.pathname) || (available && !available.includes(next))) return
+  const href = languageHref(location, next)
+  if (/^\/[\\/]/.test(href)) return
+  throw redirect({ href, replace: true, statusCode: 307, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie' } })
+}
+
 export const readMainContentPreference = createServerOnlyFn((): MainContentPreference => {
   return readContentConfirmation().mode
 })

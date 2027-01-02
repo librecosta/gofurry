@@ -251,7 +251,7 @@ export function HeaderPreferencesPanel({
     {section !== 'browsing' && <>
       <div className={row}>
         <span>{copy.language}</span>
-        <SegmentedControl label={copy.language} choices={languages} value={locale} onChange={onLocaleChange} />
+        <SegmentedControl label={copy.language} choices={languages} value={locale} onChange={onLocaleChange} onReselect={onLocaleChange} />
       </div>
       <div className={row}>
         <span>{copy.appearance}</span>

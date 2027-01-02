@@ -259,6 +259,23 @@ func read[T any](ctx context.Context, pool *pgxpool.Pool, fn func(context.Contex
 	}
 }
 
+// A ready head can become stale without a database write. Include both
+// its status and timestamp, even when pagination falls back to publication time.
+type heatRevision struct {
+	Status   string
+	Computed int64
+}
+
+func (h Heat) revision() heatRevision {
+	v := heatRevision{Status: h.Status}
+	if h.ComputedAt != nil {
+		v.Computed = h.ComputedAt.UnixMicro()
+	}
+	return v
+}
+
+var errHeatChanged = errors.New("heat changed during directory cache fill")
+
 func (s *Service) Directory(ctx context.Context, filters Filters, cursor string) (Directory, error) {
 	if !catalog.ValidDirectoryRating(filters.Rating, database.PublicMode(ctx)) {
 		return Directory{}, catalog.ErrInvalid
@@ -267,14 +284,35 @@ func (s *Service) Directory(ctx context.Context, filters Filters, cursor string)
 	if err != nil {
 		return Directory{}, err
 	}
+	if f.Keyword != "" || cursor != "" || len(f.Tags)+len(f.TagsAll)+len(f.TagsExclude) > 2 || !maincache.Enabled(ctx) {
+		return s.directory(ctx, f, cursor)
+	}
 	ttl := 30 * time.Minute
-	if f.Keyword != "" || cursor != "" || len(f.Tags)+len(f.TagsAll)+len(f.TagsExclude) > 2 {
-		ttl = 0
-	}
+	params := []any{f, s.interactions}
+	var expected heatRevision
 	if f.Sort == "heat_7d" {
-		ttl = min(ttl, 15*time.Minute)
+		ttl = 15 * time.Minute
+		head, err := heatState(ctx, database.PublicQueries(ctx, s.pool), s.now().UTC())
+		if err != nil {
+			return Directory{}, catalog.ErrUnavailable
+		}
+		expected = head.revision()
+		params = append(params, expected)
 	}
-	return maincache.Read(ctx, maincache.Policy{Scope: maincache.Sites, Name: "directory", TTL: ttl}, []any{f, s.interactions}, func(ctx context.Context) (Directory, error) { return s.directory(ctx, f, cursor) })
+	policy := maincache.Policy{Scope: maincache.Sites, Name: "directory", TTL: ttl}
+	page, err := maincache.Read(ctx, policy, params, func(ctx context.Context) (Directory, error) {
+		result, err := s.directory(ctx, f, "")
+		// A miss or background refresh may have opened a newer snapshot
+		// than the key lookup. Never store or share it under the old key.
+		if err == nil && f.Sort == "heat_7d" && result.Heat.revision() != expected {
+			return Directory{}, errHeatChanged
+		}
+		return result, err
+	})
+	if errors.Is(err, errHeatChanged) {
+		return s.directory(ctx, f, "")
+	}
+	return page, err
 }
 
 func (s *Service) directory(ctx context.Context, f Filters, cursor string) (Directory, error) {
@@ -302,7 +340,7 @@ func (s *Service) directory(ctx context.Context, f Filters, cursor string) (Dire
 		generation := int64(0)
 		if f.Sort == "heat_7d" {
 			if h.Status == "ready" {
-				generation = h.ComputedAt.UnixMicro()
+				generation = h.revision().Computed
 			} else {
 				result.EffectiveSort = "published_desc"
 			}

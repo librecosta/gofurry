@@ -116,6 +116,11 @@ func Degraded(ctx context.Context) {
 	}
 }
 
+func Enabled(ctx context.Context) bool {
+	_, ok := ctx.Value(requestKey{}).(*request)
+	return ok
+}
+
 func WithStore(ctx context.Context, s *Store) context.Context {
 	if s == nil || !s.Enabled() {
 		return ctx

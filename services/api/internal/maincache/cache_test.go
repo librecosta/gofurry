@@ -119,7 +119,7 @@ func TestNativeMainCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	read(key, 1)
-	wait := func() {
+	wait := func(t *testing.T) {
 		t.Helper()
 		for len(s.background) > 0 {
 			select {
@@ -132,13 +132,13 @@ func TestNativeMainCache(t *testing.T) {
 	clock.Add(int64(time.Minute))
 	fail.Store(true)
 	read(key, 1)
-	wait()
+	wait(t)
 	if s.Stats().Failures != 1 {
 		t.Fatal("stale error not recorded")
 	}
 	fail.Store(false)
 	read(key, 1)
-	wait()
+	wait(t)
 	read(key, 6)
 	clock.Add(int64(2 * time.Minute))
 	read(key, 7)
@@ -179,6 +179,45 @@ func TestNativeMainCache(t *testing.T) {
 		t.Fatal("accepted obsolete result")
 	}
 	read("race", 9)
+	// A delayed stale refresh must neither join a newer heat generation's
+	// flight nor overwrite its first page. Use the cache clock, not sleeps.
+	t.Run("heat rollover during stale refresh", func(t *testing.T) {
+		p := Policy{Scope: Sites, Name: "directory", TTL: 15 * time.Minute}
+		started, release := make(chan struct{}), make(chan struct{})
+		var loads atomic.Int32
+		page := func(version int) {
+			t.Helper()
+			value, err := Read(WithStore(ctx, s), p, []any{"heat_7d", "ready", version}, func(ctx context.Context) (int, error) {
+				if loads.Add(1) == 2 {
+					close(started)
+					select {
+					case <-release:
+					case <-ctx.Done():
+						return 0, ctx.Err()
+					}
+				}
+				return version, nil
+			})
+			if err != nil || value != version {
+				t.Errorf("generation %d, got %d, %v", version, value, err)
+			}
+		}
+		page(1)
+		clock.Add(int64(p.TTL))
+		page(1)
+		select {
+		case <-started:
+		case <-ctx.Done():
+			t.Fatal("no stale refresh")
+		}
+		page(2)
+		close(release)
+		wait(t)
+		page(2)
+		if loads.Load() != 3 {
+			t.Fatal("lost the current generation's cache hit")
+		}
+	})
 	fail.Store(true)
 	if _, err := Read(WithStore(ctx, s), policy, "error", load); err == nil {
 		t.Fatal("miss suppressed error")

@@ -1,7 +1,8 @@
 import { getRequest } from '@tanstack/react-start/server'
 import { readBudget } from '../catalog/read-budgets'
 import { createServerFn } from '@tanstack/react-start'
-import { notFound, redirect } from '@tanstack/react-router'
+import { redirectToPreferredLanguage } from '../preferences'
+import { notFound, redirect, type ParsedLocation } from '@tanstack/react-router'
 import { Publisher, type Official, type Copy } from '@gofurry/account/notifications'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { ButtonLink } from './ui/actions'
@@ -55,6 +56,7 @@ export async function loadPublication(
   article: boolean,
   page: number,
   signal: AbortSignal,
+  location?: ParsedLocation,
 ) {
   if (
     (language && language !== 'en' && language !== 'zh') ||
@@ -73,6 +75,7 @@ export async function loadPublication(
     (page > 1 && !result.items.length)
   )
     throw notFound()
+  if (post && location) redirectToPreferredLanguage(location, post.languages)
   if (post && !post.texts[locale])
     throw redirect({ href: localizedPath(path, post.languages[0]!), statusCode: 302 })
   return { ...result, locale, page, path, detail: !!slug }

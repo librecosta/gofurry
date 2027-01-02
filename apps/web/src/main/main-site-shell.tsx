@@ -12,7 +12,7 @@ import { ContentAccess, type UnlockRequest } from './content-context'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { mainContentEndpoint } from '../content-preference'
 import { defaultLocale, localizedPath, type Locale } from '../locale-path'
-import { usePreferences } from '../preferences'
+import { languageHref, rememberLanguage, usePreferences } from '../preferences'
 import { ChannelNavigation } from './channel-navigation'
 import { GlobalFooter } from './global-footer'
 import { GlobalHeader, BrowserPreferences, type HeaderPreferences } from './global-header'
@@ -97,13 +97,11 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   }
 
   function changeLanguage(next: Locale) {
+    rememberLanguage(next)
     if (locale === next) return
     const alternate = links?.find(link => link?.rel === 'alternate' && link.hrefLang === next)
     const to = alternate?.href ? new URL(alternate.href).pathname : localizedPath(pathname, next)
-    const search: Record<string, unknown> = { ...location.search }
-    // Directory keysets are bound to the original locale. Numeric pages are portable.
-    if (/\/(?:games|sites)\/(?:directory|collections)/.test(path)) delete search.after
-    void navigate({ to, search, hash: location.hash, state: true })
+    void navigate({ href: languageHref(location, next, to), replace: true, state: true })
   }
 
   async function changeContent(body: { mode: 'SFW' | 'NSFW' } | {
