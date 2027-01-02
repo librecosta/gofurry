@@ -3,6 +3,11 @@
     max-width: 780px;
     margin-inline: auto;
     padding-block: var(--space-24) var(--space-48);
+    &[data-feedback] {
+      inline-size: 100%;
+      padding-block-start: 0;
+      > .header { margin-block-start: 0; }
+    }
   }
   overflow-wrap: anywhere;
   line-height: 1.6;
@@ -96,7 +101,7 @@
   grid-template-columns: repeat(2, minmax(0, 244px));
   justify-content: center;
   gap: var(--space-24);
-  padding-block: clamp(48px, 14vh, 160px);
+  padding-block-end: var(--space-48);
 
   > a {
     min-block-size: 152px;

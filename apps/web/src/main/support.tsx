@@ -63,7 +63,7 @@ export function Support({ mode, id = '' }: { mode: Mode; id?: string }) {
   const { home, list, i, feedback, mine } = useLabels()
   const session = entry.session
   return (
-    <section className={styles.page}>
+    <section className={styles.page} data-feedback={mode === 'new' || undefined}>
       <header className={styles.header}>
         <h1>{mode === 'new' ? feedback : i ? 'Ticket details' : '工单详情'}</h1>
         {mode !== 'detail' ? (

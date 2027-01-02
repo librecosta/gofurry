@@ -11,6 +11,41 @@ test('community routes keep personal data out of HTML and submissions require lo
   }
 })
 
+test('game correction preserves its target through sign-in and submission', async ({ page }) => {
+  const target = { kind: 'game', id: '0123456789abcdef', slug: 'sample', name: 'Sample' }
+  const path = '/submit?kind=game_fix&target=' + target.id
+  let signed = false
+  await page.route('**/api/v1/me', route => route.fulfill({ json: signed ? {
+    authenticated: true, uid: 86522222, session_tag: 'active', display_name: 'QA', avatar: null,
+    membership: { effective_tier: 'free' },
+  } : { authenticated: false } }))
+  await page.route('**/api/v1/auth/login?*', route => {
+    const back = new URL(route.request().url()).searchParams.get('return_to')
+    expect(back).toBe(path)
+    signed = true
+    return route.fulfill({ status: 302, headers: { Location: path } })
+  })
+  await page.route('**/community-data', route => {
+    const data = route.request().postDataJSON()
+    if (data.action === 'settings') return route.fulfill({ json: { credit: false } })
+    if (data.action === 'search') {
+      expect(data).toMatchObject({ kind: 'game', target: target.id })
+      return route.fulfill({ json: { base: '', results: { items: [target] } } })
+    }
+    expect(data).toMatchObject({ action: 'submit', kind: 'game_fix', target: target.id, category: 'release' })
+    return route.fulfill({ json: { existing: true, id: '2222222222222222' } })
+  })
+  await page.goto(path)
+  await page.getByRole('button', { name: 'Sign in to continue' }).click()
+  await expect(page.getByLabel('Select game', { exact: true })).toHaveValue(target.name)
+  await page.getByRole('combobox', { name: 'Correction type' }).click()
+  await page.getByRole('option', { name: 'Release information' }).click()
+  await page.locator('textarea').fill('Please check the release date.')
+  await expect(page.locator('textarea')).toHaveValue('Please check the release date.')
+  await page.getByRole('button', { name: 'Submit', exact: true }).click()
+  await expect(page.locator('main a[href="/account/tickets/2222222222222222"]')).toBeVisible()
+})
+
 test('personal reviews hide spoilers and keep the review revision when clearing the text', async ({
   page,
 }) => {
@@ -68,17 +103,17 @@ test('personal reviews hide spoilers and keep the review revision when clearing 
   })
   await page.goto('/my-reviews')
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  await expect(button('Show review')).toBeVisible()
+  await expect(button('Show content')).toBeVisible()
   await expect(page.getByText(original.body)).toHaveCount(0)
-  await button('Show review').click()
+  await button('Show content').click()
   await expect(page.getByText(original.body)).toBeVisible()
-  await button('Hide').click()
+  await button('Hide content').click()
   await button('Edit').click()
   await page.getByRole('radio', { name: 'Recommended', exact: true }).click()
   await page.locator('textarea').fill('')
-  await button('Save').click()
+  await button('Save changes').click()
   await expect(page.locator('article').getByText('Recommended', { exact: true })).toBeVisible()
-  await expect(button('Show review')).toHaveCount(0)
+  await expect(button('Show content')).toHaveCount(0)
   expect(saved).toBe(true)
 })
 
@@ -113,6 +148,7 @@ test('submission uses the selected kind and remembers only the signed account pr
   })
   await page.goto('/submit?kind=site')
   await page.getByLabel('Site URL').fill('https://example.org')
+  await expect(page.getByLabel('Site URL')).toHaveValue('https://example.org')
   await page.getByRole('combobox', { name: 'Content rating' }).click()
   await page.getByRole('option', { name: 'SFW', exact: true }).click()
   await page.locator('textarea').fill('A gallery for furry artists.')

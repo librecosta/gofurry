@@ -44,7 +44,8 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const legalPage = ['/terms', '/privacy', '/legal'].includes(path)
   const [, section, entity] = path.split('/')
   const workspace = section === 'messages' || section === 'account' || section === 'users'
-  const centered = path === '/' || section === 'sites' ||
+  const compactPage = /^\/(?:search|contribute|submit|support|announcements(?:\/[^/]+)?|articles\/[^/]+)\/?$/.test(path)
+  const centered = compactPage || path === '/' || section === 'sites' ||
     ['/games', '/games/directory', '/games/rankings', '/games/collections', '/games/calendar', '/games/yearbook'].includes(path) ||
     path.startsWith('/games/collections/') || path.startsWith('/games/yearbook/') || (section === 'games' && !!entity && isPublicID(entity))
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
@@ -258,7 +259,9 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       <GlobalHeader account={account.entry} onLogout={logout} signingOut={signingOut} channel={channel} {...controls} />
       <ChannelNavigation pathname={pathname} locale={locale} centered={centered} />
       <main className={styles.content} data-channel={channel} data-centered={centered || undefined}>
-        <PageContainer><ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}><ReadingProvider><BrowserPreferences value={controls}>{children}</BrowserPreferences></ReadingProvider></CurrentAccount.Provider></ContentAccess></PageContainer>
+        <PageContainer className={compactPage ? styles.compactPage : undefined}>
+          <ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}><ReadingProvider><BrowserPreferences value={controls}>{children}</BrowserPreferences></ReadingProvider></CurrentAccount.Provider></ContentAccess>
+        </PageContainer>
       </main>
       {!workspace && <>
         <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'} centered={centered} />

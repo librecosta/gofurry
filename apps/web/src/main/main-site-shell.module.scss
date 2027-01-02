@@ -27,6 +27,12 @@
   background: var(--page-background);
 }
 
+.compactPage {
+  display: flex;
+  flex-direction: column;
+  padding-block-start: var(--space-16);
+}
+
 .shell[data-workspace] {
   --focus-indicator: var(--focus-ring);
   --scrollbar-track: transparent;

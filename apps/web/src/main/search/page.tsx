@@ -14,15 +14,17 @@ export function SearchPage({ q, locale, results }: { q: string; locale: Locale; 
   const [query, setQuery] = useState(q)
   const copy = searchCopy[locale]
   return <section className={styles.pageContent} lang={locale === 'zh' ? 'zh-Hans' : 'en'}>
-    <h1>{copy.title}</h1>
-    <form role="search" action={searchHref('', locale)} className={styles.pageForm} onSubmit={event => {
-      event.preventDefault()
-      void navigate({ href: searchHref(normalizeSearchQuery(query), locale) })
-    }}>
-      <SearchField hideLabel label={copy.search} placeholder={copy.placeholder} clearLabel={copy.clear}
-        value={query} onValueChange={setQuery} name="q" maxLength={siteQueryInputLimit} />
-      <Button type="submit">{copy.search}</Button>
-    </form>
+    <header className={styles.pageHeader}>
+      <h1>{copy.title}</h1>
+      <form role="search" action={searchHref('', locale)} className={styles.pageForm} onSubmit={event => {
+        event.preventDefault()
+        void navigate({ href: searchHref(normalizeSearchQuery(query), locale) })
+      }}>
+        <SearchField hideLabel label={copy.search} placeholder={copy.placeholder} clearLabel={copy.clear}
+          value={query} onValueChange={setQuery} name="q" maxLength={siteQueryInputLimit} />
+        <Button type="submit">{copy.search}</Button>
+      </form>
+    </header>
     {results ? <div className={styles.pageGroups}>
       {searchChannels.map(channel => {
         const group = results[channel]
