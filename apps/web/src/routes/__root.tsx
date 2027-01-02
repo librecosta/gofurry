@@ -17,7 +17,7 @@ export const Route = createRootRouteWithContext<{ navigation: NavigationContext 
   beforeLoad: ({ location, context, matches, abortController }) => {
     const path = location.pathname
     // Only reuse shell preferences. Private loaders and content reads keep their own checks.
-    const route = matches.at(-1)
+    const route = matches[matches.length - 1]
     if (route?.routeId.startsWith('/{-$language}/')) {
       const { language } = route.params as { language?: string }
       // Publications check for a live translation in their loader before redirecting.
