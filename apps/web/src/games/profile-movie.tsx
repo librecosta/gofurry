@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useHydrated } from '@tanstack/react-router'
+import { Button } from '../main/ui/actions'
+import { BrandLoader } from '../main/ui/feedback'
 import { ImageControls, MovieControls, type Cinema } from './movie-controls'
 import type { Locale } from '../locale-path'
 import { profileCopy } from './profile-copy'
@@ -23,6 +25,7 @@ export function PublishedMoviePlayer({ movie, label, locale, cinema }: {
   const hydrated = useHydrated()
   const video = useRef<HTMLVideoElement>(null)
   const [status, setStatus] = useState<State>('loading')
+  const [retry, setRetry] = useState(0)
   const m = profileCopy[locale]
 
   useEffect(() => {
@@ -48,6 +51,7 @@ export function PublishedMoviePlayer({ movie, label, locale, cinema }: {
     function release() {
       clearTimer()
       element.onerror = element.oncanplay = element.onwaiting = element.onplaying = element.onpause = null
+      element.onloadedmetadata = element.onseeking = element.onseeked = element.onplay = null
       element.pause()
       player?.destroy()
       player = undefined
@@ -76,11 +80,23 @@ export function PublishedMoviePlayer({ movie, label, locale, cinema }: {
 
       setStatus('loading')
       watch(option.mode === 'file' ? 'videoNetwork' : 'videoManifest')
-      element.oncanplay = () => { if (active()) { clearTimer(); setStatus('ready') } }
-      element.onplaying = element.oncanplay
-      element.onpause = clearTimer
-      element.onwaiting = () => {
-        if (!element.paused && active()) { setStatus('loading'); watch('videoNetwork') }
+      function ready() {
+        if (!active()) return
+        clearTimer()
+        setStatus('ready')
+      }
+      function buffering() {
+        if (!active() || element.paused || element.seeking || element.ended) return
+        setStatus('loading')
+        watch('videoNetwork')
+      }
+      // With metadata preloading the paused poster can be ready long before canplay.
+      element.onloadedmetadata = () => { if (element.paused) ready() }
+      element.oncanplay = element.onplaying = element.onpause = element.onseeking = ready
+      element.onwaiting = buffering
+      element.onplay = element.onseeked = () => {
+        if (element.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) buffering()
+        else ready()
       }
       element.onerror = () => advance(element.error?.code === 3 ? 'videoDecode' :
         option.mode === 'native-hls' ? 'videoManifest' : 'videoNetwork')
@@ -110,7 +126,7 @@ export function PublishedMoviePlayer({ movie, label, locale, cinema }: {
 
     void attempt(0)
     return () => { disposed = true; release() }
-  }, [movie])
+  }, [movie, retry])
 
   const failed = status !== 'ready' && status !== 'loading'
   return <div className={styles.movie}>
@@ -120,6 +136,11 @@ export function PublishedMoviePlayer({ movie, label, locale, cinema }: {
     {failed && hydrated && <ImageControls locale={locale} cinema={cinema} />}
     {failed && movie.thumbnail_url && <img src={movie.thumbnail_url} alt={label}
       decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
-    {status !== 'ready' && <p role="status" className={styles.movieStatus}>{m[status]}</p>}
+    {status === 'loading' && <BrandLoader label={m.loading} className={styles.mediaLoader} />}
+    {failed && <div className={styles.mediaFailed}>
+      <span role="status">{m[status]}</span>
+      {status !== 'videoDash' && status !== 'videoNoSource' && status !== 'videoUnsupported' &&
+        <Button type="button" variant="secondary" size="compact" onClick={() => setRetry(value => value + 1)}>{m.retry}</Button>}
+    </div>}
   </div>
 }

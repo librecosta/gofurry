@@ -601,6 +601,83 @@ test('hover previews a real frame without seeking and theater keeps the active p
   await expect(dialog).toHaveCount(0)
 })
 
+test('brand loader follows only the current media and remains centered in all viewer modes', async ({ page }) => {
+  await images(page)
+  let finish!: () => void
+  const hold = new Promise<void>(resolve => { finish = resolve })
+  await page.route(host + '**/direct.webm', async route => {
+    await hold
+    await route.fulfill({ path: 'tests/fixtures/public-media/direct.webm', contentType: 'video/webm',
+      headers: { 'Access-Control-Allow-Origin': '*' } })
+  })
+  const media = await gallery(page)
+  const button = (name: string) => media.getByRole('button', { name, exact: true })
+  const loader = media.getByRole('status', { name: 'Loading…' })
+  await button('WebM trailer').click()
+  await page.waitForTimeout(90)
+  await expect(loader).toHaveCount(0)
+  await button('Screenshot 1').click()
+  await page.waitForTimeout(260)
+  await expect(loader).toHaveCount(0)
+  await button('WebM trailer').click()
+  for (const action of ['', 'Enter theater mode', 'Enter web fullscreen', 'Enter fullscreen']) {
+    if (action) await button(action).click()
+    await expect(loader).toBeVisible()
+    await expect.poll(() => loader.evaluate(el => {
+      const a = el.getBoundingClientRect()
+      const b = el.closest('dialog')!.querySelector('video')!.getBoundingClientRect()
+      return a.width === 68 && a.height === 68 && Math.abs(a.left + a.right - b.left - b.right) < 2 &&
+        Math.abs(a.top + a.bottom - b.top - b.bottom) < 2
+    })).toBe(true)
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  expect(await loader.evaluate(el => getComputedStyle(el, '::after').animationName)).toBe('none')
+  finish()
+  await expect(loader).toHaveCount(0)
+  await button('Exit fullscreen').click()
+  await button('Exit web fullscreen').click()
+  await button('Exit theater mode').click()
+  const video = media.locator('video')
+  await video.dispatchEvent('waiting')
+  await page.waitForTimeout(240)
+  await expect(loader).toHaveCount(0)
+  // Leave enough time to exercise a stall on the two-second fixture.
+  await video.evaluate(v => { (v as HTMLVideoElement).playbackRate = 0.25 })
+  await button('Play').click()
+  await expect.poll(() => video.evaluate(v => (v as HTMLVideoElement).currentTime)).toBeGreaterThan(0.05)
+  await video.dispatchEvent('waiting')
+  await expect(loader).toBeVisible()
+  await video.dispatchEvent('seeking')
+  await expect(loader).toHaveCount(0)
+  await video.dispatchEvent('waiting')
+  await button('Pause').click()
+  await page.waitForTimeout(240)
+  await expect(loader).toHaveCount(0)
+})
+
+test('failed media offers a fresh request and clears the failure on success', async ({ page }) => {
+  await images(page)
+  let failed = true
+  await page.route(host + '**/direct.webm', route => failed ? route.abort() :
+    route.fulfill({ path: 'tests/fixtures/public-media/direct.webm', contentType: 'video/webm',
+      headers: { 'Access-Control-Allow-Origin': '*' } }))
+  const media = await gallery(page)
+  await media.getByRole('button', { name: 'WebM trailer' }).click()
+  const retry = media.getByRole('button', { name: 'Try again' })
+  await expect(retry).toBeVisible()
+  await expect(media.getByRole('status', { name: 'Loading…' })).toHaveCount(0)
+  failed = false
+  await retry.click()
+  await expect.poll(() => media.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThan(1)
+  await expect(media.getByRole('status')).toHaveCount(0)
+  await media.getByRole('button', { name: 'Screenshot 3' }).click()
+  await expect(retry).toBeVisible()
+  await page.route(imgHost + '**/bad-full.jpg', route => route.fulfill({ contentType: 'image/png', body: pixel }))
+  await retry.click()
+  await expect(media.getByRole('img', { name: 'Screenshot 3' })).toBeVisible()
+  await expect(media.getByRole('status')).toHaveCount(0)
+})
+
 test('direct formats play only after preview and release the old video on switch', async ({ page }) => {
   await images(page)
   await page.route(host + '**/direct.*', route => {

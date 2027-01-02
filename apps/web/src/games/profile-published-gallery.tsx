@@ -10,6 +10,7 @@ import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
 import { Button, IconButton, Link } from '../main/ui/actions'
+import { BrandLoader } from '../main/ui/feedback'
 import type { Locale } from '../locale-path'
 import { profileCopy } from './profile-copy'
 import type { PublicGameGallery, PublicGameMediaImage, PublicGameMovie } from './profile-data'
@@ -67,7 +68,8 @@ function publishedEntries(galleries: PublicGameGallery[], locale: Locale): Entry
   return items
 }
 
-function Picture({ item, full = false, fallback, loading }: { item: Picture; full?: boolean; fallback: string; loading?: string }) {
+function Picture({ item, messages }: { item: Picture; messages?: typeof profileCopy[Locale] }) {
+  const full = !!messages
   const [loaded, setLoaded] = useState<string>()
   const preferred = full ? item.full : item.thumbnail
   const alternate = full ? item.thumbnail : item.full
@@ -79,15 +81,18 @@ function Picture({ item, full = false, fallback, loading }: { item: Picture; ful
   const checkCached = useCallback((image: HTMLImageElement | null) => {
     if (!image?.complete) return
     if (!image.naturalWidth) fail()
-    else if (loading) setLoaded(url)
-  }, [fail, loading, url])
+    else if (full) setLoaded(url)
+  }, [fail, full, url])
   return url
     ? <>
-      {loading && url !== loaded && <span className={styles.movieStatus}>{loading}</span>}
+      {messages && url !== loaded && <BrandLoader label={messages.loading} className={styles.mediaLoader} />}
       <img key={url} ref={checkCached} src={url} alt={full ? item.label : ''} loading={full ? 'eager' : 'lazy'} decoding="async"
-        referrerPolicy="no-referrer" onLoad={loading ? () => setLoaded(url) : undefined} onError={fail} />
+        referrerPolicy="no-referrer" onLoad={full ? () => setLoaded(url) : undefined} onError={fail} />
     </>
-    : full ? <p role="status" className={styles.mediaFailed}>{fallback}</p>
+    : messages ? <div className={styles.mediaFailed}>
+        <span role="status">{messages.mediaFailed}</span>
+        {(preferred || alternate) && <Button type="button" variant="secondary" size="compact" onClick={() => setFailed([])}>{messages.retry}</Button>}
+      </div>
       : <ImageIcon size={24} aria-hidden="true" />
 }
 
@@ -200,7 +205,7 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale }: {
 
   const modes = { stage, active: cinema, toggle: toggleCinema, web, toggleWeb }
   const retry = failed && <Button type="button" variant="secondary" size="compact" onClick={() => setFailed(false)}>{m.mediaFailed} {m.retry}</Button>
-  if (!selected) return retry || (more ? <p role="status">{m.loading}</p> : null)
+  if (!selected) return retry || (more ? <div className={styles.stage}><BrandLoader label={m.loading} /></div> : null)
   return <Dialog.Root open={open} onOpenChange={setOpen}>
     <section aria-label={m.media} className={styles.mediaBrowser} data-game-media data-cinema={modal || undefined} data-web={web || undefined}>
       <dialog ref={viewer} open role={modal ? 'dialog' : 'presentation'} className={styles.viewer}
@@ -229,7 +234,7 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale }: {
           {selected.movie?.watch_url ? <Link variant="footer" externalIcon href={selected.movie.watch_url} target="_blank">
             {m.watch} {selected.label}</Link>
             : selected.movie ? <PublishedMoviePlayer key={selected.id} movie={selected.movie} label={selected.label} locale={locale} cinema={modes} />
-            : <Picture key={selected.id} item={selected} fallback={m.mediaFailed} loading={hydrated ? m.loading : undefined} full />}
+            : <Picture key={selected.id} item={selected} messages={m} />}
           {(!selected.movie || selected.movie.watch_url) && hydrated && <ImageControls locale={locale} cinema={modes} fallback={selected.movie || modal ? undefined : () => {
             opener.current = document.activeElement as HTMLElement
             setOpen(true)
@@ -245,7 +250,7 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale }: {
         {items.map((item, position) => <li key={item.id + '/' + position}>
           <button type="button" aria-label={item.label} title={item.label} aria-current={position === index || undefined}
             data-logo={item.role === 'library_logo' || undefined} onClick={() => choose(position)}>
-            <Picture item={item} fallback={m.mediaFailed} />
+            <Picture item={item} />
             {item.movie && <PlayIcon className={styles.playMark} weight="fill" size={18} aria-hidden="true" />}
           </button>
         </li>)}
@@ -262,7 +267,7 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale }: {
       <Dialog.Popup className={styles.lightbox} finalFocus={() => opener.current ?? true} onKeyDown={event => arrows(event, true)}
         render={<motion.div {...fade} />}>
         <header><Dialog.Title>{selected.label}</Dialog.Title><Dialog.Close render={<Button variant="secondary" size="compact" />}>{m.close}</Dialog.Close></header>
-        <div className={styles.lightboxImage}><Picture key={selected.id} item={selected} fallback={m.mediaFailed} full /></div>
+        <div className={styles.lightboxImage}><Picture key={selected.id} item={selected} messages={m} /></div>
         {photos.length > 1 && <div className={styles.galleryControls}>
           <IconButton onClick={() => step(-1, true)} aria-label={m.previous}><ArrowLeftIcon /></IconButton>
           <span aria-live="polite">{photos.indexOf(index) + 1} / {photos.length}</span>

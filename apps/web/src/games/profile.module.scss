@@ -352,7 +352,20 @@
   font-size: var(--type-metadata-size);
   pointer-events: none;
 }
-.stage .mediaFailed { align-self: center; }
+.mediaLoader {
+  position: absolute;
+  place-self: center;
+  z-index: 1;
+}
+.mediaFailed {
+  place-self: center;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-8);
+  max-inline-size: 65%;
+  text-align: center;
+  pointer-events: auto;
+}
 .profile .thumbs {
   @include scrollbar.internal;
   --thumb-width: max(88px, calc((100cqi - 10px) / 6));
@@ -498,7 +511,7 @@
 }
 .lightbox header, .galleryControls { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .lightbox h2 { margin: 0; overflow-wrap: anywhere; font-size: var(--type-ui-size); }
-.lightboxImage { height: min(calc(var(--viewport-height) * 0.74), 72rem); margin-block: var(--space-8); display: grid; place-items: center; background: #111315; }
+.lightboxImage { position: relative; height: min(calc(var(--viewport-height) * 0.74), 72rem); margin-block: var(--space-8); display: grid; place-items: center; background: #111315; }
 
 @media (min-width: 680px) {
   .identity {

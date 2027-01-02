@@ -71,6 +71,7 @@
     &:last-child { padding-inline-end: var(--edge); }
   }
   [data-field] { width: var(--column); }
+  time { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .rank { width: 60px; color: var(--text-secondary); text-align: center; }
   .name { text-align: start; padding: 0; }
   thead {

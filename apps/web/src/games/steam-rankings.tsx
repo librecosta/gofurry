@@ -10,7 +10,7 @@ import { Pagination } from '../main/ui/navigation'
 import { useStoreRegion } from '../preferences'
 import { displayCopy } from './data'
 import { RankingCover } from './ranking-cover'
-import { money, utcDate } from './profile-data'
+import { money } from './profile-data'
 import { countries, priceMarkets } from './markets'
 import { chartSize, rankingPath, readChart, views, type Chart, type ChartQuery, type ChartRow, type View } from './ranking-data'
 import styles from './steam-rankings.module.scss'
@@ -57,7 +57,7 @@ function RankingTable({ view, locale, rows, compact = false }: {
     const price = item.quote?.amounts
     const market = item.quote?.store_country
     switch (key) {
-      case 'date': return item.released && <time dateTime={item.released}>{compact ? item.released : utcDate(item.released, locale)}</time>
+      case 'date': return item.released && <time dateTime={item.released}>{item.released}</time>
       case 'rate': return price && '−' + price.discount_percent + '%'
       case 'original': return price && <del>{money(price.initial, price.currency, locale, 'symbol')}</del>
       case 'price': return item.free ? t.free : price

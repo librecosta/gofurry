@@ -295,6 +295,10 @@ test('overview links open the same fixed charts and search preserves positions',
   }
   await page.locator('table[data-view=released] thead a').click()
   await expect(page).toHaveURL(sfw + '/games/rankings?view=released')
+  const dates = page.locator('tbody [data-field=date] time')
+  await expect(dates.first()).toHaveCSS('font-variant-numeric', 'tabular-nums')
+  expect(await dates.evaluateAll(items => items.every(el =>
+    /^\d{4}-\d{2}-\d{2}$/.test(el.textContent!) && el.textContent === el.getAttribute('datetime')))).toBe(true)
   const row = page.locator('tbody tr').first()
   await expect(row).toBeVisible()
   const position = await row.locator('td').first().innerText()
