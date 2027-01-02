@@ -5,6 +5,11 @@
   min-inline-size: 0;
 
   &:is(article) { gap: var(--space-20); }
+  [data-channel='games'] & {
+    container-type: inline-size;
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: var(--space-16) var(--space-40);
+  }
   h1 { margin: 0 0 var(--space-8); }
   section { min-inline-size: 0; }
 }

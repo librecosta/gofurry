@@ -31,10 +31,8 @@ type CardProps = {
   presentation?: never
 } | {
   game: CardGame
-  shape?: 'editorial' | 'horizontal' | 'row' | 'vertical' | 'yearbook'
-  rowMetadata?: ReactNode
+  shape?: 'editorial' | 'horizontal' | 'row' | 'vertical' | 'yearbook' | 'calendar'
   presentation?: Presentation
-  rank?: number
   value?: ReactNode
 })
 
@@ -137,17 +135,15 @@ export function GameCard(props: CardProps) {
     </Link>
   }
 
-  const { rowMetadata, presentation, rank, value } = props
+  const { presentation, value } = props
   const indicator = value === undefined ? <GameCardValue game={game} presentation={presentation} locale={locale} /> : value
-  if (shape === 'row') return <Link to={href} preload={false} className={styles.row}
-    data-ranked={rank !== undefined}>
-    {rank !== undefined && <span className={styles.rank}>{rank}</span>}
+  if (shape === 'row') return <Link to={href} preload={false} className={styles.row}>
     {artwork}
-    <span className={styles.identity}>{name}{rowMetadata ?? <GameGenres game={game} plain />}</span>
+    <span className={styles.identity}>{name}<GameGenres game={game} plain /></span>
     <span className={styles.context}>{indicator}</span>
   </Link>
 
-  if (shape === 'yearbook') return <Link to={href} preload={false} className={styles.card} data-shape={shape}>
+  if (shape === 'yearbook' || shape === 'calendar') return <Link to={href} preload={false} className={styles.card} data-shape={shape}>
     {artwork}
     {name}
     <GameGenres game={game} />

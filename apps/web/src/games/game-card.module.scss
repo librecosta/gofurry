@@ -25,7 +25,17 @@
   font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans);
 }
 
-.card[data-shape='yearbook'] .gameName {
+.card[data-shape='calendar'] {
+  overflow: hidden;
+  border-radius: var(--radius-medium);
+  background: var(--surface);
+  padding-block-end: 10px;
+  &:hover { background: var(--surface-hover); }
+  &:active { background: var(--selected); }
+  > [data-ratio] { border-radius: 0; margin-block-end: 6px; }
+  > :is(strong, span) { margin-inline: 10px; overflow-wrap: anywhere; }
+}
+.card:is([data-shape='yearbook'], [data-shape='calendar']) .gameName {
   white-space: normal;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -115,15 +125,13 @@
 }
 
 .runtime { flex-wrap: wrap; }
-.runtime, .context, .rank {
+.runtime, .context {
   font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
   color: var(--text-secondary);
 }
 
-.context, .rank { font-variant-numeric: tabular-nums; }
-.context { max-inline-size: 100%; margin-inline-start: auto; text-align: end; }
+.context { font-variant-numeric: tabular-nums; max-inline-size: 100%; margin-inline-start: auto; text-align: end; }
 .context:empty { display: none; }
-.rank { text-align: end; }
 .price { flex-wrap: wrap; white-space: nowrap; justify-content: flex-end; }
 .price strong { color: var(--text); }
 .discount, .free { color: var(--success-text); }
@@ -137,10 +145,6 @@
   min-block-size: 48px;
   column-gap: clamp(var(--space-4), 2%, var(--space-8));
 
-  &[data-ranked='true'] {
-    grid-template-columns: [rank] 2ch [media] var(--row-cover-width) [copy] minmax(0, 1fr) [value] auto;
-  }
-  .rank { grid-area: 1 / rank; }
   .rowMedia { grid-area: 1 / media; border-radius: var(--radius-small); }
   .gameName { display: block; font-size: var(--type-ui-size); }
   .identity { grid-area: 1 / copy; min-inline-size: 0; display: grid; gap: 2px; }

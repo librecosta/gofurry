@@ -43,7 +43,9 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const legalPage = ['/terms', '/privacy', '/legal'].includes(path)
   const section = path.split('/')[1]
   const workspace = section === 'messages' || section === 'account' || section === 'users'
-  const centered = path === '/' || section === 'sites' || ['/games', '/games/directory', '/games/rankings', '/games/collections'].includes(path) || path.startsWith('/games/collections/')
+  const centered = path === '/' || section === 'sites' ||
+    ['/games', '/games/directory', '/games/rankings', '/games/collections', '/games/calendar', '/games/yearbook'].includes(path) ||
+    path.startsWith('/games/collections/') || path.startsWith('/games/yearbook/')
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
   const links = useMatches({ select: matches => matches[matches.length - 1]?.links })

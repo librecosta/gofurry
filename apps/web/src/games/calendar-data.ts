@@ -3,6 +3,7 @@ import type { TimelinePrecision } from '../main/ui/timeline-date'
 import type { PublicGalleryItem } from './profile-data'
 
 export const calendarViews = ['month', 'quarter', 'year'] as const
+export const calendarPreviewLimits = { quarter: 6, year: 3 } as const
 export const calendarKinds = ['all', 'games', 'events'] as const
 export type CalendarView = typeof calendarViews[number]
 export type CalendarKind = typeof calendarKinds[number]

@@ -17,12 +17,12 @@ export function gamePhase(game: CalendarGame, locale: Locale) {
   return game.early_access && game.phase !== 'early_access' ? `${phase} · ${m.early_access}` : phase
 }
 
-export function CalendarGameCard({ game, locale, includeDate = false }: {
-  game: CalendarGame; locale: Locale; includeDate?: boolean
+export function CalendarGameCard({ game, locale }: {
+  game: CalendarGame; locale: Locale
 }) {
   const date = game.chronology
-  return <GameCard shape="yearbook" game={{ ...game, localizations: [game.text] }} locale={locale}
-    value={<>{includeDate && date && <>{formatTimelineDate(date.window_start, locale, date.precision)} · </>}{gamePhase(game, locale)}</>} />
+  return <GameCard shape="calendar" game={{ ...game, localizations: [game.text] }} locale={locale}
+    value={<>{date && <>{formatTimelineDate(date.window_start, locale, date.precision)} · </>}{gamePhase(game, locale)}</>} />
 }
 
 export function CalendarTBASection({ scope: { locale, mode } }: { scope: CalendarScope }) {

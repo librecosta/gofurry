@@ -5,7 +5,31 @@
   gap: var(--space-24);
 }
 .pair { align-items: start; }
-.panel { border-inline-end: 1px solid var(--divider); }
+.panel {
+  border-inline-end: 1px solid var(--divider);
+  > :is(table, ol) {
+    --cover-width: 88px;
+    --edge: var(--space-12);
+  }
+  :is(tbody .name, li > a) {
+    &::before {
+      content: '';
+      position: absolute;
+      inset-inline: var(--cover-width) 0;
+      inset-block-end: 0;
+      border-block-end: 1px solid var(--divider);
+    }
+    .cover {
+      inline-size: var(--cover-width);
+      border-radius: 0;
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      block-size: 100%;
+    }
+  }
+}
+
 @container (min-width: 912px) {
   .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -80,8 +104,6 @@
   .cover { flex: none; inline-size: var(--cover-width); border-radius: 0; }
   &[data-compact] {
     --column: 18%;
-    --cover-width: 88px;
-    --edge: var(--space-12);
     thead .name {
       --footer-link-color: var(--text);
       padding-inline-start: var(--edge);
@@ -92,22 +114,9 @@
     [data-field='date'] { width: max(90px, 22%); }
     [data-field='price'] { width: 20%; }
     tbody :is(td, th) { border: none; }
-    tbody .name::before {
-      content: '';
-      position: absolute;
-      inset-inline: var(--cover-width) 0;
-      inset-block-end: 0;
-      border-block-end: 1px solid var(--divider);
-    }
     tbody .name a {
       min-block-size: calc(var(--cover-width) / 2 - 2px);
       padding-inline-start: calc(var(--cover-width) + var(--space-8));
-    }
-    .cover {
-      position: absolute;
-      inset-block: 0;
-      inset-inline-start: 0;
-      block-size: 100%;
     }
   }
 }
@@ -158,9 +167,8 @@
   }
 }
 @container (width < 460px) {
+  .panel > :is(table, ol) { --cover-width: 68px; --edge: var(--space-8); }
   .table[data-compact] {
-    --cover-width: 68px;
-    --edge: var(--space-8);
     --column: 22%;
     [data-field='growth'] { width: 78px; }
     font-size: var(--type-caption-size);
@@ -169,7 +177,8 @@
   }
 }
 @container (width < 360px) {
-  .table[data-compact] { --cover-width: 60px; --column: 24%; }
+  .panel > :is(table, ol) { --cover-width: 60px; }
+  .table[data-compact] { --column: 24%; }
   .table:not([data-compact]) {
     --cover-width: 56px;
     font-size: var(--type-caption-size);

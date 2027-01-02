@@ -88,6 +88,30 @@ test('channel yearbook uses a temporary current-year redirect, localized reports
   }
 })
 
+test('Games Yearbook keeps rank coverage and continuous covers across breakpoints', async ({ page }) => {
+  await page.goto(sfw + '/zh/games/yearbook/' + new Date().getUTCFullYear())
+  const players = page.getByRole('region', { name: 'Steam 玩家表现' })
+  await players.scrollIntoViewIfNeeded()
+  const peak = players.getByRole('list', { name: '年度观测峰值' })
+  const average = players.getByRole('list', { name: '年度样本平均在线人数' })
+  await expect(peak.getByRole('link').first()).toHaveAccessibleName(/个样本 · 覆盖 [\d,]+ 天 [\d,]+$/)
+  await expect(average.getByRole('link').first()).toHaveAccessibleName(/个样本 · 覆盖 [\d,]+ 天 [\d,]+\.\d$/)
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 840 })
+    expect((await peak.boundingBox())!.y === (await average.boundingBox())!.y).toBe(width === 1440)
+    for (const list of [peak, average]) {
+      const aligned = await list.getByRole('link').evaluateAll(rows => rows.every((row, i) => {
+        const frame = row.querySelector('[data-ratio="game"]')!
+        const cover = frame.getBoundingClientRect()
+        const rect = row.getBoundingClientRect()
+        return getComputedStyle(frame).borderRadius === '0px' && cover.x === rect.x && cover.height === rect.height &&
+          (!i || cover.top === rows[i - 1].getBoundingClientRect().bottom)
+      }))
+      expect(aligned).toBe(true)
+    }
+  }
+})
+
 test('Games Yearbook loads bounded releases, discoveries, players and official articles', async ({ browser }) => {
   const now = new Date()
   const year = now.getUTCFullYear()

@@ -6,10 +6,10 @@ import { entityPath } from '../catalog/public-path'
 import { Button, InternalLink } from '../main/ui/actions'
 import { SegmentedControl } from '../main/ui/choices'
 import { SearchField } from '../main/ui/fields'
-import { MediaFrame } from '../main/ui/media-frame'
 import { Pagination } from '../main/ui/navigation'
 import { useStoreRegion } from '../preferences'
-import { displayCopy, mediaURL } from './data'
+import { displayCopy } from './data'
+import { RankingCover } from './ranking-cover'
 import { money, utcDate } from './profile-data'
 import { countries, priceMarkets } from './markets'
 import { chartSize, rankingPath, readChart, views, type Chart, type ChartQuery, type ChartRow, type View } from './ranking-data'
@@ -83,8 +83,7 @@ function RankingTable({ view, locale, rows, compact = false }: {
         {!compact && <td className={styles.rank}>{item.position}</td>}
         <th scope="row" className={styles.name}>
           <Link to={entityPath('games', item.public_id, item.slug, locale)} preload={false} title={name.name}>
-            <MediaFrame ratio="game" src={mediaURL(item.cover?.thumbnail_url) ?? mediaURL(item.cover?.full_url)}
-              alt="" loading="lazy" className={styles.cover} emptyLabel="" errorLabel="" />
+            <RankingCover cover={item.cover} />
             <span lang={name.locale}>{name.name}</span>
           </Link>
         </th>
