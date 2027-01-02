@@ -1,15 +1,18 @@
 import type { Delivery } from '../advertising/delivery'
-import { Placement } from '../advertising/placement'
+import { useWidePlacement } from '../advertising/placement'
+import { PromotionStrip } from '../navigation/site-promotion'
 import { RestrictedContent } from '../main/content-access'
 import type { MouseEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
+import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
+import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { SteamLogoIcon } from '@phosphor-icons/react/dist/ssr/SteamLogo'
 import { Contributors } from '../main/community/reviews'
 import { entityPath } from '../catalog/public-path'
 import { SiteOfficialLinks } from '../catalog/site-information'
 import type { Locale } from '../locale-path'
-import { ButtonLink, Link as ExternalLink } from '../main/ui/actions'
+import { ButtonLink } from '../main/ui/actions'
 import { Table, Tag } from '../main/ui/data-display'
 import { SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
@@ -17,7 +20,9 @@ import { MarketField, type PageMarket } from './page-market'
 import { SharePopover } from '../main/ui/share-popover'
 import { gameOutbound } from '../navigation/site-interactions'
 import { displayCopy, gamePath, stores } from './data'
-import { GameCard, GameGenres, GamePlatforms, GamePrice } from './game-card'
+import { RankingCover } from './ranking-cover'
+import ranking from './steam-rankings.module.scss'
+import { GameGenres, GamePlatforms, GamePrice } from './game-card'
 import { text } from './messages'
 import { profileCopy } from './profile-copy'
 import { countries, type Country } from './markets'
@@ -87,29 +92,31 @@ export function DistributionChannels({ profile, locale, market, selection }: Con
       const href = sourceURL(source)
       const { quote, minimum, free } = marketOffer(source, market)
       const main = source === primary
+      const Icon = code === 'steam' ? SteamLogoIcon : code === 'website' ? GlobeIcon : GameControllerIcon
       const state = !source.active ? m.historical : source.delisted ? (zh ? '已停止销售' : 'Delisted') : source.details?.type === 'demo' ? (zh ? '试玩' : 'Demo') : undefined
       const record = (event: MouseEvent<HTMLAnchorElement>) => gameOutbound(profile.public_id, source.interaction_key, event)
       const visit = { target: '_blank', referrerPolicy: 'strict-origin' as const,
         'aria-label': m.visit + ' ' + label, onClick: record, onAuxClick: record }
       return <li key={source.platform_code + '/' + source.external_key} data-primary={main || undefined}>
         <div className={styles.storeHeader}>
-          <strong>{source.platform_code === 'steam' && <SteamLogoIcon size={16} aria-hidden />}{label}</strong>
-          {state && <small>{state}</small>}
-          {href && !main && <ExternalLink variant="footer" externalIcon href={href} {...visit}>{zh ? '前往' : 'Visit'}</ExternalLink>}
+          <strong><Icon size={17} aria-hidden />{label}</strong>
+          {href && <ButtonLink size="compact" variant={main ? 'primary' : 'secondary'} href={href} {...visit}>
+            {zh ? '前往商店' : 'Visit store'} <ArrowUpRightIcon size={14} aria-hidden />
+          </ButtonLink>}
         </div>
+        {state && <small>{state}</small>}
         {(free || quote?.amounts) && <div className={styles.storePrice}>{free ? <strong>{m.free}</strong>
           : quote?.amounts && <><GamePrice amount={quote.amounts} locale={locale} discount />
             {quote.state === 'zero_price' && <small>{m.zeroPrice}</small>}</>}</div>}
         {minimum && <small>{zh ? '近一年观测最低价' : 'Observed low, past year'} {money(minimum.amount, countries[market], locale, 'symbol')}</small>}
-        {href && main && <ButtonLink className={styles.storeCta} size="compact" href={href} {...visit}>
-          {zh ? '前往商店' : 'Visit store'} <ArrowUpRightIcon size={14} aria-hidden />
-        </ButtonLink>}
       </li>
     })}</ul>
   </section>
 }
 
-export function ProfileSidebar({ profile, locale, ads }: Context & { ads: Delivery[] }) {
+export function ProfileSidebar({ profile, locale, ads, stacked, children }: Context & {
+  ads: Delivery[]; stacked: boolean; children: React.ReactNode
+}) {
   const zh = locale === 'zh'
   const tags = profile.taxonomy?.filter(term => term.role === 'tag') ?? []
   const stores = new Set(profile.sources.flatMap(source => [source.source_url?.replace(/\/$/, '')]))
@@ -117,20 +124,22 @@ export function ProfileSidebar({ profile, locale, ads }: Context & { ads: Delive
   const stats = profile.statistics
   const number = new Intl.NumberFormat(locale)
   const statTitle = zh ? '访问统计' : 'Activity'
-  const ad = <Placement items={ads} placement="games.profile" format="compact" tablet locale={locale} />
-  const hasPrimary = profile.sources.length > 0 || tags.length > 0
+  const format = useWidePlacement(true) ? 'wide' : 'compact'
+  const ad = <PromotionStrip locale={locale} ad={ads.find(item => item.placement === 'games.profile' && item.format === format)} />
   return <aside className={styles.sidebar}>
+    {children}
     {tags.length > 0 && <section>
       <SectionHeader title={zh ? '分类与标签' : 'Classification & tags'} variant="compact" />
       <ul className={styles.tagLinks}>{tags.map(term => <li key={term.code}>
         <Link to={gamePath('directory', locale)} search={{ tags: term.code }}><Tag>{term.name}</Tag></Link>
       </li>)}</ul>
     </section>}
-    {hasPrimary && ad}
+    {!stacked && ad}
     {!!links?.length && <section>
       <SectionHeader title={zh ? '相关链接' : 'Related links'} variant="compact" />
       <SiteOfficialLinks links={links} locale={locale} variant="footer" />
     </section>}
+    {stacked && ad}
     {stats && <section>
       <SectionHeader title={statTitle} variant="compact" />
       <Table caption={statTitle} hideCaption size="compact" minInlineSize="0">
@@ -142,11 +151,17 @@ export function ProfileSidebar({ profile, locale, ads }: Context & { ads: Delive
     </section>}
     {profile.related.length > 0 && <section>
       <SectionHeader title={zh ? '相似游戏' : 'Similar games'} variant="compact" />
-      <ul className={styles.related}>{profile.related.slice(0, 6).map(game => <li key={game.public_id}>
-        <GameCard game={game} locale={locale} shape="row" />
-      </li>)}</ul>
+      <div className={ranking.panel}><ul className={styles.related}>{profile.related.slice(0, 6).map(game => {
+        const copy = displayCopy(game, locale)
+        return <li key={game.public_id}>
+          <Link to={entityPath('games', game.public_id, game.slug, locale)} preload={false}>
+            <RankingCover cover={game.cover} />
+            <strong lang={copy?.locale} title={copy?.name}>{copy?.name ?? game.public_id}</strong>
+            <GameGenres game={game} plain />
+          </Link>
+        </li>
+      })}</ul></div>
     </section>}
-    {!hasPrimary && ad}
     {!profile.restricted && <Contributors kind="game" target={profile.public_id} />}
   </aside>
 }

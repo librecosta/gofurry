@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useHydrated } from '@tanstack/react-router'
 import { Dialog } from '@base-ui/react/dialog'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
@@ -12,6 +13,7 @@ import type { Locale } from '../locale-path'
 import { profileCopy } from './profile-copy'
 import type { PublicGameGallery, PublicGameMediaImage, PublicGameMovie } from './profile-data'
 import { PublishedMoviePlayer } from './profile-movie'
+import { revealItem, ThumbnailScroll } from './profile-scroll'
 import styles from './profile.module.scss'
 
 type Picture = { id: string; label: string; thumbnail?: string; full?: string }
@@ -63,7 +65,8 @@ function publishedEntries(galleries: PublicGameGallery[], locale: Locale): Entry
   return items
 }
 
-function Picture({ item, full = false, fallback }: { item: Picture; full?: boolean; fallback: string }) {
+function Picture({ item, full = false, fallback, loading }: { item: Picture; full?: boolean; fallback: string; loading?: string }) {
+  const [loaded, setLoaded] = useState<string>()
   const preferred = full ? item.full : item.thumbnail
   const alternate = full ? item.thumbnail : item.full
   const [failed, setFailed] = useState<string[]>([])
@@ -72,11 +75,16 @@ function Picture({ item, full = false, fallback }: { item: Picture; full?: boole
     if (url) setFailed(current => current.includes(url) ? current : [...current, url])
   }, [url])
   const checkCached = useCallback((image: HTMLImageElement | null) => {
-    if (image?.complete && !image.naturalWidth) fail()
-  }, [fail])
+    if (!image?.complete) return
+    if (!image.naturalWidth) fail()
+    else if (loading) setLoaded(url)
+  }, [fail, loading, url])
   return url
-    ? <img key={url} ref={checkCached} src={url} alt={full ? item.label : ''} loading={full ? 'eager' : 'lazy'} decoding="async"
-        referrerPolicy="no-referrer" onError={fail} />
+    ? <>
+      {loading && url !== loaded && <span className={styles.movieStatus}>{loading}</span>}
+      <img key={url} ref={checkCached} src={url} alt={full ? item.label : ''} loading={full ? 'eager' : 'lazy'} decoding="async"
+        referrerPolicy="no-referrer" onLoad={loading ? () => setLoaded(url) : undefined} onError={fail} />
+    </>
     : full ? <p role="status" className={styles.mediaFailed}>{fallback}</p>
       : <ImageIcon size={24} aria-hidden="true" />
 }
@@ -90,12 +98,14 @@ export function GameMediaBrowser({ ordered, loadPage, locale, complete = false, 
   loadPage: (cursor: string) => Promise<PublicGameGallery | null>
 }) {
   const m = profileCopy[locale]
+  const interactivePreview = useHydrated() && !complete
   const [selectedID, setSelectedID] = useState<string>()
   const [category, setCategory] = useState<MediaCategory>('all')
   const [open, setOpen] = useState(false)
   const [pages, setPages] = useState<PublicGameGallery[]>([])
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
+  const stripID = useId()
   const strip = useRef<HTMLUListElement>(null)
   const opener = useRef<HTMLElement>(null)
   const finger = useRef<{ x: number; y: number }>(null)
@@ -132,10 +142,7 @@ export function GameMediaBrowser({ ordered, loadPage, locale, complete = false, 
     const button = rail?.querySelectorAll('button')[position]
     if (!rail || !button) return
     if (focus) button.focus({ preventScroll: true })
-    const bounds = rail.getBoundingClientRect()
-    const item = button.getBoundingClientRect()
-    const left = item.left < bounds.left ? item.left - bounds.left : Math.max(0, item.right - bounds.right)
-    if (left) rail.scrollBy({ left, behavior: reduce ? 'instant' : 'smooth' })
+    revealItem(rail, button, reduce ? 'instant' : 'smooth')
   }
 
   function step(delta: number, gallery = false, focus = false) {
@@ -153,9 +160,10 @@ export function GameMediaBrowser({ ordered, loadPage, locale, complete = false, 
   if (!selected) return complete && more ? <Button type="button" variant="secondary" disabled={loading}
     onClick={() => void loadMore()}>{loading ? m.loading : failed ? m.retry : m.more}</Button> : null
   return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <section aria-label={m.media} className={styles.mediaBrowser} data-game-media>
+    <section aria-label={m.media} className={styles.mediaBrowser} data-game-media data-preview={!complete || undefined}>
       <div className={styles.stage} onPointerDown={event => {
-        finger.current = event.pointerType === 'touch' && !selected.movie ? { x: event.clientX, y: event.clientY } : null
+        finger.current = event.pointerType === 'touch' && !selected.movie && !(event.target as Element).closest('button')
+          ? { x: event.clientX, y: event.clientY } : null
       }} onPointerUp={event => {
         const origin = finger.current
         finger.current = null
@@ -165,12 +173,17 @@ export function GameMediaBrowser({ ordered, loadPage, locale, complete = false, 
       }} onPointerCancel={() => { finger.current = null }}>
         {selected.movie?.watch_url ? <Link variant="footer" externalIcon href={selected.movie.watch_url} target="_blank">
           {m.watch} {selected.label}</Link>
-          : selected.movie ? <PublishedMoviePlayer key={selected.id} movie={selected.movie} label={selected.label} locale={locale} />
-          : <Picture key={selected.id} item={selected} fallback={m.mediaFailed} full />}
+          : selected.movie ? <PublishedMoviePlayer key={selected.id} movie={selected.movie} label={selected.label} locale={locale} preview={!complete} />
+          : <Picture key={selected.id} item={selected} fallback={m.mediaFailed} loading={interactivePreview ? m.loading : undefined} full />}
         {!selected.movie && <Dialog.Trigger render={<IconButton className={styles.expandMedia} variant="soft" aria-label={m.expand}
           onClick={event => { opener.current = event.currentTarget }}><ArrowsOutIcon size={19} /></IconButton>} />}
+        {interactivePreview && items.length > 1 && <>
+          <IconButton className={styles.previous} aria-label={m.previous} onClick={() => step(-1)}><ArrowLeftIcon /></IconButton>
+          <IconButton className={styles.next} aria-label={m.next} onClick={() => step(1)}><ArrowRightIcon /></IconButton>
+        </>}
       </div>
-      <ul ref={strip} className={styles.thumbs} onKeyDown={event => arrows(event)}>
+      {interactivePreview && items.length > 1 && <ThumbnailScroll rail={strip} id={stripID} locale={locale} />}
+      <ul id={stripID} ref={strip} className={styles.thumbs} onKeyDown={event => arrows(event)}>
         {items.map((item, position) => <li key={item.id + '/' + position}>
           <button type="button" aria-label={item.label} aria-current={position === index || undefined}
             data-logo={item.role === 'library_logo' || undefined} onClick={() => choose(position)}>
@@ -179,7 +192,7 @@ export function GameMediaBrowser({ ordered, loadPage, locale, complete = false, 
           </button>
         </li>)}
       </ul>
-      {!complete && <div className={styles.mediaCaption}><span>{selected.label}</span>{viewAll}</div>}
+      {!complete && <div className={styles.mediaCaption}><span aria-live="polite" title={selected.label}>{selected.label}</span>{viewAll}</div>}
       {complete && <section className={styles.mediaCollection}>
         <Tabs.Root value={category} onValueChange={setCategory}>
           <Tabs.List aria-label={m.media}>

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { useHydrated } from '@tanstack/react-router'
+import { MovieControls } from './movie-controls'
 import type { Locale } from '../locale-path'
 import { profileCopy } from './profile-copy'
 import type { PublicGameMovie, SteamMovieSources } from './profile-data'
@@ -17,7 +19,10 @@ const loadPolicy = {
 type Failure = 'videoNetwork' | 'videoDecode' | 'videoUnsupported' | 'videoManifest'
 type State = 'loading' | 'ready' | Failure | 'videoDash' | 'videoNoSource'
 
-export function PublishedMoviePlayer({ movie, label, locale }: { movie: PublicGameMovie; label: string; locale: Locale }) {
+export function PublishedMoviePlayer({ movie, label, locale, preview }: {
+  movie: PublicGameMovie; label: string; locale: Locale; preview: boolean
+}) {
+  const hydrated = useHydrated()
   const video = useRef<HTMLVideoElement>(null)
   const [status, setStatus] = useState<State>('loading')
   const m = profileCopy[locale]
@@ -74,8 +79,11 @@ export function PublishedMoviePlayer({ movie, label, locale }: { movie: PublicGa
       setStatus('loading')
       watch(option.mode === 'file' ? 'videoNetwork' : 'videoManifest')
       element.oncanplay = () => { if (active()) { clearTimer(); setStatus('ready') } }
-      element.onplaying = element.onpause = clearTimer
-      element.onwaiting = () => { if (!element.paused && active()) watch('videoNetwork') }
+      element.onplaying = element.oncanplay
+      element.onpause = clearTimer
+      element.onwaiting = () => {
+        if (!element.paused && active()) { setStatus('loading'); watch('videoNetwork') }
+      }
       element.onerror = () => advance(element.error?.code === 3 ? 'videoDecode' :
         option.mode === 'native-hls' ? 'videoManifest' : 'videoNetwork')
 
@@ -125,8 +133,9 @@ export function PublishedMoviePlayer({ movie, label, locale }: { movie: PublicGa
 
   const failed = status !== 'ready' && status !== 'loading'
   return <div className={styles.movie}>
-    <video ref={video} aria-label={label} controls playsInline preload="metadata" crossOrigin={editorialMovieID(movie.movie_id) ? undefined : 'anonymous'}
+    <video ref={video} aria-label={label} controls={!preview} playsInline preload="metadata" crossOrigin={editorialMovieID(movie.movie_id) ? undefined : 'anonymous'}
       poster={movie.thumbnail_url} hidden={failed} />
+    {preview && !failed && hydrated && <MovieControls video={video} locale={locale} />}
     {failed && movie.thumbnail_url && <img src={movie.thumbnail_url} alt={label}
       decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
     {status !== 'ready' && <p role="status" className={styles.movieStatus}>{m[status]}</p>}

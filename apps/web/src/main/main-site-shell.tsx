@@ -1,3 +1,4 @@
+import { isPublicID } from '../catalog/public-path'
 import { ReadingProvider } from './community/reading-cache'
 import { write } from '../account/client'
 import { browserEvents } from '@gofurry/account/events'
@@ -41,11 +42,11 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const renewing = Boolean(renewalExpiresAt)
   const path = localizedPath(pathname, defaultLocale())
   const legalPage = ['/terms', '/privacy', '/legal'].includes(path)
-  const section = path.split('/')[1]
+  const [, section, entity] = path.split('/')
   const workspace = section === 'messages' || section === 'account' || section === 'users'
   const centered = path === '/' || section === 'sites' ||
     ['/games', '/games/directory', '/games/rankings', '/games/collections', '/games/calendar', '/games/yearbook'].includes(path) ||
-    path.startsWith('/games/collections/') || path.startsWith('/games/yearbook/')
+    path.startsWith('/games/collections/') || path.startsWith('/games/yearbook/') || (section === 'games' && !!entity && isPublicID(entity))
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
   const links = useMatches({ select: matches => matches[matches.length - 1]?.links })

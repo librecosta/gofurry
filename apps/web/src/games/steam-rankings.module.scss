@@ -7,7 +7,7 @@
 .pair { align-items: start; }
 .panel {
   border-inline-end: 1px solid var(--divider);
-  > :is(table, ol) {
+  > :is(table, ol, ul) {
     --cover-width: 88px;
     --edge: var(--space-12);
   }
@@ -167,7 +167,7 @@
   }
 }
 @container (width < 460px) {
-  .panel > :is(table, ol) { --cover-width: 68px; --edge: var(--space-8); }
+  .panel > :is(table, ol, ul) { --cover-width: 68px; --edge: var(--space-8); }
   .table[data-compact] {
     --column: 22%;
     [data-field='growth'] { width: 78px; }
@@ -177,7 +177,7 @@
   }
 }
 @container (width < 360px) {
-  .panel > :is(table, ol) { --cover-width: 60px; }
+  .panel > :is(table, ol, ul) { --cover-width: 60px; }
   .table[data-compact] { --column: 24%; }
   .table:not([data-compact]) {
     --cover-width: 56px;

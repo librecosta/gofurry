@@ -127,9 +127,9 @@
 .taxonomy a, .disclosure summary, .yearbook, .relatedLink {
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 }
-.information :is(.alternates, .officialLinks) :is(a, button) {
+.information .alternates :is(a, button), .officialLinks :is(a, button) {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   max-inline-size: 100%;
   svg { flex: none; }
   svg:first-child { margin-inline-end: .3em; }

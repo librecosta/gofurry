@@ -1,6 +1,6 @@
 import { RestrictedActions } from '../main/content-context'
 import { RestrictedContent } from '../main/content-access'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { useAdDelivery, type Delivery } from '../advertising/delivery'
@@ -25,6 +25,7 @@ import { GameMediaBrowser } from './profile-published-gallery'
 import { GameInformation, ProfileIntroduction } from './profile-rich-details'
 import { DistributionChannels, GameIdentity, ProfileSidebar } from './profile-sections'
 import { selectPublishedGallery } from './published-media'
+import { revealItem } from './profile-scroll'
 import styles from './profile.module.scss'
 
 export type ReadyProfile = Extract<ProfilePage, { state: 'ready' }>
@@ -147,8 +148,30 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
   const market = choice.selected ?? stores.find(country => steam.some(source => marketOffer(source, country).quote)) ?? stores[0]
   const insightsCache = useRef<InsightsCache>(new Map())
   const viewMedia = zh ? '查看全部媒体' : 'View all media'
-  const mediaLink = mediaPath ? <InternalLink variant="section" {...mediaPath} resetScroll={false}>{viewMedia}</InternalLink>
+  const mediaLink = mediaPath ? <InternalLink variant="footer" {...mediaPath} resetScroll={false}>{viewMedia}</InternalLink>
     : <Button size="compact" variant="ghost" onClick={() => onTabChange('media')}>{viewMedia}</Button>
+
+  const tabBar = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const bar = tabBar.current!
+    const reveal = () => revealItem(bar, bar.querySelector('[aria-selected="true"]'))
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(bar)
+    return () => observer.disconnect()
+  }, [tab])
+
+  const [stacked, setStacked] = useState(false)
+  useLayoutEffect(() => {
+    const query = window.matchMedia('(width < 960px)')
+    const update = () => setStacked(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  const channels = profile.sources.length > 0 && <RestrictedActions value={restricted}>
+    <DistributionChannels {...context} market={market} selection={choice} />
+  </RestrictedActions>
 
   return <article className={styles.profile}>
     {profile.interactions && <InteractionDwell publicID={id} subject="games" />}
@@ -156,21 +179,24 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
       leadingIcon={<ArrowLeftIcon size={15} />}>{m.browse}</InternalLink>
     <GameIdentity {...context} origin={page.origin} summary={reviews.summary} correction={reviews.correction} />
     {!profile.localizations.some(item => item.locale === locale) && <p className={styles.muted}>{m.untranslated}</p>}
-    <div className={styles.layout}>
-      {profile.sources.length > 0 && <div className={styles.railTop}>
-        <RestrictedActions value={restricted}>
-          <DistributionChannels {...context} market={market} selection={choice} />
-        </RestrictedActions>
-      </div>}
-      <div className={styles.content} ref={reviewTabs}>
-        <Tabs.Root value={tab} onValueChange={onTabChange}>
-          <div className={styles.tabBar}><Tabs.List aria-label={zh ? '游戏详情' : 'Game profile'}>
-            {profileTabs.map(value => <Tabs.Tab key={value} value={value}>{labels[value]}</Tabs.Tab>)}
-          </Tabs.List></div>
+    <div className={styles.content} ref={reviewTabs} onPlayCapture={event => {
+      if (tab !== 'overview' || !(event.target instanceof HTMLVideoElement)) return
+      // Published introductions can also contain videos.
+      event.currentTarget.querySelectorAll('video').forEach(video => {
+        if (video !== event.target && !video.paused) video.pause()
+      })
+    }}>
+      <Tabs.Root value={tab} onValueChange={onTabChange}>
+        <div className={styles.tabBar} ref={tabBar}><Tabs.List aria-label={zh ? '游戏详情' : 'Game profile'}>
+          {profileTabs.map(value => <Tabs.Tab key={value} value={value}>{labels[value]}</Tabs.Tab>)}
+        </Tabs.List></div>
+        <div className={styles.layout} data-overview={tab === 'overview' || undefined}>
+          {stacked && tab !== 'overview' && channels}
           <Tabs.Panel value={tab} className={styles.panel}>
             {restricted && tab !== 'information' && <RestrictedContent locale={locale} />}
             {(tab === 'overview' || tab === 'media') && <>
               {ordered && (ordered.items.length > 0 || tab === 'media' && ordered.next) && <GameMediaBrowser ordered={ordered} locale={locale} complete={tab === 'media'} viewAll={mediaLink} loadPage={loadMedia} />}
+              {stacked && tab === 'overview' && channels}
               {tab === 'overview' ? <ProfileIntroduction value={profile.published_details} locale={locale} />
                 : !restricted && !ordered?.items.length && !ordered?.next && <EmptyState title={zh ? '暂无已发布媒体' : 'No published media'} heading="p" />}
             </>}
@@ -182,9 +208,11 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
             {reviews.panel}
             {!restricted && tab === 'news' && <News profile={profile} page={page} articleID={articleID} />}
           </Tabs.Panel>
-        </Tabs.Root>
-      </div>
-      <RestrictedActions value={restricted}><ProfileSidebar {...context} ads={ads} /></RestrictedActions>
+          <RestrictedActions value={restricted}>
+            <ProfileSidebar {...context} ads={ads} stacked={stacked}>{!stacked && channels}</ProfileSidebar>
+          </RestrictedActions>
+        </div>
+      </Tabs.Root>
     </div>
   </article>
 }
