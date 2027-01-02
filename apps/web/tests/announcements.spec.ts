@@ -18,8 +18,12 @@ test('public pages share the centered shell without changing other layouts', asy
   const title = await page.locator('main h1').boundingBox()
   const first = await page.locator('main time').first().boundingBox()
   expect(first!.y - title!.y - title!.height).toBeCloseTo(12, 0)
-  await page.goto('/zh/support/tickets/0123456789abcdef')
-  await expect(page.locator('main[data-centered]')).toHaveCount(0)
+  const ticket = await page.goto('/zh/support/tickets/0123456789abcdef')
+  await expect(page.locator('main[data-centered] > div')).toHaveCSS('width', '1200px')
+  await expect(page.locator('main section').first()).toHaveCSS('max-width', '780px')
+  expect(ticket?.headers()['cache-control']).toContain('private, no-store')
+  expect(ticket?.headers()['x-robots-tag']).toContain('noindex')
+  expect(ticket?.headers()['referrer-policy']).toBe('no-referrer')
 })
 
 test('search reflows and guest submission centers between heading and footer', async ({ page }) => {

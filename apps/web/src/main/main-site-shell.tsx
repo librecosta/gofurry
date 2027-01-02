@@ -1,8 +1,7 @@
-import { isPublicID } from '../catalog/public-path'
 import { ReadingProvider } from './community/reading-cache'
 import { write } from '../account/client'
 import { browserEvents } from '@gofurry/account/events'
-import { Button } from './ui/actions'
+import { Button, ButtonLink } from './ui/actions'
 import { ErrorState } from './ui/feedback'
 import { CurrentAccount, useCurrentAccount, sessionBoundary } from '../account/current'
 import { useNavigationIntent } from './navigation-intent'
@@ -25,6 +24,15 @@ import styles from './main-site-shell.module.scss'
 
 const ContentUnlockDialog = lazy(() => import('./content-confirmation'))
 
+export function MainNotFound() {
+  const { locale } = usePreferences()
+  return <section className={styles.missing}>
+    <h1>404</h1>
+    <p>{locale === 'zh' ? '找不到此页面。' : 'This page was not found.'}</p>
+    <ButtonLink variant="ghost" href={localizedPath('/', locale)}>{locale === 'zh' ? '返回首页' : 'Return home'}</ButtonLink>
+  </section>
+}
+
 function refreshContent() {
   const url = new URL(window.location.href)
   url.searchParams.delete('after')
@@ -42,12 +50,10 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const renewing = Boolean(renewalExpiresAt)
   const path = localizedPath(pathname, defaultLocale())
   const legalPage = ['/terms', '/privacy', '/legal'].includes(path)
-  const [, section, entity] = path.split('/')
+  const [, section] = path.split('/')
   const workspace = section === 'messages' || section === 'account' || section === 'users'
-  const compactPage = /^\/(?:search|contribute|submit|support|announcements(?:\/[^/]+)?|articles\/[^/]+)\/?$/.test(path)
-  const centered = compactPage || legalPage || path === '/about' || path === '/contact' || path === '/' || section === 'sites' ||
-    ['/games', '/games/directory', '/games/rankings', '/games/collections', '/games/calendar', '/games/yearbook'].includes(path) ||
-    path.startsWith('/games/collections/') || path.startsWith('/games/yearbook/') || (section === 'games' && !!entity && isPublicID(entity))
+  const compactPage = ['search', 'contribute', 'submit', 'support', 'announcements', 'articles'].includes(section)
+  const centered = !workspace
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
   const links = useMatches({ select: matches => matches[matches.length - 1]?.links })
@@ -259,7 +265,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       <GlobalHeader account={account.entry} onLogout={logout} signingOut={signingOut} channel={channel} {...controls} />
       <ChannelNavigation pathname={pathname} locale={locale} centered={centered} />
       <main className={styles.content} data-channel={channel} data-centered={centered || undefined}>
-        <PageContainer className={compactPage ? styles.compactPage : undefined}>
+        <PageContainer centered={centered} className={compactPage ? styles.compactPage : undefined}>
           <ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}><ReadingProvider><BrowserPreferences value={controls}>{children}</BrowserPreferences></ReadingProvider></CurrentAccount.Provider></ContentAccess>
         </PageContainer>
       </main>

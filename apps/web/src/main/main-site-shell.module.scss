@@ -1,5 +1,4 @@
 .shell {
-  --center-width: 1200px;
   display: flex;
   min-block-size: var(--viewport-height);
   flex-direction: column;
@@ -8,10 +7,8 @@
 .content {
   flex: 1;
   min-inline-size: 0;
-  padding-block-start: var(--page-section-gap);
   &[data-centered] {
     display: flex;
-    padding-block-start: 0;
     ~ footer { margin-block-start: 0; }
   }
 }
@@ -22,8 +19,6 @@
 }
 
 .shell > [data-centered] > div {
-  inline-size: min(100%, var(--center-width));
-  padding-inline: clamp(var(--space-16), 3vw, var(--space-32));
   background: var(--page-background);
 }
 
@@ -31,6 +26,16 @@
   display: flex;
   flex-direction: column;
   padding-block-start: var(--space-16);
+}
+
+.missing {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-block-size: 100%;
+  padding-block: var(--space-32);
+  gap: var(--space-12);
+  h1, p { margin: 0; }
 }
 
 .shell[data-workspace] {

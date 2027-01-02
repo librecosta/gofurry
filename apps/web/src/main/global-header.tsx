@@ -3,7 +3,6 @@ import { cx } from '../styles/classes'
 import { createContext, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { BrowsersIcon } from '@phosphor-icons/react/dist/ssr/Browsers'
-import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { GearIcon } from '@phosphor-icons/react/dist/ssr/Gear'
 import { AnimatePresence } from 'motion/react'
 import { useStoreRegion } from '../preferences'
@@ -27,17 +26,18 @@ import styles from './global-header.module.scss'
 
 export type MainChannel = 'home' | 'sites' | 'games'
 type HeaderPanel = 'search' | 'account' | 'preferences' | 'ecosystem'
+const mobileHeader = '(max-width: 767.98px)'
 
 const messages = {
   en: {
     home: 'Home', sites: 'Sites', games: 'Games', start: 'Start', navigation: 'Main navigation',
-    ecosystem: 'GoFurry ecosystem', preferences: 'Preferences', appearance: 'Appearance', language: 'Language',
+    preferences: 'Preferences', appearance: 'Appearance', language: 'Language',
     content: 'Content preference',
     light: 'Light', dark: 'Dark', system: 'System',
   },
   zh: {
     home: '首页', sites: '网站', games: '游戏', start: '起始页', navigation: '主导航',
-    ecosystem: 'GoFurry 生态导航', preferences: '偏好设置', appearance: '外观', language: '语言',
+    preferences: '偏好设置', appearance: '外观', language: '语言',
     content: '内容偏好',
     light: '浅色', dark: '深色', system: '跟随系统',
   },
@@ -69,13 +69,13 @@ export function GlobalHeader({ channel, account, onLogout, signingOut, ...prefer
   const hydrated = useHydrated()
   const location = useLocation({ select: value => value.href })
   const [panel, setPanel] = useState<HeaderPanel | null>(null)
+  const [mobile, setMobile] = useState(false)
   const ecosystemOpen = panel === 'ecosystem'
   const measurePanelSpace = ecosystemOpen || panel === 'search'
   const masthead = useRef<HTMLElement>(null)
   const home = useRef<HTMLDivElement>(null)
   const homeLink = useRef<HTMLAnchorElement>(null)
   const menu = useRef<HTMLDivElement>(null)
-  const toggle = useRef<HTMLButtonElement>(null)
   const preferencesButton = useRef<HTMLButtonElement>(null)
   const hoverTimer = useRef<number>(undefined)
   const focusMenu = useRef(false)
@@ -89,13 +89,6 @@ export function GlobalHeader({ channel, account, onLogout, signingOut, ...prefer
     window.clearTimeout(hoverTimer.current)
   }
 
-  function openEcosystem(focus: boolean) {
-    clearHover()
-    if (focus && ecosystemOpen) menu.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
-    focusMenu.current = focus
-    setPanel('ecosystem')
-  }
-
   function leaveEcosystem() {
     clearHover()
     hoverTimer.current = window.setTimeout(() => {
@@ -105,7 +98,24 @@ export function GlobalHeader({ channel, account, onLogout, signingOut, ...prefer
   }
 
   useEffect(() => { setPanel(null); clearHover() }, [channel, location, account?.profile?.uid])
-  useEffect(() => clearHover, [])
+  useEffect(() => {
+    const query = window.matchMedia(mobileHeader)
+    function sync() {
+      setMobile(query.matches)
+      if (query.matches) {
+        clearHover()
+        focusMenu.current = false
+        if (menu.current?.contains(document.activeElement)) homeLink.current?.focus({ preventScroll: true })
+        setPanel(previous => previous === 'ecosystem' ? null : previous)
+      }
+    }
+    sync()
+    query.addEventListener('change', sync)
+    return () => {
+      clearHover()
+      query.removeEventListener('change', sync)
+    }
+  }, [])
 
   useEffect(() => {
     const header = masthead.current
@@ -137,8 +147,7 @@ export function GlobalHeader({ channel, account, onLogout, signingOut, ...prefer
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.preventDefault()
       setPanel(null)
-      const trigger = window.matchMedia('(max-width: 767.98px)').matches ? toggle.current : homeLink.current
-      trigger?.focus()
+      homeLink.current?.focus()
     }
     document.addEventListener('pointerdown', dismiss)
     document.addEventListener('focusin', dismiss)
@@ -155,34 +164,32 @@ export function GlobalHeader({ channel, account, onLogout, signingOut, ...prefer
     return preferencesButton.current
   }} />
   return <header ref={masthead} className={styles.header} lang={lang}>
-    <PageContainer className={cx(styles.row, account && !account.profile && styles.withSignIn)}>
+    <PageContainer centered className={cx(styles.row, account && !account.profile && styles.withSignIn)}>
       <Link className={styles.brand} to={homePath} activeOptions={{ exact: true }}>
         <img src="/brand/gofurry-horizontal.svg" alt="GoFurry" width={128} height={32} />
       </Link>
       <nav className={styles.navigation} aria-label={copy.navigation}>
         <div className={styles.navItem} ref={home} data-current={channel === 'home' || undefined}
           onPointerEnter={event => {
-            if (event.pointerType !== 'mouse' || window.matchMedia('(max-width: 767.98px)').matches) return
+            if (mobile || event.pointerType !== 'mouse') return
             clearHover()
             if (!ecosystemOpen) {
               focusMenu.current = false
               hoverTimer.current = window.setTimeout(() => setPanel(previous => previous ?? 'ecosystem'), 150)
             }
           }}
-          onPointerLeave={event => { if (event.pointerType === 'mouse') leaveEcosystem() }}
+          onPointerLeave={event => { if (!mobile && event.pointerType === 'mouse') leaveEcosystem() }}
           onKeyDown={event => {
-            if (event.key !== 'ArrowDown') return
+            if (mobile || event.key !== 'ArrowDown') return
             event.preventDefault()
-            openEcosystem(true)
+            clearHover()
+            if (ecosystemOpen) menu.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+            focusMenu.current = true
+            setPanel('ecosystem')
           }}>
           <Link to={homePath} ref={homeLink} aria-current={channel === 'home' ? 'page' : undefined}
-            activeOptions={{ exact: true }} aria-keyshortcuts="ArrowDown" onClick={() => setPanel(null)}>{copy.home}</Link>
-          <button type="button" ref={toggle} className={styles.ecosystemToggle} aria-label={copy.ecosystem}
-            aria-expanded={ecosystemOpen} aria-controls={ecosystemOpen ? menuId : undefined}
-            onClick={event => {
-              if (ecosystemOpen) { clearHover(); setPanel(null) }
-              else openEcosystem(event.detail === 0)
-            }}><CaretDownIcon size={13} aria-hidden="true" /></button>
+            activeOptions={{ exact: true }} aria-keyshortcuts={mobile ? undefined : 'ArrowDown'}
+            aria-controls={ecosystemOpen ? menuId : undefined} onClick={() => { clearHover(); setPanel(null) }}>{copy.home}</Link>
         </div>
         {(['sites', 'games'] as const).map(item => <Link key={item} className={styles.navItem}
           data-current={channel === item || undefined} to={localizedPath('/' + item, locale)}
@@ -215,16 +222,16 @@ export function GlobalHeader({ channel, account, onLogout, signingOut, ...prefer
         </>}
       </div>
     </PageContainer>
-    <AnimatePresence>
+    {!mobile && <AnimatePresence>
       {ecosystemOpen && <HomeMegaMenu id={menuId} locale={locale} panelRef={menu} focusOnMount={focusMenu.current}
         onEnter={clearHover} onLeave={leaveEcosystem} onNavigate={() => setPanel(null)} />}
-    </AnimatePresence>
+    </AnimatePresence>}
   </header>
 }
 
 function headerPopoverOffset({ side }: { side: string }) {
   // Clear the rest of the 56px action row and the 40px navigation row on mobile.
-  return side === 'bottom' && window.matchMedia('(max-width: 767.98px)').matches ? 6 + 8 + 40 : 6
+  return side === 'bottom' && window.matchMedia(mobileHeader).matches ? 6 + 8 + 40 : 6
 }
 
 export const BrowserPreferences = createContext<HeaderPreferences | null>(null)

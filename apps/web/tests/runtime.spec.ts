@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { mainContentEndpoint } from '../src/content-preference'
-import { setContentMode } from './content-confirmation'
+import { guestAccount, setContentMode } from './content-confirmation'
 
 // Headless Chromium keeps every Playwright tab foregrounded.
 async function switchTabs(page: Page) {
@@ -29,6 +29,7 @@ async function holdContentCheck(page: Page) {
 
 for (const mode of ['SFW', 'NSFW'] as const) {
   test('Main stays visible while rechecking ' + mode + ' after tab switches', async ({ page, context, baseURL }) => {
+    await guestAccount(context, baseURL!)
     if (mode === 'NSFW') await setContentMode(context.request, baseURL!, mode)
     let documents = 0
     page.on('request', request => { if (request.isNavigationRequest()) documents++ })
@@ -63,6 +64,7 @@ for (const mode of ['SFW', 'NSFW'] as const) {
 }
 
 test('Main keeps a current confirmation through a temporary failure and rechecks on return', async ({ page, context, baseURL }) => {
+  await guestAccount(context, baseURL!)
   await setContentMode(context.request, baseURL!, 'NSFW')
   await page.goto('/terms')
   await expect(page.getByRole('button', { name: 'Preferences', exact: true })).toBeEnabled()
@@ -79,6 +81,7 @@ test('Main keeps a current confirmation through a temporary failure and rechecks
 
 for (const reason of ['expiry', 'mode change', 'history restore'] as const) {
   test('Main protects confirmed content immediately on ' + reason, async ({ page, context, baseURL }) => {
+    await guestAccount(context, baseURL!)
     await setContentMode(context.request, baseURL!, 'NSFW')
     await page.goto('/terms')
     await expect(page.getByRole('button', { name: 'Preferences', exact: true })).toBeEnabled()
@@ -246,6 +249,53 @@ test('retired advertising URLs use the normal missing page in both languages', a
     expect(response.status()).toBe(404)
     expect(await response.text()).not.toMatch(/rel="canonical"|hrefLang=|advertising-contact|advertising-placements/i)
   }
+})
+
+test('Main shell aligns its edges and closes the ecosystem at the mobile breakpoint', async ({ page }) => {
+  await page.route('**/api/v1/me', r => r.fulfill({ json: { authenticated: false } }))
+  await page.goto('/zh/terms')
+  await page.getByRole('button', { name: '知道了' }).click()
+  const header = page.getByRole('banner')
+  const home = header.getByRole('link', { name: '首页' })
+  const menu = header.getByRole('tablist')
+  const start = header.getByRole('link', { name: '起始页' })
+  for (const width of [1920, 1440, 1200, 1024, 768, 767, 390]) {
+    await page.setViewportSize({ width, height: 860 })
+    const main = await page.locator('main > div').boundingBox()
+    expect(main!.width).toBe(Math.min(1200, width))
+    const gutter = Math.max(16, Math.min(32, width * 0.03))
+    const left = main!.x + gutter
+    for (const logo of [header, page.getByRole('contentinfo')]) {
+      expect((await logo.getByRole('img', { name: 'GoFurry', exact: true }).boundingBox())!.x).toBeCloseTo(left, 0)
+    }
+    const owner = await page.getByRole('contentinfo').getByRole('link', { name: 'LibreCosta' }).boundingBox()
+    expect(owner!.x + owner!.width).toBeCloseTo(width - left, 0)
+    if (width >= 768) await expect(start).toBeVisible()
+    else await expect(start).toBeHidden()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+  await page.setViewportSize({ width: 1440, height: 860 })
+  await home.press('ArrowDown')
+  await expect(menu.getByRole('tab', { name: '网站' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  const links = header.getByRole('tabpanel').getByRole('link')
+  await expect(links).toHaveCount(6)
+  await expect(links.nth(2)).toHaveAttribute('href', '/zh/games/rankings')
+  await page.keyboard.press('ArrowDown')
+  await expect(links).toHaveCount(3)
+  await expect(links.nth(1)).toHaveAttribute('href', '/workspace/')
+  await page.setViewportSize({ width: 767, height: 860 })
+  await expect(menu).toHaveCount(0)
+  await expect(home).toBeFocused()
+  await home.press('ArrowDown')
+  await expect(home).not.toHaveAttribute('aria-keyshortcuts')
+  await expect(menu).toHaveCount(0)
+  await page.setViewportSize({ width: 768, height: 860 })
+  await home.hover()
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(home).toBeFocused()
+  await expect(menu).toHaveCount(0)
 })
 
 test('contribution choices center between header and footer even when stacked', async ({ page }) => {

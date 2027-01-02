@@ -74,23 +74,6 @@
   }
 }
 
-.ecosystemToggle {
-  display: none;
-  place-items: center;
-  inline-size: var(--space-24);
-  min-block-size: var(--control-compact);
-  margin-inline-start: var(--space-4);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-medium);
-  color: inherit;
-  background: transparent;
-  cursor: pointer;
-  &:hover { background: var(--masthead-hover); }
-  &:is(:active, [aria-expanded='true']) { background: var(--masthead-selected); }
-  &[aria-expanded='true'] svg { transform: rotate(180deg); }
-}
-
 .actions {
   grid-area: actions;
   display: flex;
@@ -152,10 +135,7 @@
   }
 
   .navigation, .actions { margin-inline-start: 0; }
-  .ecosystemToggle { display: grid; inline-size: var(--space-32); }
-
-  .start { padding: 0; }
-  .startLabel { display: none; }
+  .start { display: none; }
 }
 
 .avatar {

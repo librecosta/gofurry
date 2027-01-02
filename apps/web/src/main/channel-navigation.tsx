@@ -18,7 +18,7 @@ export function ChannelNavigation({ pathname, locale, centered }: { pathname: st
   const { label, items } = channelDestinations[channel]
 
   return <div className={styles.surface} data-channel={channel} data-centered={centered || undefined} lang={locale === 'zh' ? 'zh-Hans' : 'en'}>
-    <PageContainer className={styles.container}>
+    <PageContainer centered={centered} className={styles.container}>
       <PageNav label={label[locale]} variant="channel" items={items.map(item => ({
         href: localizedPath(item.path, locale),
         label: item.label[locale],

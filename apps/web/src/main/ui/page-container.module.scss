@@ -3,3 +3,8 @@
   min-inline-size: 0;
   margin-inline: auto;
 }
+
+.centered {
+  inline-size: min(100%, var(--center-width));
+  padding-inline: max(clamp(var(--space-16), 3vw, var(--space-32)), env(safe-area-inset-left), env(safe-area-inset-right));
+}

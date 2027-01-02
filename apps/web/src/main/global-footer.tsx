@@ -31,7 +31,7 @@ export function GlobalFooter({ locale }: { locale: Locale }) {
   const years = year > 2026 ? `2026–${year}` : '2026'
 
   return <footer className={styles.footer} aria-label={text.footer} lang={locale === 'zh' ? 'zh-Hans' : 'en'}>
-    <PageContainer>
+    <PageContainer centered>
       <div className={styles.columns}>
         <div className={styles.brand}>
           <div className={styles.identity}>
