@@ -104,7 +104,9 @@ test('Games Yearbook keeps rank coverage and continuous covers across breakpoint
         const frame = row.querySelector('[data-ratio="game"]')!
         const cover = frame.getBoundingClientRect()
         const rect = row.getBoundingClientRect()
-        return getComputedStyle(frame).borderRadius === '0px' && cover.x === rect.x && cover.height === rect.height &&
+        const title = row.querySelector('span > strong')!.getBoundingClientRect()
+        return title.x - cover.right === 8 &&
+          getComputedStyle(frame).borderRadius === '0px' && cover.x === rect.x && cover.height === rect.height &&
           (!i || cover.top === rows[i - 1].getBoundingClientRect().bottom)
       }))
       expect(aligned).toBe(true)

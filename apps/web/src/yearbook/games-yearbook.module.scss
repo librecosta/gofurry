@@ -32,7 +32,7 @@
   a {
     position: relative;
     display: grid;
-    grid-template-columns: 2ch minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-8);
     padding: var(--space-4) var(--edge) var(--space-4) calc(var(--cover-width) + var(--space-8));
@@ -46,7 +46,6 @@
   strong { font-weight: var(--type-ui-weight-emphasis); }
   span > strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
-.position { color: var(--text-secondary); text-align: end; }
 .rankCoverage { display: block; overflow-wrap: anywhere; }
 
 @container (width < 460px) {

@@ -143,20 +143,22 @@ export function GameCard(props: CardProps) {
     <span className={styles.context}>{indicator}</span>
   </Link>
 
-  if (shape === 'yearbook' || shape === 'calendar') return <Link to={href} preload={false} className={styles.card} data-shape={shape}>
+  if (shape === 'vertical') return <Link to={href} preload={false} className={styles.card} data-shape={shape}>
     {artwork}
     {name}
     <GameGenres game={game} />
-    {indicator && <span className={styles.yearbookDate}>{indicator}</span>}
   </Link>
 
-  return <Link to={href} preload={false} className={styles.card} data-shape={shape}>
+  return <Link to={href} preload={false} className={styles.standard} data-shape={shape}>
     {artwork}
-    {shape === 'horizontal' ? <span className={styles.title}>
-      <GameIcons game={game} locale={locale} />{name}
-    </span> : name}
-    <GameGenres game={game} />
-    {shape === 'horizontal' && <span className={styles.fact}>{indicator}</span>}
+    <span className={styles.info}>
+      <span className={styles.title}>
+        {name}
+        {shape === 'horizontal' && <GameIcons game={game} locale={locale} />}
+      </span>
+      <GameGenres game={game} />
+      <span className={shape === 'horizontal' ? styles.fact : styles.date}>{indicator}</span>
+    </span>
   </Link>
 }
 

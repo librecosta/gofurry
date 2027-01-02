@@ -255,7 +255,17 @@ test('game discovery changes lanes locally and keeps the destination in sync', a
     const section = page.getByRole('region', { name: title, exact: true })
     await expect(section.getByRole('link', { name: 'View all' })).toHaveAttribute('href', '/games/directory' + target)
     expect(home[key].length).toBeLessThanOrEqual(8)
-    await expect(section.locator('[data-shape=horizontal]')).toHaveCount(home[key].length)
+    const cards = section.locator('[data-shape=horizontal]')
+    await expect(cards).toHaveCount(home[key].length)
+    expect(await cards.evaluateAll(items => items.every(card => {
+      const rect = card.getBoundingClientRect()
+      const cover = card.querySelector('[data-ratio="game"]')!.getBoundingClientRect()
+      const name = card.querySelector('strong[title]')!.getBoundingClientRect()
+      const inset = name.left - rect.left
+      return getComputedStyle(card).backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+        cover.top === rect.top && cover.width === rect.width && inset >= 8 && inset <= 12 &&
+        items.every(other => other.getBoundingClientRect().top !== rect.top || other.getBoundingClientRect().height === rect.height)
+    }))).toBe(true)
   }
   await expect(page.locator('#overview-resources')).toHaveCount(0)
   await expect(page.locator('main :is([data-promotion], [data-advertisement]) + #steam-rankings')).toHaveCount(1)

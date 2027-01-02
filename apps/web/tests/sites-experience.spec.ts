@@ -436,11 +436,8 @@ test('homepage shows bounded picks in responsive grids and follows mobile readin
   expect(await columns()).toBe(4)
   const titles = games.locator('strong[title]')
   await expect(titles).toHaveCount(16)
-  expect(await titles.evaluateAll(names => names.every(name => {
-    const title = name.parentElement!
-    const { lineHeight } = getComputedStyle(title)
-    return title.offsetHeight <= Math.ceil(parseFloat(lineHeight) * 2)
-  }))).toBe(true)
+  expect(await titles.evaluateAll(names => names.every(name =>
+    name.getBoundingClientRect().height <= Math.ceil(parseFloat(getComputedStyle(name).lineHeight) * 2)))).toBe(true)
   const icons = games.locator('svg[role="img"]')
   expect(await icons.evaluateAll(items => items.every(icon => icon.parentElement?.closest('span:has(> strong[title])')))).toBe(true)
   const panel = page.locator('main > div')

@@ -57,12 +57,11 @@ export function GamesYearbookSections({ selection, report }: { selection: Yearbo
       <span>{metric}</span>
     </header>
     {entries.length ? <ol className={styles.rankList} role="list" aria-label={title}>
-      {entries.map((item, index) => {
+      {entries.map(item => {
         const copy = displayCopy(item, locale)
         return <li key={item.public_id}>
           <Link to={gamePath(item)} preload={false}>
             <RankingCover cover={item.cover} />
-            <span className={styles.position}>{index + 1}</span>
             <span>
               <strong lang={copy?.locale} title={copy?.name}>{copy?.name ?? item.public_id}</strong>
               {item.samples !== undefined && item.days !== undefined && <span className={styles.rankCoverage}>
