@@ -53,7 +53,6 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const [, section] = path.split('/')
   const workspace = section === 'messages' || section === 'account' || section === 'users'
   const compactPage = ['search', 'contribute', 'submit', 'support', 'announcements', 'articles'].includes(section)
-  const centered = !workspace
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
   const links = useMatches({ select: matches => matches[matches.length - 1]?.links })
@@ -263,14 +262,14 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     <div className={styles.shell} data-workspace={workspace || undefined}>
       <NavigationProgressBar />
       <GlobalHeader account={account.entry} onLogout={logout} signingOut={signingOut} channel={channel} {...controls} />
-      <ChannelNavigation pathname={pathname} locale={locale} centered={centered} />
-      <main className={styles.content} data-channel={channel} data-centered={centered || undefined}>
-        <PageContainer centered={centered} className={compactPage ? styles.compactPage : undefined}>
+      <ChannelNavigation pathname={pathname} locale={locale} />
+      <main className={styles.content} data-channel={channel} data-centered={!workspace || undefined}>
+        <PageContainer flush={workspace} className={compactPage ? styles.compactPage : undefined}>
           <ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}><ReadingProvider><BrowserPreferences value={controls}>{children}</BrowserPreferences></ReadingProvider></CurrentAccount.Provider></ContentAccess>
         </PageContainer>
       </main>
       {!workspace && <>
-        <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'} centered={centered} />
+        <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'} centered />
         <GlobalFooter locale={locale} />
       </>}
     </div>

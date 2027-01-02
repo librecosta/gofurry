@@ -12,6 +12,7 @@ async function select(page: Page, name: string, label = 'Account state') {
 
 async function visit(page: Page, path = main) {
   await page.goto(path, { waitUntil: 'networkidle' })
+  if (path.startsWith(main)) await expect(page.locator('[data-main-preview-theme]')).toHaveAttribute('data-ready', 'true')
   const consent = button(page, 'Got it')
   if (await consent.isVisible()) await consent.click()
   await expect(page.locator('[data-gallery-section="account"]')).toBeVisible()
@@ -46,7 +47,8 @@ test('Account menu supports hover, safe passage, UID copy, keyboard and preferen
   const menu = page.getByRole('dialog')
   await trigger.hover()
   await expect(menu).toBeVisible()
-  await expect(menu.getByRole('button')).toHaveCount(3)
+  await expect(menu.getByRole('button', { disabled: false })).toHaveCount(3)
+  await expect(menu.getByRole('button', { name: '收藏' })).toBeDisabled()
   await button(page, '个人中心').hover()
   await page.mouse.move(100, 480)
   await expect(menu).toHaveCount(0)
@@ -97,8 +99,8 @@ test('Account name edits respect composition, cancellation, errors and cooldown'
   await expect(input).toHaveValue('  月光 🐾 ')
   await input.press('Enter')
   await expect(page.getByText('月光 🐾', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: /^下次可修改时间/ }).focus()
-  await expect(page.getByRole('tooltip')).toContainText('2027年1月20日')
+  await expect(page.getByText(/^下次可修改时间/)).toContainText('2027年1月20日')
+  await expect(button(page, '编辑显示名称')).toHaveCount(0)
   await expect(input).toHaveCount(0)
 })
 
@@ -126,7 +128,7 @@ test('Account avatar edits use three local WebPs, synchronize and release the fi
   await (await chooser).setFiles({ name: 'crop.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
   await expect(page.getByRole('dialog', { name: '裁剪头像' })).toBeVisible()
   await button(page, '保存头像').click()
-  const img = button(page, '更换头像').locator('img')
+  const img = page.getByText('头像', { exact: true }).locator('..').locator('img')
   await expect(img).toHaveAttribute('data-state', 'loaded')
   const srcset = (await img.getAttribute('srcset'))!
   await expect(button(page, '用户菜单').locator('img')).toHaveAttribute('srcset', srcset)
@@ -202,7 +204,7 @@ test('Account Start entry opens original settings, preserves preferences and ope
   await trigger.click()
   await button(page, 'My account').click()
   await expect(page.getByRole('heading', { name: 'My account' })).toBeVisible()
-  await expect(button(page, 'Change avatar').locator('img')).toHaveAttribute('data-state', 'loaded')
+  await expect(page.getByText('Avatar', { exact: true }).locator('..').locator('img')).toHaveAttribute('data-state', 'loaded')
 })
 
 test('Account touch controls and long names fit both headers at phone width', async ({ browser }) => {
@@ -258,7 +260,9 @@ test('Account preview keeps preferences local and shows the real content confirm
   await select(page, 'Session expired')
   await button(page, '登录').click()
   await select(page, 'UID 1')
-  await expect(page.getByRole('region', { name: '个人中心' }).getByText('UID 1', { exact: true })).toBeVisible()
+  const uid = page.getByRole('region', { name: '个人中心' }).getByText('UID', { exact: true }).locator('..')
+  await expect(uid.getByText('1', { exact: true })).toBeVisible()
+  await expect(uid.getByRole('button', { name: '复制 UID' })).toBeEnabled()
   await select(page, 'Image failed')
   await expect(button(page, '用户菜单').locator('[data-default]')).toBeVisible()
   await expect(page.locator('[data-main-preview-theme]')).toHaveAttribute('data-main-preview-theme', 'dark')

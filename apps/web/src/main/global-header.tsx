@@ -164,7 +164,7 @@ export function GlobalHeader({ channel, account, onLogout, signingOut, ...prefer
     return preferencesButton.current
   }} />
   return <header ref={masthead} className={styles.header} lang={lang}>
-    <PageContainer centered className={cx(styles.row, account && !account.profile && styles.withSignIn)}>
+    <PageContainer flush className={cx(styles.row, account && !account.profile && styles.withSignIn)}>
       <Link className={styles.brand} to={homePath} activeOptions={{ exact: true }}>
         <img src="/brand/gofurry-horizontal.svg" alt="GoFurry" width={128} height={32} />
       </Link>

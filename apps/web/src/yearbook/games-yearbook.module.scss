@@ -29,22 +29,9 @@
   margin: 0;
   font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
   font-variant-numeric: tabular-nums;
-  a {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-8);
-    padding: var(--space-4) var(--edge) var(--space-4) calc(var(--cover-width) + var(--space-8));
-    min-block-size: calc(var(--cover-width) / 2 - 2px);
-    color: var(--text);
-    text-decoration: none;
-    &:hover, &:focus-visible { background: var(--surface-hover); }
-    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-    &:active { background: var(--selected); }
-  }
+  a { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-8); }
   strong { font-weight: var(--type-ui-weight-emphasis); }
-  span > strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  span > strong { display: block; }
 }
 .rankCoverage { display: block; overflow-wrap: anywhere; }
 

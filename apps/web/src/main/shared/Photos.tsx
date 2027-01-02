@@ -1,6 +1,6 @@
 import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
 import { StopIcon } from '@phosphor-icons/react/dist/ssr/Stop'
-import { ImageControls, MediaArrows } from '../../games/movie-controls'
+import { ImageControls, MediaArrows } from '../ui/media-controls'
 import { useMediaDialog } from '../ui/use-media-dialog'
 import { MinusIcon } from '@phosphor-icons/react/dist/ssr/Minus'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'

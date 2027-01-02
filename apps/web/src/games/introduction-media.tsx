@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
 import { PauseIcon } from '@phosphor-icons/react/dist/ssr/Pause'
 import type { Locale } from '../locale-path'
-import { MovieControls } from './movie-controls'
+import { MovieControls } from '../main/ui/media-controls'
+import { SeekFrame } from './seek-frame'
 import { profileCopy } from './profile-copy'
 import styles from './profile.module.scss'
 
@@ -111,5 +112,6 @@ export function IntroductionMedia({ body, locale }: { body: RefObject<HTMLDivEle
 
   return players.map((player, i) => createPortal(isDemo(player.current)
     ? <DemoControl video={player.current} locale={locale} />
-    : <MovieControls video={player} locale={locale} />, player.host, String(i)))
+    : <MovieControls video={player} locale={locale}
+      preview={(source, seconds) => <SeekFrame source={source} seconds={seconds} />} />, player.host, String(i)))
 }

@@ -8,6 +8,8 @@ import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { type ReactNode } from 'react'
 import { entityPath } from '../catalog/public-path'
+import { cx } from '../styles/classes'
+import { Skeleton } from '../main/ui/feedback'
 import { HeatScore, Tag } from '../main/ui/data-display'
 import { MediaFrame } from '../main/ui/media-frame'
 import { formatTimelineDate } from '../main/ui/timeline-date'
@@ -31,7 +33,7 @@ type CardProps = {
   presentation?: never
 } | {
   game: CardGame
-  shape?: 'editorial' | 'horizontal' | 'row' | 'vertical' | 'yearbook' | 'calendar'
+  shape?: 'editorial' | 'horizontal' | 'row' | 'yearbook' | 'calendar'
   presentation?: Presentation
   value?: ReactNode
 })
@@ -109,15 +111,23 @@ function TimelineDate({ timeline, locale }: { timeline: GameTimeline; locale: Lo
   </>
 }
 
+export function GameCardSkeleton({ className }: { className?: string }) {
+  return <div aria-hidden className={cx(styles.skeleton, className)}>
+    <Skeleton className={styles.coverSkeleton} />
+    <Skeleton className={styles.titleSkeleton} />
+    <Skeleton className={styles.metaSkeleton} />
+  </div>
+}
+
 export function GameCard(props: CardProps) {
   const { game, locale, shape = 'horizontal' } = props
   const localized = displayCopy(game, locale)
   const href = entityPath('games', game.public_id, game.slug, locale)
-  const image = shape === 'vertical' ? game.portrait ?? game.cover : game.cover
+  const image = game.cover
   const cover = mediaURL(image?.thumbnail_url) ?? mediaURL(image?.full_url)
   const label = locale === 'zh' ? '暂无封面' : 'No cover available'
-  const artwork = <MediaFrame ratio={shape === 'vertical' ? 'portrait' : 'game'} src={cover}
-    className={shape === 'row' ? styles.rowMedia : undefined} fallbackSrc={mediaURL(game.cover?.thumbnail_url)}
+  const artwork = <MediaFrame ratio="game" src={cover}
+    className={shape === 'row' ? styles.rowMedia : undefined}
     alt="" loading={props.priority ? 'eager' : 'lazy'} fetchPriority={props.priority ? 'high' : undefined} emptyLabel={label} errorLabel={label} />
   const name = <strong title={localized?.name} className={styles.gameName} lang={localized?.locale}>{localized?.name ?? game.public_id}</strong>
   if (props.shape === 'timeline' || props.shape === 'editorial') {
@@ -141,12 +151,6 @@ export function GameCard(props: CardProps) {
     {artwork}
     <span className={styles.identity}>{name}<GameGenres game={game} plain /></span>
     <span className={styles.context}>{indicator}</span>
-  </Link>
-
-  if (shape === 'vertical') return <Link to={href} preload={false} className={styles.card} data-shape={shape}>
-    {artwork}
-    {name}
-    <GameGenres game={game} />
   </Link>
 
   return <Link to={href} preload={false} className={styles.standard} data-shape={shape}>

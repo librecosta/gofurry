@@ -46,7 +46,7 @@ function Trend({ values, label }: { values: (number | null)[]; label: string }) 
   </svg>
 }
 
-function RankingTable({ view, locale, rows, compact = false }: {
+export function RankingTable({ view, locale, rows, compact = false }: {
   view: View; locale: Locale; rows: ChartRow[]; compact?: boolean
 }) {
   const t = copy[locale]

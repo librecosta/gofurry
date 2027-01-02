@@ -4,7 +4,7 @@ import { PageNav } from './ui/navigation'
 import { PageContainer } from './ui/page-container'
 import styles from './channel-navigation.module.scss'
 
-export function ChannelNavigation({ pathname, locale, centered }: { pathname: string; locale: Locale; centered?: boolean }) {
+export function ChannelNavigation({ pathname, locale }: { pathname: string; locale: Locale }) {
   const path = localizedPath(pathname, defaultLocale()).replace(/\/+$/, '')
   const [, channel, section] = path.split('/')
   if (channel !== 'sites' && channel !== 'games') return null
@@ -17,9 +17,9 @@ export function ChannelNavigation({ pathname, locale, centered }: { pathname: st
     : `/${channel}/directory`
   const { label, items } = channelDestinations[channel]
 
-  return <div className={styles.surface} data-channel={channel} data-centered={centered || undefined} lang={locale === 'zh' ? 'zh-Hans' : 'en'}>
-    <PageContainer centered={centered} className={styles.container}>
-      <PageNav label={label[locale]} variant="channel" items={items.map(item => ({
+  return <div className={styles.surface} data-channel={channel} data-centered lang={locale === 'zh' ? 'zh-Hans' : 'en'}>
+    <PageContainer className={styles.container}>
+      <PageNav label={label[locale]} items={items.map(item => ({
         href: localizedPath(item.path, locale),
         label: item.label[locale],
         current: item.path === path ? true : item.path === currentSection ? 'location' : undefined,

@@ -7,7 +7,11 @@ import type { CollectionSummary, Game } from '../../games/data'
 import { GameShowcase, type ShowcaseSlide } from '../../games/game-showcase'
 import { GenreLinks } from '../../games/genre-links'
 import { genrePalette, genrePalettes } from '../../games/genre-palette'
-import { SteamRankings, type RankingRead } from '../../games/steam-rankings'
+import { RankingTable, SteamRankings, type RankingRead } from '../../games/steam-rankings'
+import { AnnualRanking } from '../../yearbook/games-sections'
+import { gamesYearbookCopy } from '../../yearbook/games-messages'
+import ranking from '../../games/steam-rankings.module.scss'
+import type { Chart, View } from '../../games/ranking-data'
 import { ChannelNavigation } from '../../main/channel-navigation'
 import { categoricalPalettes } from '../../main/ui/categorical-colors'
 import { SegmentedControl } from '../../main/ui/choices'
@@ -91,20 +95,20 @@ export function GameCards() {
   const long = sample(12, locale)
   long.localizations = long.localizations.map(item => ({ ...item, name: item.name +
     (item.locale === 'zh' ? '——完整冒险收藏版与月下故事合集' : ' — Complete Adventure Collection and Stories Under the Moon') }))
-  return <Specimen id="game-cards" title="Game cards" description="Official Steam artwork with sample prices, dates and heat."
-    usage={'<GameCard game={game} locale="en" shape="row" presentation="trending" />'}
+  return <Specimen id="game-cards" title="Game cards" description="Light cards group the cover, platforms and price. Compact rows keep dates and metrics aligned."
+    usage={'<GameCard game={game} locale="en" />\n<GameCard game={game} locale="en" shape="row" presentation="trending" />'}
     sources={[[ 'GameCard', 'games/game-card.tsx' ]]}>
     <div className={styles.stage} lang={locale}>
       {localePicker(locale, setLocale)}
       <section>
-        <SectionHeader title="Horizontal Game Card" as="h3" />
+        <SectionHeader title="Standard light card" as="h3" />
         <SegmentedControl label="Card state" value={variant} onChange={setVariant}
           choices={variants.map((value, index) => ({ value, label: variantCopy[locale][index] }))} />
         <div className={styles.cards}>{games.map(game => <GameCard key={game.public_id} game={game} locale={locale}
           presentation={variant === 'standard' ? undefined : variant} />)}</div>
       </section>
       <section>
-        <SectionHeader title="Compact Game Row · Inset" as="h3" />
+        <SectionHeader title="Compact rows" as="h3" />
         <div className={styles.pair}>
           <div><SectionHeader title={locale === 'zh' ? '热门' : 'Trending'} as="h4" variant="compact" />
             {base.map(game => <GameCard key={game.public_id} game={game} locale={locale} shape="row" presentation="trending" />)}</div>
@@ -113,8 +117,11 @@ export function GameCards() {
         </div>
       </section>
       <section>
-        <SectionHeader title="Portrait Game Card" as="h3" />
-        <div className={styles.portraits}>{base.map(game => <GameCard key={game.public_id} game={game} locale={locale} shape="vertical" />)}</div>
+        <SectionHeader title="Calendar and yearbook" as="h3" />
+        <div className={styles.cards}>
+          <GameCard shape="calendar" game={release(base[0], locale, '2027-03-18', true)} locale={locale} presentation="upcoming" />
+          <GameCard shape="yearbook" game={base[1]} locale={locale} presentation="added" />
+        </div>
       </section>
       <section>
         <SectionHeader title="Long titles and missing data" as="h3" />
@@ -235,22 +242,40 @@ export function ShowcaseSpecimen() {
   </Specimen>
 }
 
-const fixtureRankings: RankingRead = async locale => ({
+const rankingSample = (locale: Locale, view: View): Chart => ({
   total: 10, as_of: '2026-12-20T12:00:00Z',
   items: Array.from({ length: 10 }, (_, i) => {
     const game = sample(i, locale)
+    if (view === 'discount' && game.price_summary?.amounts) {
+      const discount = 90 - i * 5
+      game.price_summary.amounts = { currency: 'USD', initial: 2000, final: 2000 - 20 * discount, discount_percent: discount }
+    }
     return { ...game, position: i + 1, peak: 3100 - i * 185, average: 1320 - i * 82,
       previous: 100, recent: 150 - i, growth: 50 - i, trend: [125, null, 130, 168, 154, 155, 168].map(n => n && n - i),
       released: '2026-12-' + (20 - i), quote: game.price_summary }
   }),
 })
 
+const fixtureRankings: RankingRead = async (locale, view) => rankingSample(locale, view)
+
 export function RankingsSpecimen() {
   const [locale, setLocale] = useState<Locale>('en')
-  return <Specimen id="steam-rankings" title="Steam Rankings" description="Four fixed rankings link to the complete searchable tables."
-    usage={'<SteamRankings locale="en" />'} sources={[[ 'SteamRankings', 'games/steam-rankings.tsx' ]]}>
+  const m = gamesYearbookCopy[locale]
+  const annual = Array.from({ length: 3 }, (_, i) => ({ ...sample(i, locale), value: 810 - i * 70 }))
+  return <Specimen id="steam-rankings" title="Game rankings" surface="canvas" description="Four fixed rankings link to the complete searchable tables."
+    usage={'<SteamRankings locale="en" />\n<RankingTable view="released" locale="en" rows={chart.items} />'} sources={[
+      ['SteamRankings and RankingTable', 'games/steam-rankings.tsx'], ['RankingItem', 'games/ranking-cover.tsx'],
+      ['AnnualRanking', 'yearbook/games-sections.tsx'], ['Row styles', 'games/steam-rankings.module.scss'],
+    ]}>
     <div className={styles.stage} lang={locale}>{localePicker(locale, setLocale)}
       <SteamRankings locale={locale} read={fixtureRankings} />
+      <div className={ranking.pair}>
+        <AnnualRanking locale={locale} title={m.peak} metric={m.peakValue}
+          entries={annual.map(item => ({ ...item, samples: 3600, days: 150 }))} />
+        <AnnualRanking locale={locale} title={m.views} metric={m.viewValue} total={2700} entries={annual} />
+      </div>
+      <SectionHeader title="Full table · Search results with original positions" as="h3" />
+      <RankingTable view="released" locale={locale} rows={rankingSample(locale, 'released').items.filter(row => row.position % 3 === 0)} />
     </div>
   </Specimen>
 }

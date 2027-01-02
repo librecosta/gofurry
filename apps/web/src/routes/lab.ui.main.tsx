@@ -4,7 +4,7 @@ import { mainSections, validateGallerySearch, type GallerySearchInput } from '..
 
 export const Route = createFileRoute('/lab/ui/main')({
   validateSearch: (search: GallerySearchInput) => {
-    const { section } = validateGallerySearch(mainSections, search)
+    const section = import.meta.env.DEV ? validateGallerySearch(mainSections, search).section : undefined
     const navigationPreview = section === 'feedback' && typeof search.navigationPreview === 'number' && Number.isSafeInteger(search.navigationPreview)
       ? search.navigationPreview : undefined
     const sample = section === 'account' && (search.sample === 'long' || search.sample === 'custom' || search.sample === 'guest') ? search.sample : undefined

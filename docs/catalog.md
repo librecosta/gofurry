@@ -115,7 +115,7 @@ Use the shared link controls so the confirmation link retains the policy and
 private mode can force `no-referrer`. Never opt in personal websites, ads,
 imported links, account or support pages, private shares or signed resources.
 Reuse [Main constants](../apps/web/src/external-links.tsx),
-[ExternalLink](../packages/browser/external-links.tsx), [commercial media](../apps/web/src/main/ui/linked-media.tsx)
+[ExternalLink](../packages/browser/external-links.tsx), [promotion strips](../apps/web/src/navigation/site-promotion.tsx)
 and [Showcase](../apps/web/src/games/game-showcase.tsx). Carry the same attributes
 through confirmation. Count a business click once on navigation. Cancellation
 and opening a prompt do not count.

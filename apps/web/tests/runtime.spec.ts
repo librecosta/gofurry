@@ -476,7 +476,7 @@ test('production excludes the Gallery and section deep links', async ({ request 
     '/start/lab/ui/?section=account', '/lab/ui/', '/lab/ui/main?section=account', '/lab/ui/start?section=account', '/lab/ui/start?section=overlays', '/lab/ui/main?section=inputs',
     '/lab/ui/main?section=choices', '/lab/ui/main?section=navigation',
     '/lab/ui/main?section=overlays', '/lab/ui/main?section=feedback',
-    '/lab/ui/main?section=editorial', '/lab/ui/main?section=media', '/lab/ui/main?section=data-display',
+    '/lab/ui/main?section=reviews', '/lab/ui/main?section=steam-rankings', '/lab/ui/main?section=editorial', '/lab/ui/main?section=media', '/lab/ui/main?section=data-display',
     '/lab/ui/main?section=reading', '/lab/ui/main?section=layouts', '/lab/ui/main?section=avatars',
   ]) {
     expect((await request.get(path)).status()).toBe(404)

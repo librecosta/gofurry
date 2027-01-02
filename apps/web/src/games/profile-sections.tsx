@@ -20,7 +20,7 @@ import { MarketField, type PageMarket } from './page-market'
 import { SharePopover } from '../main/ui/share-popover'
 import { gameOutbound } from '../navigation/site-interactions'
 import { displayCopy, gamePath, stores } from './data'
-import { RankingCover } from './ranking-cover'
+import { RankingItem } from './ranking-cover'
 import ranking from './steam-rankings.module.scss'
 import { GameGenres, GamePlatforms, GamePrice } from './game-card'
 import { text } from './messages'
@@ -154,16 +154,11 @@ export function ProfileSidebar({ profile, locale, ads, stacked, children }: Cont
     </section>}
     {profile.related.length > 0 && <section>
       <SectionHeader title={zh ? '相似游戏' : 'Similar games'} variant="compact" />
-      <div className={ranking.panel}><ul className={styles.related}>{profile.related.slice(0, 6).map(game => {
-        const copy = displayCopy(game, locale)
-        return <li key={game.public_id}>
-          <Link to={entityPath('games', game.public_id, game.slug, locale)} preload={false}>
-            <RankingCover cover={game.cover} />
-            <strong lang={copy?.locale} title={copy?.name}>{copy?.name ?? game.public_id}</strong>
-            <GameGenres game={game} plain />
-          </Link>
-        </li>
-      })}</ul></div>
+      <div className={ranking.panel}><ul className={styles.related}>{profile.related.slice(0, 6).map(game =>
+        <RankingItem key={game.public_id} game={game} locale={locale}>
+          <GameGenres game={game} plain />
+        </RankingItem>
+      )}</ul></div>
     </section>}
     {!profile.restricted && <Contributors kind="game" target={profile.public_id} />}
   </aside>

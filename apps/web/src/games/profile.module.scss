@@ -57,7 +57,7 @@
 }
 .distribution { min-inline-size: 0; }
 
-.profile :is(.stores, .tagLinks, .related, .languageTags, .identityDetails ul, .thumbs, .news) {
+.profile :is(.stores, .tagLinks, .related, .languageTags, .identityDetails ul, .news), .mediaBrowser .thumbs {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -115,19 +115,8 @@
   pointer-events: none;
 }
 .related a {
-  grid-template-columns: minmax(0, 1fr);
-  position: relative;
-  display: grid;
   align-content: center;
-  min-block-size: calc(var(--cover-width) / 2 - 2px);
-  padding: var(--space-4) var(--edge) var(--space-4) calc(var(--cover-width) + var(--space-8));
-  color: var(--text);
-  text-decoration: none;
   font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
-  strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  &:hover, &:focus-visible { background: var(--surface-hover); }
-  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-  &:active { background: var(--selected); }
 }
 .languageTags { color: var(--text-secondary); }
 .panel [data-supported='true'] { color: var(--success-text); font-weight: var(--type-ui-weight-emphasis); }
@@ -365,7 +354,7 @@
   text-align: center;
   pointer-events: auto;
 }
-.profile .thumbs {
+.mediaBrowser .thumbs {
   @include scrollbar.internal;
   --thumb-width: max(88px, calc((100cqi - 10px) / 6));
   --thumb-height: calc(var(--thumb-width) * 9 / 16);
@@ -407,10 +396,10 @@
     &:focus-visible { outline: 2px solid var(--brand-orange); outline-offset: -4px; }
   }
 }
-.profile .thumbs button[data-logo] {
+.mediaBrowser .thumbs button[data-logo] {
   background: color-mix(in srgb, var(--media-matte), white 18%);
 }
-.profile .thumbs button[data-logo]:is(:hover, :active) {
+.mediaBrowser .thumbs button[data-logo]:is(:hover, :active) {
   background: color-mix(in srgb, var(--media-matte), white 27%);
 }
 .scrollControls {

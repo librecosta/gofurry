@@ -63,7 +63,7 @@ export function HomeMegaMenu({ id, locale, panelRef, focusOnMount, onEnter, onLe
     exit={{ clipPath: 'inset(0 0 100% 0)', opacity: 0 }} transition={transition}
     onPointerEnter={event => { if (event.pointerType === 'mouse') onEnter() }}
     onPointerLeave={event => { if (event.pointerType === 'mouse') onLeave() }}>
-    <PageContainer centered>
+    <PageContainer>
       <Tabs.Root orientation="vertical" value={category} onValueChange={setCategory} className={styles.columns}>
         <Tabs.List aria-label={label} activateOnFocus className={styles.categories}>
           {groups.map(({ id, label, icon: Icon }, index) => <Tabs.Tab key={id} value={id} className={styles.category}

@@ -88,9 +88,7 @@
   overflow-anchor: none;
 }
 
-.headingSkeleton, .skeletonCard { display: grid; gap: var(--space-8); }
-.headingSkeleton { max-inline-size: min(100%, 32rem); }
-.skeletonCover { aspect-ratio: 460 / 215; inline-size: 100%; }
+.headingSkeleton { display: grid; gap: var(--space-8); max-inline-size: min(100%, 32rem); }
 .skeletonHeading { block-size: 1.8rem; inline-size: 60%; }
 .skeletonLine { block-size: 1em; inline-size: 70%; }
 .skeletonShortLine { block-size: .75em; inline-size: 45%; }

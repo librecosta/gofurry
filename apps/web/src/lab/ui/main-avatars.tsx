@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/ssr/DownloadSimple'
 import type { Locale } from '../../locale-path'
-import { Button } from '../../main/ui/actions'
+import { Button, Link } from '../../main/ui/actions'
 import { SegmentedControl } from '../../main/ui/choices'
 import { ColorPicker } from '../../main/ui/color-picker'
 import { Avatar, type AvatarImages } from '../../account/avatar'
@@ -152,7 +152,9 @@ export function Avatars() {
     <div className={styles.gallery} lang={locale}>
       <nav className={styles.row}>
         <div className={styles.links}>
-          <a href="#amber">{t.defaults}</a><a href="#editor">{t.editor}</a><a href="#color-picker">{t.picker}</a>
+          <Link variant="footer" href="#amber">{t.defaults}</Link>
+          <Link variant="footer" href="#editor">{t.editor}</Link>
+          <Link variant="footer" href="#color-picker">{t.picker}</Link>
         </div>
         <SegmentedControl label="Language" choices={[{ value: 'en', label: 'English' }, { value: 'zh', label: '简体中文' }]}
           value={locale} onChange={setLocale} />

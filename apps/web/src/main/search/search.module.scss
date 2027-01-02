@@ -141,7 +141,7 @@
       gap: var(--space-8);
       position: absolute;
       z-index: var(--layer-popup);
-      inset: 100% var(--page-gutter) auto;
+      inset: 100% var(--search-inset) auto;
       padding: var(--space-8);
       border-radius: var(--radius-large);
       box-shadow: var(--shadow-floating);

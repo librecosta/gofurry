@@ -116,6 +116,7 @@ $type: (
   --brand-orange: #e48b47;
   --brand-navigation: #e5583d;
   --field: var(--surface-hover);
+  --page-surround: color-mix(in srgb, var(--page-background) 30%, var(--chart-grid));
   --focus-ring: var(--link);
   --scroll-gauge-track: var(--divider);
   --scroll-gauge-fill: var(--text-secondary);
@@ -125,11 +126,6 @@ $type: (
   --control-compact: 32px;
   --control-default: 40px;
   --control-large: 48px;
-  --scrollbar-thumb-hover: var(--text-secondary);
-
-  // Existing feature styles retain these semantic entry points.
-  --accent: var(--link);
-  --border: var(--divider);
 
   --font-sans: "Inter Variable", "Noto Sans SC Variable", system-ui, "Microsoft YaHei", "PingFang SC", sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
@@ -144,14 +140,16 @@ $type: (
     --space-#{$step}: #{$step}px;
   }
 
-  --page-content-max: 1600px;
+  // Modern Editorial measures the outer box including the responsive inset.
+  --content-gutter: max(clamp(var(--space-16), 3vw, var(--space-32)), env(safe-area-inset-left), env(safe-area-inset-right));
   --center-width: 1200px;
-  --page-gutter: var(--space-16);
+  --search-inset: var(--space-16);
   --page-column-gap: var(--space-24);
   --page-section-gap: var(--space-32);
   --page-header-height: 56px;
   --reading-measure: 70ch;
 
+  --radius-thumbnail: 2px;
   --radius-small: 4px;
   --radius-medium: 6px;
   --radius-large: 8px;
@@ -167,11 +165,11 @@ $type: (
   --layer-navigation-progress: 110;
 
   @media (min-width: 768px) {
-    --page-gutter: var(--space-24);
+    --search-inset: var(--space-24);
     --page-header-height: var(--space-64);
   }
 
   @media (min-width: 1280px) {
-    --page-gutter: var(--space-32);
+    --search-inset: var(--space-32);
   }
 }

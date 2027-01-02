@@ -5,7 +5,6 @@ import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from '@tanst
 import type { ReactNode } from 'react'
 import mainDocument from '../styles/document.module.scss'
 import { mainAppearanceScript, MainPreferencesProvider, readMainPreferences, usePreferences, type MainContentPreference } from '../preferences'
-import { DocumentScrollGauge } from '../main/ui/document-scroll-gauge'
 import { ToastProvider } from '../main/ui/toast'
 import { isPublicMainPath, type Locale } from '../locale-path'
 import { MainNotFound, MainSiteShell } from '../main/main-site-shell'
@@ -61,7 +60,6 @@ function MainDocument({ path }: { path: string }) {
     contentMode={publicShell ? contentPreference : undefined}>
     <ToastProvider closeLabel={locale === 'zh' ? '关闭通知' : undefined}>
       {publicShell && !path.startsWith('/s/') ? <MainSiteShell pathname={path}><Outlet /></MainSiteShell> : <Outlet />}
-      {import.meta.env.DEV && /^\/lab\/ui\/main\/?$/.test(path) && <DocumentScrollGauge label="Page scroll progress" />}
     </ToastProvider>
   </Document>
 }

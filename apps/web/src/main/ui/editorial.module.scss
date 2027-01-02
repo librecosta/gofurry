@@ -25,26 +25,19 @@
 .heading { margin: 0; font: var(--type-h2-weight) var(--type-h2-size)/var(--type-h2-line) var(--font-sans); }
 .action { font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans); }
 
-.openCard, .identityCard, .mediaRow, .newsItem {
+.newsItem {
   display: grid;
   align-items: start;
   min-inline-size: 0;
   gap: var(--space-12);
 }
-.identityCard {
-  grid-template-columns: clamp(48px, 14%, 72px) minmax(0, 1fr);
-  padding: var(--space-16);
-  border-radius: var(--radius-large);
-  background: var(--surface);
-}
-.mediaRow, .newsItem[data-thumbnail] { grid-template-columns: clamp(64px, 28%, 128px) minmax(0, 1fr); }
+.newsItem[data-thumbnail] { grid-template-columns: clamp(64px, 28%, 128px) minmax(0, 1fr); }
 
 .copy {
   display: grid;
   gap: var(--space-4);
   min-inline-size: 0;
   overflow-wrap: anywhere;
-  .action { justify-self: start; margin-block-start: var(--space-4); }
 }
 .title { margin: 0; font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans); }
 .titleLink { --footer-link-color: var(--text); }

@@ -6,6 +6,7 @@ import { Link } from '../../main/ui/actions'
 import { categoricalPalettes } from '../../main/ui/categorical-colors'
 import { SegmentedControl } from '../../main/ui/choices'
 import { DescriptionList, HeatScore, Metric, Status, Table, Tag } from '../../main/ui/data-display'
+import { TimeSeriesChart } from '../../main/ui/time-series-chart'
 import { SectionHeader } from '../../main/ui/editorial'
 import { YearEndObservations } from '../../yearbook/sections'
 import { archiveSample } from './main-archives'
@@ -37,11 +38,21 @@ const observations: Technology[] = [
 ]
 const sampleWindow = { window_start: '2026-12-01', window_end: '2026-12-07' } as const
 
+const values = [65, 105, 80, null, 138, 124, 162]
+const dates = values.map((_, day) => Date.UTC(2026, 10, day + 1))
+const formatDate = (time: number) => new Date(time).toISOString().slice(0, 10)
+const series = {
+  title: 'Daily visits', scope: 'gallery', keyboardHint: 'Use the arrow keys to explore daily values.',
+  dates, formatDate, formatValue: String, missing: 'No observation', countValues: true,
+  tracks: [{ id: 'visits', name: 'Visits', color: 'blue' as const, values, width: 2 }],
+  describe: (time: number) => ({ date: formatDate(time), rows: [{ label: 'Visits', value: String(values[dates.indexOf(time)] ?? '—') }] }),
+}
+
 export function DataDisplay() {
-  return <Specimen id="data-display" title="Data display" description="Labels, key–value pairs, figures and tables."
+  return <Specimen id="data-display" title="Data display" description="Labels, figures, tables and a keyboard-accessible chart with missing observations."
     sources={ [['Component source', 'main/ui/data-display.tsx'], ['Styles', 'main/ui/data-display.module.scss'],
       ['Site statistics and observations', 'catalog/site-profile-sections.tsx'],
-      ['Year-end evidence rows', 'yearbook/sections.tsx']] }
+      ['TimeSeriesChart', 'main/ui/time-series-chart.tsx'], ['Year-end evidence rows', 'yearbook/sections.tsx']] }
     usage={`<Tag>Community</Tag>
 <Tag palette="blue">Site</Tag>
 <Status tone="success" variant="dot">Available</Status>
@@ -54,8 +65,10 @@ export function DataDisplay() {
 </Table>
 <SiteStatistics stats={publishedSiteStats} locale="en" />
 <SiteTechnologyOverview facts={publishedObservations} locale="en" />
+<TimeSeriesChart {...series} />
 <YearEndObservations document={publishedDocument} locale="en" />`}>
     <div className={styles.stage}>
+      <TimeSeriesChart {...series} />
       <section aria-labelledby="display-labels">
         <SectionHeader id="display-labels" as="h3" variant="compact" title="Tag and status" />
         <div className={styles.examples}>

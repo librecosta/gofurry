@@ -14,7 +14,6 @@
     font-size: var(--type-h3-size);
     line-height: var(--type-h3-line);
   }
-  a { color: var(--link); text-underline-offset: 3px; }
 }
 .row, .links, .actions, .trio, .line {
   display: flex;
@@ -23,11 +22,9 @@
   gap: var(--space-12) var(--space-20);
 }
 .row { justify-content: space-between; }
-.links a { text-decoration: none; &:hover { text-decoration: underline; } }
 .actions {
   margin-block: var(--space-16) var(--space-4);
   gap: var(--space-8);
-  button:not(:first-child), button:has(.chip) { --action-fill: var(--page-background); }
 }
 .chip {
   width: 18px;

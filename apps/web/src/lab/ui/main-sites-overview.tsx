@@ -3,6 +3,7 @@ import type { CardContext } from '../../navigation/cards'
 import { copy } from '../../navigation/messages'
 import type { ContentSamples } from './content-samples'
 import { SpecimenFooter } from './main-specimen'
+import overview from '../../navigation/overview.module.scss'
 import styles from './main-editorial.module.scss'
 
 export function SiteOverviewSamples({ sample }: { sample?: ContentSamples['siteOverview'] }) {
@@ -19,15 +20,15 @@ function SiteOverviewContent({ discovery }: NonNullable<ContentSamples['siteOver
   const m = copy[locale]
   const ctx: CardContext = { locale, interactions: false, tags: discovery.tag_registry }
   const { categories, featured, trending, random, recent, heat } = discovery
-  return <div className={styles.stage}>
-    <div className={styles.cards}>
+  return <div className={overview.overview}>
+    <div className={overview.categoryGrid}>
       {(['community', 'marketplace'] as const).map(code => <CategoryTile key={code} code={code}
         count={categories.find(category => category.code === code)?.count ?? 0} locale={locale} />)}
     </div>
-    {featured.length > 0 && <div className={styles.cards}>
+    {featured.length > 0 && <div className={overview.featuredGrid}>
       {featured.map(site => <OverviewSiteCard key={site.public_id} site={site} ctx={ctx} variant="featured" />)}
     </div>}
-    <div className={styles.cards}>
+    <div className={overview.discovery}>
       <div>
         <h3>{m.trending}</h3>
         {trending.length ? <RankedSiteList sites={trending} ctx={ctx} />
@@ -35,11 +36,11 @@ function SiteOverviewContent({ discovery }: NonNullable<ContentSamples['siteOver
       </div>
       <div>
         <h3>{m.random}</h3>
-        {random.length ? <RandomSiteList sites={random.slice(0, 1)} ctx={ctx} /> : <p>{m.noRandom}</p>}
+        {random.length ? <RandomSiteList sites={random} ctx={ctx} /> : <p>{m.noRandom}</p>}
       </div>
     </div>
-    {recent.length > 0 && <div className={styles.cards}>
-      {recent.slice(0, 2).map(site => <OverviewSiteCard key={site.public_id} site={site} ctx={ctx} variant="recent" />)}
+    {recent.length > 0 && <div className={overview.recentGrid}>
+      {recent.map(site => <OverviewSiteCard key={site.public_id} site={site} ctx={ctx} variant="recent" />)}
     </div>}
   </div>
 }

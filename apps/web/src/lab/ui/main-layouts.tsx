@@ -9,10 +9,18 @@ import { ChannelNavigation } from '../../main/channel-navigation'
 import { channelDestinations } from '../../main/destinations'
 import { GlobalFooter } from '../../main/global-footer'
 import { GlobalHeader, type MainContentPreference } from '../../main/global-header'
+import { DocumentScrollGauge } from '../../main/ui/document-scroll-gauge'
 import { SegmentedControl } from '../../main/ui/choices'
 import { PageContainer } from '../../main/ui/page-container'
 import { Prose } from '../../main/ui/reading'
-import { usePreferences } from '../../preferences'
+import { GameCard } from '../../games/game-card'
+import { PromotionStrip } from '../../navigation/site-promotion'
+import { SectionHeader } from '../../main/ui/editorial'
+import { galleryGame } from './main-games'
+import shell from '../../main/main-site-shell.module.scss'
+import directory from '../../catalog/directory.module.scss'
+import profile from '../../catalog/site-profile.module.scss'
+import overview from '../../games/overview.module.scss'
 import { SpecimenFooter } from './main-specimen'
 import styles from './main-layouts.module.scss'
 
@@ -42,8 +50,8 @@ import { PageContainer } from './main/ui/page-container'
 <main><PageContainer>…</PageContainer></main>
 <GlobalFooter locale={locale} />
 
-/* Use var(--page-column-gap) between columns and
-   var(--page-section-gap) between major sections. */`
+/* PageContainer owns the 1200px outer width and 16–32px safe inset.
+   Header owns its compact inset. Workspace panels own their scrolling. */`
 
 type Pattern = (typeof patterns)[number]['value']
 type Dimensions = { viewport: number; content: number; gutter: number }
@@ -70,7 +78,7 @@ export function Layouts({ appearancePicker, appearance, onAppearanceChange }: {
     const measure = () => {
       const rect = container.getBoundingClientRect()
       const viewport = window.innerWidth
-      const gutter = rect.left
+      const gutter = parseFloat(getComputedStyle(container).paddingInlineStart)
       setDimensions(previous => previous?.viewport === viewport && previous.content === rect.width
         && previous.gutter === gutter ? previous : { viewport, content: rect.width, gutter })
     }
@@ -113,21 +121,24 @@ export function Layouts({ appearancePicker, appearance, onAppearanceChange }: {
           </div>
           <dl className={styles.dimensions}>
             <div><dt>Viewport width</dt><dd>{pixels(dimensions?.viewport)}</dd></div>
-            <div><dt>Content width</dt><dd>{pixels(dimensions?.content)}</dd></div>
-            <div><dt>Gutter</dt><dd>{pixels(dimensions?.gutter)}</dd></div>
+            <div><dt>Container width</dt><dd>{pixels(dimensions?.content)}</dd></div>
+            <div><dt>Body inset</dt><dd>{pixels(dimensions?.gutter)}</dd></div>
           </dl>
         </div>
       </PageContainer>
     </header>
-    <div className={styles.stage}>
+    <div className={shell.shell}>
       <ExternalLinks locale={locale} dialog={ExternalLinkDialog} preview>
         <GlobalHeader channel={channel} locale={locale} appearance={appearance} contentPreference={contentPreference}
           onAppearanceChange={onAppearanceChange} onLocaleChange={setLocale} onContentPreferenceChange={setContentPreference} />
       </ExternalLinks>
       <ChannelNavigation pathname={pathname} locale={locale} />
-      <PageContainer ref={content} className={styles.previewContent} data-layout-slot="content">
-        <Preview />
-      </PageContainer>
+      <div className={shell.content} data-centered>
+        <PageContainer ref={content} data-layout-slot="content">
+          <Preview locale={locale} />
+        </PageContainer>
+      </div>
+      <DocumentScrollGauge centered label="Page scroll progress" />
       <GlobalFooter locale={locale} />
     </div>
     <PageContainer className={styles.reference}>
@@ -139,7 +150,10 @@ export function Layouts({ appearancePicker, appearance, onAppearanceChange }: {
         ['Global Footer source', 'main/global-footer.tsx'],
         ['PageContainer source', 'main/ui/page-container.tsx'],
         ['Spatial tokens', 'styles/tokens.scss'],
-        ['Layout patterns', 'lab/ui/main-layouts.module.scss'],
+        ['Page insets', 'main/ui/page-container.module.scss'],
+        ['MainSiteShell', 'main/main-site-shell.tsx'],
+        ['Directory columns', 'catalog/directory.module.scss'],
+        ['Profile columns', 'catalog/site-profile.module.scss'],
       ]} usage={usage} />
     </PageContainer>
   </section>
@@ -149,53 +163,51 @@ function pixels(value: number | undefined) {
   return value === undefined ? '—' : `${Math.round(value * 10) / 10} px`
 }
 
-function Discovery() {
-  return <div className={styles.discovery} data-layout-pattern="discovery">
-    <div className={styles.features}>
-      <div className={styles.feature}>Primary feature</div>
-      <div className={styles.supporting}>Supporting feature</div>
+function Discovery({ locale }: { locale: Locale }) {
+  return <section className={overview.layout} data-layout-pattern="discovery">
+    <SectionHeader title="Discovery" description="Four, two or one column according to available space." />
+    <div className={overview.grid}>
+      {[0, 1, 2, 3].map(i => <GameCard key={i} game={galleryGame(i, locale)} locale={locale} />)}
     </div>
-    <div className={styles.grid} aria-label="Content grid" role="group">
-      {[1, 2, 3, 4].map(item => <div key={item} className={styles.gridItem} aria-hidden="true">
-        <div className={styles.thumbnail} /><Lines count={2} />
-      </div>)}
-    </div>
+  </section>
+}
+
+function Directory({ locale }: { locale: Locale }) {
+  return <div className={directory.directory} data-layout-pattern="directory">
+    <aside className={directory.sidebar}>
+      <SectionHeader title="Filters" description="The side rail gives way to the mobile toolbar below 1024px." />
+    </aside>
+    <section className={directory.listing}>
+      <PromotionStrip locale={locale} />
+      <SectionHeader title="Directory" variant="compact" />
+      <div className={directory.grid}>
+        {[0, 1, 2].map(i => <GameCard key={i} game={galleryGame(i, locale)} locale={locale} />)}
+      </div>
+    </section>
   </div>
 }
 
-function Directory() {
-  return <div className={styles.directory} data-layout-pattern="directory">
-    <aside className={styles.rail} aria-label="Filters">Filters<Lines count={5} /></aside>
-    <div className={styles.results} aria-label="Directory results" role="group">
-      {[1, 2, 3, 4, 5, 6].map(item => <div className={styles.result} key={item} aria-hidden="true" />)}
-    </div>
-  </div>
-}
-
-function Profile() {
-  return <div className={styles.profile} data-layout-pattern="profile">
-    <div className={styles.profileContent}>
-      <div className={styles.feature}>Main content</div>
-      <Lines count={4} />
-    </div>
-    <aside className={styles.rail} aria-label="Profile context">Context<Lines count={5} /></aside>
+function Profile({ locale }: { locale: Locale }) {
+  return <div className={profile.columns} data-layout-pattern="profile">
+    <section className={profile.editorial}>
+      <SectionHeader title="Profile" description="The reading column and sidebar share a continuous rule." />
+      <Prose width="available"><p>On small screens, supporting details follow the introduction.</p></Prose>
+    </section>
+    <aside className={profile.sidebar}>
+      <PromotionStrip locale={locale} />
+      <SectionHeader title="Information" variant="compact" />
+    </aside>
   </div>
 }
 
 function Reading() {
-  return <div data-layout-pattern="reading">
+  return <div className={shell.compactPage} data-layout-pattern="reading">
     <Prose as="article" className={styles.reading}>
       <h2>Reading column</h2>
-      <Lines count={4} />
-      <div className={styles.readingMedia} aria-hidden="true" />
-      <Lines count={3} />
+      <p>The outer page stays aligned with the header and footer. The article has its own reading measure
+        so long lines remain comfortable on a wide screen.</p>
+      <blockquote>Use headings and paragraphs to establish the order of a story.</blockquote>
     </Prose>
-  </div>
-}
-
-function Lines({ count }: { count: number }) {
-  return <div className={styles.lines} aria-hidden="true">
-    {Array.from({ length: count }, (_, index) => <span key={index} />)}
   </div>
 }
 

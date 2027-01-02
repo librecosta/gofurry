@@ -1273,6 +1273,8 @@ test('visitor selection covers later pages and single view never exposes private
   const last = page.locator('[data-photo="40"]')
   await last.click()
   await expect(page.getByText('41 / 41')).toBeVisible()
+  await expect(button(page, 'Back')).toBeVisible()
+  await expect(button(page, 'Save to my gallery')).toHaveCount(0)
   await page.keyboard.press('ArrowLeft')
   await expect(page.getByText('40 / 41')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -1308,7 +1310,7 @@ test('visitor preview pages on demand and returns through fullscreen to the orig
     if (action === 'page') pages.push(page)
     if (action === 'download') downloads.push(asset)
     return r.fulfill({ json: {
-      title: 'Hills', total: items.length, download: 'preview', save: true, bulk: false,
+      title: 'Hills'.repeat(24), total: items.length, download: 'preview', save: true, bulk: false,
       items: asset ? items.filter(item => item.id === asset) : items.slice(page * 36, page * 36 + 36),
       endpoint: '/shared-media',
     } })
@@ -1323,11 +1325,19 @@ test('visitor preview pages on demand and returns through fullscreen to the orig
   await expect(grid.locator('article').first()).toHaveCSS('border-radius', '2px')
   await expect(grid.locator('small')).toHaveCount(0)
   await first.click()
-  await expect(button(page, 'Back to photos')).toBeVisible()
+  await expect(button(page, 'Back')).toBeVisible()
   await expect(button(page, 'Save to my gallery')).toBeVisible()
   await expect(button(page, 'Download preview')).toHaveText('')
   for (let i = 1; i < 36; i++) await page.keyboard.press('ArrowRight')
   await expect(page.getByText('36 / 40')).toBeVisible()
+  expect(await button(page, 'Back').evaluate(el => el.nextElementSibling?.textContent)).toBe('Save to my gallery')
+  await page.setViewportSize({ width: 320, height: 740 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  const back = (await button(page, 'Back').boundingBox())!
+  const save = (await button(page, 'Save to my gallery').boundingBox())!
+  expect(back.x + back.width).toBeLessThanOrEqual(save.x)
+  expect(back.y + back.height / 2).toBeCloseTo(save.y + save.height / 2)
+  await page.setViewportSize({ width: 390, height: 740 })
   expect(pages).toEqual([])
   await button(page, 'Next').click()
   await expect(page.getByText('37 / 40')).toBeVisible()
@@ -1339,7 +1349,7 @@ test('visitor preview pages on demand and returns through fullscreen to the orig
   await expect(page.getByText('36 / 40')).toBeVisible()
   await page.goBack()
   await expect(button(page, 'Enter web fullscreen')).toBeVisible()
-  await button(page, 'Back to photos').click()
+  await button(page, 'Back').click()
   await expect(first).toBeFocused()
   await expect(grid).toHaveAttribute('data-loaded', '40')
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))

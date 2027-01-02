@@ -5,7 +5,7 @@ import type { ThemePreference } from '../../appearance'
 import { ExternalLinks } from '../../external-links'
 import type { Locale } from '../../locale-path'
 import { GlobalHeader, type MainContentPreference } from '../../main/global-header'
-import { GlobalFooter } from '../../main/global-footer'
+import { SpecimenFooter } from './main-specimen'
 import type { AccountState } from '../../account/profile'
 import { PersonalCentre } from '../../main/account/centre'
 import ContentUnlockDialog from '../../main/content-confirmation'
@@ -95,7 +95,7 @@ export function MainAccount({ appearancePicker, appearance, onAppearanceChange }
               title.current?.scrollIntoView({ block: 'start' })
               title.current?.querySelector('h1')?.focus({ preventScroll: true })
             } }} />
-        <PageContainer ref={title} className={styles.body}>
+        <PageContainer ref={title} className={styles.body} role="region" aria-labelledby="account-title">
           <PersonalCentre key={revision.current} locale={locale} state={state} onRetry={login}
             onIdentity={() => toast({ title: locale === 'zh' ? '预览模式下不会打开 LibreCosta。' : 'LibreCosta links are disabled in this preview.' })}
             onRename={async name => { await save(); setProfile(p => ({ ...p, display_name: name, ...cooldown })) }}
@@ -124,7 +124,10 @@ export function MainAccount({ appearancePicker, appearance, onAppearanceChange }
               toast({ title: locale === 'zh' ? '模拟验证成功，请重新确认操作。' : 'Verification simulated. Confirm your choice again.' })
             }} />
         </PageContainer>
-        <GlobalFooter locale={locale} />
+        <PageContainer>
+          <SpecimenFooter sources={[['PersonalCentre', 'main/account/centre.tsx'], ['Account workspace', 'main/account/shell.tsx'],
+            ['Header', 'main/global-header.tsx']]} usage={'<PersonalCentre locale={locale} state={state} {...actions} />'} />
+        </PageContainer>
         {confirm && <ContentUnlockDialog locale={locale} acceptedBefore={false} settings finalFocus={anchor}
           onClose={() => setConfirm(false)} onAccept={async () => { setContent('NSFW'); setConfirm(false) }} />}
       </ExternalLinks>

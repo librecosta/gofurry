@@ -39,11 +39,8 @@ export function Metadata({ items }: { items: readonly MetadataItem[] }) {
 
 type ContentCopy = { title: string; href?: string; summary?: string; metadata?: readonly MetadataItem[] }
 type HeadingLevel = 'h2' | 'h3' | 'h4' | 'p'
-type MediaCard = ContentCopy & { media: MediaFrameProps; as?: HeadingLevel }
-
-function EntryCopy({ title, href, summary, metadata, as: Heading = 'h3', action, titleLink, lang }: ContentCopy & {
+function EntryCopy({ title, href, summary, metadata, as: Heading = 'h3', titleLink, lang }: ContentCopy & {
   as?: HeadingLevel
-  action?: EditorialAction
   titleLink?: ReactNode
   lang?: string
 }) {
@@ -51,33 +48,7 @@ function EntryCopy({ title, href, summary, metadata, as: Heading = 'h3', action,
     <Heading className={styles.title} lang={lang}>{titleLink ?? (href ? <Link className={styles.titleLink} variant="footer" href={href}>{title}</Link> : title)}</Heading>
     {metadata && <Metadata items={metadata} />}
     {summary && <p className={styles.summary} lang={lang}>{summary}</p>}
-    {action && <SectionAction {...action} />}
   </div>
-}
-
-export function OpenMediaCard({ media, ...copy }: MediaCard) {
-  return <article className={styles.openCard}>
-    <MediaFrame {...media} />
-    <EntryCopy {...copy} />
-  </article>
-}
-
-export function SoftIdentityCard({ logo, action, ...copy }: ContentCopy & {
-  logo: Omit<MediaFrameProps, 'ratio' | 'fit'>
-  action?: EditorialAction
-  as?: HeadingLevel
-}) {
-  return <article className={styles.identityCard}>
-    <MediaFrame {...logo} ratio="square" fit="contain" />
-    <EntryCopy {...copy} action={action} />
-  </article>
-}
-
-export function HorizontalMediaRow({ media, ...copy }: MediaCard) {
-  return <article className={styles.mediaRow}>
-    <MediaFrame {...media} />
-    <EntryCopy {...copy} />
-  </article>
 }
 
 export type NewsEntry = Omit<ContentCopy, 'metadata'> & {

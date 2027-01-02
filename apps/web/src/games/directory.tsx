@@ -7,14 +7,14 @@ import { DirectoryFilterHeader } from '../catalog/directory-filter-header'
 import { useDirectoryHistory, useDirectoryPages, useDirectoryRefresh } from '../catalog/use-directory-pages'
 import { Button } from '../main/ui/actions'
 import { FilterChip } from '../main/ui/choices'
-import { EmptyState, Skeleton } from '../main/ui/feedback'
+import { EmptyState } from '../main/ui/feedback'
 import { SearchField } from '../main/ui/fields'
 import { SelectField } from '../main/ui/picker-fields'
 import { useToast } from '../main/ui/toast'
 import { decodeGameDirectory } from './contracts'
 import { criteriaQuery, directoryPageSize, sorts, type Criteria, type Directory, type Game } from './data'
 import { activeDirectoryFilters, clearDirectoryFilters, directoryLabels, GameDirectoryFilterDialog, GameDirectoryFilters } from './directory-filters'
-import { GameCard } from './game-card'
+import { GameCard, GameCardSkeleton } from './game-card'
 import type { Page } from './load'
 import { text } from './messages'
 import styles from '../catalog/directory.module.scss'
@@ -159,9 +159,7 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
           {listing.results.length ? <div className={`${styles.grid} ${games.cards}`}>{listing.results.map(game => <article key={game.public_id} data-game-id={game.public_id}>
             <GameCard game={game} locale={locale} presentation={cardPresentation(game, selectedSort)} />
           </article>)}</div> : <EmptyState heading="h3" title={content.emptyGames} />}
-          {listing.showSkeleton && <div className={styles.skeletonRow} aria-hidden>{[0, 1, 2].map(index => <div key={index} className={games.skeleton}>
-            <Skeleton className={games.coverSkeleton} /><Skeleton className={games.titleSkeleton} /><Skeleton className={games.metaSkeleton} />
-          </div>)}</div>}
+          {listing.showSkeleton && <div className={styles.skeletonRow} aria-hidden>{[0, 1, 2].map(index => <GameCardSkeleton key={index} />)}</div>}
         </div>
         {criteria.after && <Button variant="secondary" size="compact" onClick={() => commit({})}>{content.first}</Button>}
         {listing.next && <div ref={listing.sentinel} className={styles.sentinel} aria-hidden />}

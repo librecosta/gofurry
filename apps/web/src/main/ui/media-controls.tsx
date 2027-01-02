@@ -12,10 +12,8 @@ import { GearSixIcon } from '@phosphor-icons/react/dist/ssr/GearSix'
 import { CornersOutIcon } from '@phosphor-icons/react/dist/ssr/CornersOut'
 import { CornersInIcon } from '@phosphor-icons/react/dist/ssr/CornersIn'
 import { RectangleIcon } from '@phosphor-icons/react/dist/ssr/Rectangle'
-import { SeekFrame } from './seek-frame'
-import type { PublicGameMovie } from './profile-data'
-import type { Locale } from '../locale-path'
-import styles from './movie-controls.module.scss'
+import type { Locale } from '../../locale-path'
+import styles from './media-controls.module.scss'
 
 function clock(seconds: number) {
   const minutes = Math.floor(seconds / 60)
@@ -183,8 +181,9 @@ function SpeedMenu({ label, speed, change }: { label: string; speed: number; cha
   </div>
 }
 
-export function MovieControls({ video, locale, cinema, movie }: {
-  video: RefObject<HTMLVideoElement | null>; locale: Locale; cinema?: Cinema; movie?: PublicGameMovie
+export function MovieControls({ video, locale, cinema, preview }: {
+  video: RefObject<HTMLVideoElement | null>; locale: Locale; cinema?: Cinema
+  preview: (source: HTMLVideoElement, seconds: number) => React.ReactNode
 }) {
   const m = labels[locale]
   const [hover, setHover] = useState<number>()
@@ -268,7 +267,7 @@ export function MovieControls({ video, locale, cinema, movie }: {
           min={0} max={duration} step={0.1} value={time} disabled={!duration}
           onChange={event => { video.current!.currentTime = event.target.valueAsNumber; setTime(event.target.valueAsNumber) }} />
         {hover !== undefined && duration > 0 && video.current && <div className={styles.preview} aria-hidden="true" style={{ '--point': hover * 100 + '%' } as CSSProperties}>
-          <SeekFrame source={video.current} movie={movie} seconds={duration * hover} />
+          {preview(video.current, duration * hover)}
           <small>{clock(duration * hover)}</small>
         </div>}
       </div>

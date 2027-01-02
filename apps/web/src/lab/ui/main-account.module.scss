@@ -11,7 +11,7 @@
   padding-block: var(--space-12);
   > a { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); text-decoration: none; margin-inline-end: auto; }
   > a:hover { color: var(--link); }
-  :is(a, [role='radio']):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  > a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 }
 .stage {
   background: var(--page-background);

@@ -27,6 +27,7 @@ test('Dev Galleries render one section on direct requests and fall back for inva
     for (const [path, section, expected] of [
       ['/start/lab/ui/?section=overlays', 'overlays', 'Overlays'],
       ['/start/lab/ui/?section=invalid', 'foundation', 'Foundation'],
+      ['/lab/ui/main?section=components', 'components', 'Component directory'],
       ['/lab/ui/main?section=typography', 'typography', 'Typography'],
       ['/lab/ui/main?section=inputs', 'inputs', 'Inputs'],
       ['/lab/ui/main?section=choices', 'choices', 'Choices'],
@@ -34,8 +35,10 @@ test('Dev Galleries render one section on direct requests and fall back for inva
       ['/lab/ui/main?section=overlays', 'overlays', 'Overlays'],
       ['/lab/ui/main?section=feedback', 'feedback', 'Feedback'],
       ['/lab/ui/main?section=editorial', 'editorial', 'Editorial content'],
-      ['/lab/ui/main?section=media', 'media', 'Media frames'],
-      ['/lab/ui/main?section=advertising', 'advertising', 'Advertising & banners'],
+      ['/lab/ui/main?section=media', 'media', 'Media browser'],
+      ['/lab/ui/main?section=reviews', 'reviews', 'Reviews'],
+      ['/lab/ui/main?section=steam-rankings', 'steam-rankings', 'Game rankings'],
+      ['/lab/ui/main?section=advertising', 'advertising', 'Promotion strips'],
       ['/lab/ui/main?section=data-display', 'data-display', 'Data display'],
       ['/lab/ui/main?section=reading', 'reading', 'Reading'],
       ['/lab/ui/main?section=timelines', 'timelines', 'Timelines'],
@@ -48,15 +51,58 @@ test('Dev Galleries render one section on direct requests and fall back for inva
       await expect(panel).toHaveCount(1)
       await expect(panel).toHaveAttribute('data-gallery-section', section)
       await expect(panel.locator('h1, h2').first()).toHaveText(expected)
+      if (section === 'components') {
+        await expect(panel).toContainText('Modern Editorial')
+        await expect(panel.getByText('Planned')).toHaveCount(0)
+        const sections = page.locator('nav[aria-label="Main site foundations"] a')
+        const links = (items: typeof sections) => items.evaluateAll(nodes => nodes.map(node => (node as HTMLAnchorElement).search).sort())
+        expect(await links(panel.getByRole('link'))).toEqual((await links(sections)).filter(s => s !== '?section=components'))
+      }
     }
   } finally {
     await context.close()
   }
 })
 
+test('Main Gallery uses the page inset, responsive directory and local media controls', async ({ page }) => {
+  const mutations: string[] = []
+  page.on('request', request => {
+    if (!['GET', 'HEAD'].includes(request.method())) mutations.push(new URL(request.url()).pathname)
+  })
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await page.goto('/lab/ui/main?section=layouts')
+  const root = page.locator('[data-main-preview-theme]')
+  await expect(root).toHaveAttribute('data-ready', 'true')
+  const container = page.locator('[data-layout-slot="content"]')
+  await expect(container).toHaveCSS('width', '1200px')
+  await expect(container).toHaveCSS('padding-inline-start', '32px')
+  await page.getByRole('radio', { name: 'Directory', exact: true }).click()
+  const rail = container.locator('aside')
+  await expect(rail).toHaveCSS('border-inline-end-width', '1px')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(rail).toBeHidden()
+  await expect(container).toHaveCSS('padding-inline-start', '16px')
+  await page.goto('/lab/ui/main?section=media')
+  await expect(root).toHaveAttribute('data-ready', 'true')
+  await page.getByRole('radio', { name: 'Dark', exact: true }).click()
+  await expect(page.locator('[data-main-preview-theme]')).toHaveAttribute('data-main-preview-theme', 'dark')
+  const media = page.locator('[data-game-media]')
+  await expect(media.locator('video')).toHaveCount(1)
+  await media.getByRole('button', { name: 'Next media' }).click()
+  await expect(media.locator('video')).toHaveCount(0)
+  await media.getByRole('button', { name: 'Enter web fullscreen' }).click()
+  await expect(media).toHaveAttribute('data-web', 'true')
+  await page.keyboard.press('Escape')
+  await expect(media).not.toHaveAttribute('data-web', 'true')
+  await expect(page.getByRole('status', { name: 'Loading media' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  expect(mutations).toEqual([])
+})
+
 test('Gallery external warnings wrap long URLs and keep consent local to the example', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 })
   await page.goto('/lab/ui/main?section=overlays', { waitUntil: 'networkidle' })
+  await expect(page.locator('[data-main-preview-theme]')).toHaveAttribute('data-ready', 'true')
   await page.getByRole('link', { name: '长地址' }).press('Enter')
   const dialog = page.getByRole('dialog', { name: '即将离开 GoFurry' })
   const url = await dialog.getByRole('link', { name: '继续访问' }).getAttribute('href')
@@ -81,6 +127,7 @@ test('Gallery external warnings wrap long URLs and keep consent local to the exa
 test('Editorial milestones end connectors at each row and wrap a fifth item', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/lab/ui/main?section=timelines')
+  await expect(page.locator('[data-main-preview-theme]')).toHaveAttribute('data-ready', 'true')
   const sample = page.getByRole('region', { name: 'Editorial milestones' })
   const items = sample.getByRole('listitem')
   await expect(items).toHaveCount(5)
@@ -120,6 +167,7 @@ test('Timeline dashes flow in sequence, align to the cover and honor reduced mot
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/lab/ui/main?section=timelines')
+  await expect(page.locator('[data-main-preview-theme]')).toHaveAttribute('data-ready', 'true')
   const released = page.locator('[data-phase="released"]')
   const nodes = released.locator('ol > li')
   const first = nodes.first()
@@ -158,6 +206,7 @@ test('Timeline dashes flow in sequence, align to the cover and honor reduced mot
 
 test('Main Gallery fields wait for Chinese composition before submitting or filtering', async ({ page, context }) => {
   await page.goto('/lab/ui/main?section=inputs')
+  await expect(page.locator('[data-main-preview-theme]')).toHaveAttribute('data-ready', 'true')
   await page.waitForLoadState('networkidle')
   const session = await context.newCDPSession(page)
   const compose = (text: string) => session.send('Input.imeSetComposition', {
@@ -190,6 +239,7 @@ test('Main Gallery fields wait for Chinese composition before submitting or filt
 
 test('Main Gallery Select fits its options and keeps a stable compact trigger', async ({ page }) => {
   await page.goto('/lab/ui/main?section=inputs')
+  await expect(page.locator('[data-main-preview-theme]')).toHaveAttribute('data-ready', 'true')
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
   const order = page.getByRole('combobox', { name: 'Directory order' })

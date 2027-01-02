@@ -1,3 +1,8 @@
+.skeleton { display: grid; gap: var(--space-8); }
+.coverSkeleton { aspect-ratio: 460 / 215; inline-size: 100%; }
+.titleSkeleton { block-size: 1em; inline-size: 68%; }
+.metaSkeleton { block-size: .8em; inline-size: 44%; }
+
 .standard, .card, .row {
   min-inline-size: 0;
   display: grid;

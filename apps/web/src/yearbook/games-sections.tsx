@@ -1,10 +1,9 @@
 import { OptionalPanel } from '../page-error'
 import { lazy, Suspense, useState } from 'react'
-import { Link } from '@tanstack/react-router'
 import { entityPath } from '../catalog/public-path'
 import { displayCopy, stores, systems } from '../games/data'
 import { GameCard, GamePlatforms } from '../games/game-card'
-import { RankingCover } from '../games/ranking-cover'
+import { RankingItem } from '../games/ranking-cover'
 import ranking from '../games/steam-rankings.module.scss'
 import { text } from '../games/messages'
 import { utcDate } from '../games/profile-data'
@@ -30,6 +29,29 @@ const workKinds = ['releases', 'discoveries'] as const
 type WorkKind = typeof workKinds[number]
 type RankEntry = Rank & { samples?: number; days?: number }
 
+export function AnnualRanking({ locale, title, metric, entries, total, format }: {
+  locale: Locale; title: string; metric: string; entries: RankEntry[]
+  total?: number; format?: Intl.NumberFormat['format']
+}) {
+  const m = gamesYearbookCopy[locale]
+  const number = new Intl.NumberFormat(locale).format
+  return <div className={ranking.panel}>
+    <header className={styles.rankHeader}>
+      <h3>{title}{total !== undefined && <span> {number(total)}</span>}</h3>
+      <span>{metric}</span>
+    </header>
+    {entries.length ? <ol className={styles.rankList} role="list" aria-label={title}>
+      {entries.map(item =>
+        <RankingItem key={item.public_id} game={item} locale={locale} value={(format ?? number)(item.value)}>
+          {item.samples !== undefined && item.days !== undefined && <span className={styles.rankCoverage}>
+            {m.sampleCount(number(item.samples))} · {m.dayCount(number(item.days))}
+          </span>}
+        </RankingItem>
+      )}
+    </ol> : <p className={ranking.status}>{m.emptyRanking}</p>}
+  </div>
+}
+
 export function GamesYearbookSections({ selection, report }: { selection: YearbookSelection; report: GamesYearbook }) {
   const { locale } = selection
   const m = gamesYearbookCopy[locale]
@@ -49,32 +71,6 @@ export function GamesYearbookSections({ selection, report }: { selection: Yearbo
   const figures = (values: [string, number][]) => <dl className={base.compactFigures}>{values.map(([label, value]) => <div key={label}>
     <dt>{label}</dt><dd>{number(value)}</dd>
   </div>)}</dl>
-  const rankings = (title: string, metric: string, entries: RankEntry[], { total, format = number }: {
-    total?: number; format?: Intl.NumberFormat['format']
-  } = {}) => <div className={ranking.panel}>
-    <header className={styles.rankHeader}>
-      <h3>{title}{total !== undefined && <span> {number(total)}</span>}</h3>
-      <span>{metric}</span>
-    </header>
-    {entries.length ? <ol className={styles.rankList} role="list" aria-label={title}>
-      {entries.map(item => {
-        const copy = displayCopy(item, locale)
-        return <li key={item.public_id}>
-          <Link to={gamePath(item)} preload={false}>
-            <RankingCover cover={item.cover} />
-            <span>
-              <strong lang={copy?.locale} title={copy?.name}>{copy?.name ?? item.public_id}</strong>
-              {item.samples !== undefined && item.days !== undefined && <span className={styles.rankCoverage}>
-                {m.sampleCount(number(item.samples))} · {m.dayCount(number(item.days))}
-              </span>}
-            </span>
-            <strong>{format(item.value)}</strong>
-          </Link>
-        </li>
-      })}
-    </ol> : <p className={ranking.status}>{m.emptyRanking}</p>}
-  </div>
-
   return <>
     <AnnualWorks selection={selection} report={report} number={number} />
     <section aria-labelledby="annual-landscape" className={base.section}>
@@ -99,8 +95,8 @@ export function GamesYearbookSections({ selection, report }: { selection: Yearbo
         {figures([[m.playerGames, data.games], [m.samples, data.samples], [m.days, data.days]])}
         <PlayerTrend data={data} selection={selection} average={average} />
         <div className={ranking.pair}>
-          {rankings(m.peak, m.peakValue, data.peak)}
-          {rankings(m.average, m.averageValue, data.average, { format: average })}
+          <AnnualRanking locale={locale} title={m.peak} metric={m.peakValue} entries={data.peak} />
+          <AnnualRanking locale={locale} title={m.average} metric={m.averageValue} entries={data.average} format={average} />
         </div>
       </> : empty}</YearbookSectionData>
     </section>
@@ -158,8 +154,8 @@ export function GamesYearbookSections({ selection, report }: { selection: Yearbo
       <SectionHeader id="annual-attention" title={m.attention} />
       <YearbookSectionData channel="games" selection={selection} section="attention" title={m.attention}>{data => data.views !== null && data.clicks !== null ?
         <div className={ranking.pair}>
-          {rankings(m.views, m.viewValue, data.view_leaders, { total: data.views })}
-          {rankings(m.clicks, m.clickValue, data.click_leaders, { total: data.clicks })}
+          <AnnualRanking locale={locale} title={m.views} metric={m.viewValue} entries={data.view_leaders} total={data.views} />
+          <AnnualRanking locale={locale} title={m.clicks} metric={m.clickValue} entries={data.click_leaders} total={data.clicks} />
         </div> : empty}</YearbookSectionData>
     </section>
   </>

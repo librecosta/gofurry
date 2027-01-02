@@ -8,7 +8,7 @@ import { Tabs } from '../main/ui/navigation'
 import { usePreferences } from '../preferences'
 import { CollectionTimeline } from './collection-timeline'
 import { criteriaQuery, displayCopy, gamePath, timelinePhases } from './data'
-import { GameCard } from './game-card'
+import { GameCard, GameCardSkeleton } from './game-card'
 import { readGamePage, type Page } from './load'
 import { text } from './messages'
 import styles from './collection-detail.module.scss'
@@ -26,11 +26,7 @@ const labels = {
 
 function CardSkeletons({ timeline }: { timeline: boolean }) {
   return <div className={timeline ? styles.timelineSkeletons : styles.editorialGrid} aria-hidden="true">
-    {[0, 1, 2].map(index => <div key={index} className={styles.skeletonCard}>
-      <Skeleton className={styles.skeletonCover} />
-      <Skeleton className={styles.skeletonLine} />
-      <Skeleton className={styles.skeletonShortLine} />
-    </div>)}
+    {[0, 1, 2].map(index => <GameCardSkeleton key={index} className={styles.skeletonCard} />)}
   </div>
 }
 

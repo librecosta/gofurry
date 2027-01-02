@@ -15,7 +15,7 @@
 
 .shell > [data-centered], .shell[data-workspace] {
   background: var(--surface-hover);
-  background: color-mix(in srgb, var(--page-background) 30%, var(--chart-grid));
+  background: var(--page-surround);
 }
 
 .shell > [data-centered] > div {
@@ -55,6 +55,6 @@
   .content {
     min-block-size: 0;
     padding: 0;
-    > div { height: 100%; width: min(100%, var(--center-width)); }
+    > div { height: 100%; }
   }
 }

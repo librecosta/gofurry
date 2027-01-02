@@ -5,7 +5,7 @@ GoFurry is a single international catalog and a personal start page. Work on `de
 | Task | Read first |
 | --- | --- |
 | Routes, service ownership, data flow | [Architecture](.agents/architecture.md) |
-| Main site or Start UI | [Main design](.agents/design-main.md) or [Start design](.agents/design-start.md) |
+| Main site, Main UI Gallery or Start UI | [Modern Editorial and component reuse](.agents/design-main.md) or [Start design](.agents/design-start.md) |
 | Workspace UI and design gallery | [Workspace design](.agents/design-workspace.md) |
 | Native development, tests, migrations and releases | [Playbook](.agents/playbook.md) |
 | Business contracts, operations and configuration | [Documentation index](docs/README.md) |

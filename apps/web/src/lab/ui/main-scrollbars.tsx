@@ -17,9 +17,9 @@ Use a separate scroll region when a list or field is bounded.
 Keep scrolling possible with the keyboard.`
 
 export function Scrollbars() {
-  return <Specimen id="scrollbars" title="Scrollbars" description="Use the gauge at the bottom-right corner to move through this document."
+  return <Specimen id="scrollbars" title="Scrollbars" description="Layouts places the gauge beside the page when space permits. Profiles track their own scroll viewport."
     sources={ [['Gauge source', 'main/ui/document-scroll-gauge.tsx'], ['Internal scrollbar', 'styles/_scrollbar.scss']] }
-    usage={'<DocumentScrollGauge label="Page scroll progress" />\n\n@use "styles/scrollbar";\n.list {\n  @include scrollbar.internal;\n  overflow: auto;\n}'}>
+    usage={'<DocumentScrollGauge centered label="Page scroll progress" />\n<DocumentScrollGauge centered target={viewport} label="Profile scroll progress" />\n\n@use "styles/scrollbar";\n.list {\n  @include scrollbar.internal;\n  overflow: auto;\n}'}>
     <div className={styles.scrollGrid}>
       <section className={styles.sample}>
         <h3>Scrollable list</h3>

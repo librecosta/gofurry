@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useHydrated } from '@tanstack/react-router'
 import { Button } from '../main/ui/actions'
 import { BrandLoader } from '../main/ui/feedback'
-import { ImageControls, MovieControls, type Cinema } from './movie-controls'
+import { ImageControls, MovieControls, type Cinema } from '../main/ui/media-controls'
+import { SeekFrame } from './seek-frame'
 import type { Locale } from '../locale-path'
 import { profileCopy } from './profile-copy'
 import type { PublicGameMovie, SteamMovieSources } from './profile-data'
@@ -132,7 +133,8 @@ export function PublishedMoviePlayer({ movie, label, locale, cinema }: {
   return <div className={styles.movie}>
     <video ref={video} aria-label={label} playsInline preload="metadata" crossOrigin={editorialMovieID(movie.movie_id) ? undefined : 'anonymous'}
       poster={movie.thumbnail_url} hidden={failed} />
-    {!failed && hydrated && <MovieControls video={video} locale={locale} cinema={cinema} movie={movie} />}
+    {!failed && hydrated && <MovieControls video={video} locale={locale} cinema={cinema}
+      preview={(source, seconds) => <SeekFrame source={source} movie={movie} seconds={seconds} />} />}
     {failed && hydrated && <ImageControls locale={locale} cinema={cinema} />}
     {failed && movie.thumbnail_url && <img src={movie.thumbnail_url} alt={label}
       decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}

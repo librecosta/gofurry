@@ -15,6 +15,7 @@ import { Feedback } from './main-feedback'
 import { Editorial, Media } from './main-editorial'
 import { CollectionCards, GameCards, GameGenreSpecimen, ShowcaseSpecimen, RankingsSpecimen } from './main-games'
 import { GameProfileSpecimen } from './main-game-profile'
+import { ReviewSamples } from './main-reviews'
 import { Advertising } from './main-advertising'
 import { DataDisplay } from './main-data-display'
 import { Archives } from './main-archives'
@@ -47,12 +48,13 @@ const typeRoles = [
 ] as const
 const spaces = [4, 8, 12, 16, 20, 24, 32, 40, 48, 64]
 const radii = [
-  ['Small', 'radius-small'], ['Medium', 'radius-medium'], ['Large', 'radius-large'],
+  ['Thumbnail', 'radius-thumbnail'], ['Small', 'radius-small'], ['Medium', 'radius-medium'], ['Large', 'radius-large'],
   ['Panel', 'radius-panel'], ['Full', 'radius-full'],
 ] as const
 const surfaces = [
+  ['Surround', 'page-surround', 'Frame the centered page without a shadow.'],
   ['Canvas', 'page-background', 'Open reading and list layouts.'],
-  ['Soft surface', 'surface', 'Group a summary or related information.'],
+  ['Light card', 'surface', 'Group a cover and its details as one interactive item.'],
   ['Contextual field', 'field', 'Define an editable area inside a panel.'],
   ['Floating', 'floating', 'Lift a menu or overlay above its surroundings.'],
 ] as const
@@ -102,6 +104,7 @@ export const mainSectionViews = {
   'game-showcase': ShowcaseSpecimen,
   'steam-rankings': RankingsSpecimen,
   media: Media,
+  reviews: ReviewSamples,
   advertising: Advertising,
   'data-display': DataDisplay,
   archives: Archives,
@@ -137,7 +140,7 @@ function Spacing({ values }: { values: TokenValues }) {
 }
 
 function Radius({ values }: { values: TokenValues }) {
-  return <Specimen id="radius" title="Radius" description="Use tighter corners for small targets and larger radii for panels."
+  return <Specimen id="radius" title="Radius" description="Keep continuous rows square. Use small corners for thumbnails and round the outer edge of a card once."
     usage={'border-radius: var(--radius-panel);'}>
     <ul className={styles.radiusScale}>{radii.map(([label, token]) => <li key={token}>
       <span aria-hidden="true" style={{ borderRadius: variable(token) }} />
@@ -171,7 +174,9 @@ function ComponentDirectory() {
             <li key={id}><Link to="/lab/ui/main" search={{ section: id }}>{id === 'actions' ? 'Actions and link variants' : id === 'editorial' ? 'Editorial content and Sites' : label}</Link></li>)}
         </ul>
       </dd></div>
-      <div><dt>Planned</dt><dd>Context menu. Article and detail page layouts, rankings, ratings, charts and carousels will be shaped by the pages that use them.</dd></div>
+      <div><dt>Modern Editorial</dt><dd>Start with the production component and its tokens. Keep reading surfaces open,
+        separate dense lists with fine rules and use a light card for an independent item. Check the usage and source
+        links in each section before adding a variant.</dd></div>
     </dl>
   </section>
 }

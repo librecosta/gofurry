@@ -28,6 +28,7 @@ import {
 import { CopyDialog } from './shared/SaveDialog'
 import { GuestBar, AccessState, login } from './shared/GuestShell'
 import { PhotoViewer, PhotoGrid } from './shared/Photos'
+import { PageContainer } from './ui/page-container'
 import css from './Shared.module.scss'
 export function Shared({ slug }: { slug: string }) {
   return <Visit key={slug} slug={slug} />
@@ -331,7 +332,7 @@ function Visit({ slug }: { slug: string }) {
         ? '保存全部'
         : 'Save all'
   return (
-    <main className={css.page} lang={z ? 'zh-CN' : 'en'}>
+    <PageContainer as="main" className={css.page} lang={z ? 'zh-CN' : 'en'}>
       <GuestBar
         z={z}
         language={() => {
@@ -349,20 +350,7 @@ function Visit({ slug }: { slug: string }) {
         <>
           <div className={css.head} data-preview={!!active || undefined}>
             <section>
-              <div className={css.title}>
-                <h1>{title}</h1>
-                {active && data.total > 1 && (
-                  <Button
-                    autoFocus
-                    variant="ghost"
-                    size="compact"
-                    icon={<ArrowLeftIcon />}
-                    onClick={() => history.back()}
-                  >
-                    {z ? '返回图片列表' : 'Back to photos'}
-                  </Button>
-                )}
-              </div>
+              <h1>{title}</h1>
               {data.description && <p>{data.description}</p>}
               {!active && (
                 <div className={css.meta}>
@@ -418,6 +406,17 @@ function Visit({ slug }: { slug: string }) {
                       {downloadLabel}
                     </Button>
                   ))}
+                {active && data.total > 1 && (
+                  <Button
+                    autoFocus
+                    variant="ghost"
+                    size="compact"
+                    icon={<ArrowLeftIcon />}
+                    onClick={() => history.back()}
+                  >
+                    {z ? '返回' : 'Back'}
+                  </Button>
+                )}
                 {!selection && data.save && (
                   <Button icon={<PlusIcon />} disabled={busy} onClick={() => take(true)}>
                     {saveLabel}
@@ -549,6 +548,6 @@ function Visit({ slug }: { slug: string }) {
           )}
         </>
       )}
-    </main>
+    </PageContainer>
   )
 }

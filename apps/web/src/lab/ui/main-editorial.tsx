@@ -1,6 +1,14 @@
 import { GameUpdateMeta } from '../../games/game-update-meta'
-import { HorizontalMediaRow, NewsList, OpenMediaCard, SectionHeader, SoftIdentityCard } from '../../main/ui/editorial'
-import { EmptyState } from '../../main/ui/feedback'
+import { NewsList, SectionHeader } from '../../main/ui/editorial'
+import { useState } from 'react'
+import { GameMediaBrowser } from '../../games/profile-published-gallery'
+import type { PublicGameGallery } from '../../games/profile-data'
+import { ImageViewer } from '../../main/ui/image-viewer'
+import { Button } from '../../main/ui/actions'
+import clip from '../../../tests/fixtures/public-media/direct.webm?url'
+import editorial from './assets/banner-editorial.svg?no-inline'
+import tools from './assets/banner-tools.svg?no-inline'
+import { BrandLoader, EmptyState } from '../../main/ui/feedback'
 import { MediaFrame } from '../../main/ui/media-frame'
 import type { ContentSamples } from './content-samples'
 import { SiteOverviewSamples } from './main-sites-overview'
@@ -13,51 +21,17 @@ const editorialSource = 'main/ui/editorial.tsx'
 const mediaSource = 'main/ui/media-frame.tsx'
 
 export function Editorial({ content }: { content?: ContentSamples }) {
-  const { game, site, news = [], gamesHref = '/games/directory', sitesHref = '/sites/directory' } = content ?? {}
-  return <><Specimen id="editorial" title="Editorial content" description="Section headings, open cards, identity panels and compact news."
+  const { news = [], gamesHref = '/games/directory' } = content ?? {}
+  return <><Specimen id="editorial" title="Editorial content" description="Production headings, bylines, news and site cards."
     usage={`<SectionHeader title="Recent games" action={{ label: 'All games', href: '/games/directory' }} />
-<OpenMediaCard title={game.name} href={game.href} media={{ src: game.cover, alt: '', ratio: 'game' }} />
-<SoftIdentityCard title={site.name} logo={{ src: site.logo, alt: '' }} metadata={[{ text: site.category }]} />
-<HorizontalMediaRow title={game.name} media={{ src: game.screenshot, alt: '', ratio: 'landscape' }} />
 <NewsList items={announcements} label="Steam announcements" />
 <GameUpdateMeta to={game.href} name={game.name}>{author}</GameUpdateMeta>`}
     sources={[
-      ['SectionHeader, cards, Metadata and NewsList', editorialSource],
+      ['SectionHeader, Metadata and NewsList', editorialSource],
       ['MediaFrame', mediaSource],
       ['GameUpdateMeta', 'games/game-update-meta.tsx'],
     ]}>
     <div className={styles.stage}>
-      <section aria-labelledby="editorial-header">
-        <SectionHeader id="editorial-header" as="h3" title="Recent games" description="Editorial heading and open media cards."
-          action={{ label: 'Browse games', href: gamesHref }} />
-        <div className={styles.cards}>
-          {game ? <OpenMediaCard as="h4" title={game.title} href={game.href} summary={game.summary}
-            media={{ src: game.cover, ratio: 'game', alt: '' }} metadata={[{ text: 'Games' }, { text: 'Steam' }]} />
-            : <EmptyState heading="p" title="No public game sample" />}
-          <OpenMediaCard as="h4" title="The Long Way Home Through the Moonlit Hills and the Towns Beyond"
-            media={{ ratio: 'game', alt: '', emptyLabel: 'No cover published' }}
-            metadata={[{ text: 'Independent games' }, { text: 'Long title and missing summary' }]} />
-        </div>
-      </section>
-
-      <div className={styles.cards}>
-        <section aria-labelledby="identity-header">
-          <SectionHeader id="identity-header" as="h3" title="Website identity" variant="compact"
-            action={{ label: 'Browse sites', href: sitesHref }} />
-          {site ? <SoftIdentityCard as="h4" title={site.title} summary={site.summary}
-            logo={{ src: site.logo, alt: '' }} metadata={site.category ? [{ text: site.category }] : undefined}
-            action={{ label: 'Site details', href: site.href }} />
-            : <EmptyState heading="p" title="No public site logo sample" />}
-        </section>
-        <section aria-labelledby="row-header">
-          <SectionHeader id="row-header" as="h3" title="Related reading" variant="compact" />
-          <HorizontalMediaRow as="h4" title={game?.title ?? 'Game overview'} href={game?.href}
-            media={{ src: content?.screenshot ?? game?.cover, ratio: 'landscape', alt: '' }}
-            metadata={game ? [{ text: 'Game profile' }, { text: 'Steam' }] : undefined}
-            summary="A thumbnail beside a title and supporting information." />
-        </section>
-      </div>
-
       <section aria-labelledby="byline-header" className={styles.bylines}>
         <SectionHeader id="byline-header" as="h3" title="Game update metadata" variant="compact" />
         <GameUpdateMeta to={gamesHref} name="River Lights 河灯">Studio North</GameUpdateMeta>
@@ -77,17 +51,41 @@ export function Editorial({ content }: { content?: ContentSamples }) {
     <SiteProfileSamples sample={content?.siteProfile} /></>
 }
 
+const pictures = [editorial, tools]
+const gallery: PublicGameGallery = {
+  locale: 'en', fallback: false,
+  items: [
+    { position: 0, movie: { movie_id: 'sample', name: 'Playback test', thumbnail_url: editorial, sources: { webm_max: clip } } },
+    ...pictures.map((src, i) => ({ position: i + 1, full_url: src, thumbnail_url: src })),
+  ],
+}
+
 export function Media({ content }: { content?: ContentSamples }) {
+  const [index, select] = useState<number>()
+  const [failed, fail] = useState(false)
+  function open(next: number) { fail(false); select(next) }
   const game = content?.game
   const portrait = content?.portrait
-  return <Specimen id="media" title="Media frames" description="Reserved space, cover crops, intact logos and image fallbacks."
-    usage={`<MediaFrame ratio="game" src={game.cover} alt={game.coverDescription} />
+  return <Specimen id="media" title="Media browser" surface="canvas"
+    description="Switch between local video and artwork. Try theater, web fullscreen and native fullscreen."
+    usage={`<GameMediaBrowser title={name} ordered={gallery} locale={locale} loadPage={loadPage} />
+<BrandLoader label="Loading media" />
+<MediaFrame ratio="game" src={game.cover} alt={game.coverDescription} />
 <MediaFrame ratio="landscape" src={screenshot} alt={screenshotDescription} />
 <MediaFrame ratio="portrait" src={artwork} alt={artworkDescription} position="50% 40%" />
 <MediaFrame ratio="square" src={site.logo} alt={site.name} fit="contain" loading="lazy" />
 <MediaFrame ratio="game" alt="" emptyLabel="No cover published" />`}
-    sources={[[ 'MediaFrame', mediaSource ], [ 'Media styles', 'main/ui/media-frame.module.scss' ], [ 'Skeleton and EmptyState', 'main/ui/feedback.tsx' ]]}>
+    sources={[[ 'GameMediaBrowser', 'games/profile-published-gallery.tsx' ], ['ImageViewer', 'main/ui/image-viewer.tsx'],
+      ['Image and movie controls', 'main/ui/media-controls.tsx'], ['Mode handling', 'main/ui/use-media-dialog.ts'],
+      ['Movie playback', 'games/profile-movie.tsx'], [ 'MediaFrame', mediaSource ], [ 'Media styles', 'main/ui/media-frame.module.scss' ], [ 'BrandLoader', 'main/ui/feedback.tsx' ]]}>
     <div className={styles.stage}>
+      <GameMediaBrowser title="Gallery" ordered={gallery} locale="en" loadPage={async () => null} />
+      <div className={styles.mediaTools}>
+        <BrandLoader label="Loading media" />
+        <Button variant="secondary" onClick={() => open(0)}>Open image viewer</Button>
+      </div>
+      {index !== undefined && <ImageViewer src={pictures[index]} index={index} count={pictures.length}
+        onSelect={open} onClose={() => select(undefined)} error={failed} onError={() => fail(true)} retry={() => open(index)} />}
       <div className={styles.cards}>
         <figure className={styles.frameSample}>
           <figcaption><strong>Game cover</strong> <span>460:215 · Cover</span></figcaption>
