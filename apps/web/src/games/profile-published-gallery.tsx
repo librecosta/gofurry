@@ -4,7 +4,10 @@ import { Dialog } from '@base-ui/react/dialog'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
+import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr/CaretLeft'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
+import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
 import { ArrowsOutIcon } from '@phosphor-icons/react/dist/ssr/ArrowsOut'
 import { Button, IconButton, Link } from '../main/ui/actions'
@@ -93,14 +96,18 @@ type MediaCategory = 'all' | 'movies' | 'screenshots' | 'artwork'
 const matches = (item: Entry, category: MediaCategory) => category === 'all' ||
   (item.movie ? category === 'movies' : item.role ? category === 'artwork' : category === 'screenshots')
 
-export function GameMediaBrowser({ ordered, loadPage, locale, complete = false, viewAll }: {
-  ordered: PublicGameGallery; locale: Locale; complete?: boolean; viewAll?: React.ReactNode
+export function GameMediaBrowser({ title, ordered, loadPage, locale, complete = false }: {
+  title: string; ordered: PublicGameGallery; locale: Locale; complete?: boolean
   loadPage: (cursor: string) => Promise<PublicGameGallery | null>
 }) {
   const m = profileCopy[locale]
   const interactivePreview = useHydrated() && !complete
   const [selectedID, setSelectedID] = useState<string>()
   const [category, setCategory] = useState<MediaCategory>('all')
+  const viewer = useRef<HTMLDialogElement>(null)
+  const [cinema, setCinema] = useState(false)
+  const returnFocus = useRef<HTMLElement>(null)
+  const cinemaTitle = title + (locale === 'zh' ? ' · 宣传片和截图' : ' · Trailers and screenshots')
   const [open, setOpen] = useState(false)
   const [pages, setPages] = useState<PublicGameGallery[]>([])
   const [loading, setLoading] = useState(false)
@@ -124,6 +131,24 @@ export function GameMediaBrowser({ ordered, loadPage, locale, complete = false, 
     { value: 'all', label: locale === 'zh' ? '全部' : 'All' }, { value: 'movies', label: m.movies },
     { value: 'screenshots', label: m.screenshots }, { value: 'artwork', label: m.artwork },
   ] as const
+
+  function toggleCinema() {
+    const dialog = viewer.current!
+    if (cinema) {
+      dialog.close()
+      dialog.open = true
+      const target = returnFocus.current
+      const active = strip.current?.querySelector<HTMLElement>('[aria-current]')
+      if (target?.isConnected) target.focus({ preventScroll: true })
+      else active?.focus({ preventScroll: true })
+    } else {
+      returnFocus.current = document.activeElement as HTMLElement
+      // Promote the current stage to the top layer without remounting the video.
+      dialog.open = false
+      dialog.showModal()
+    }
+    setCinema(!cinema)
+  }
 
   async function loadMore() {
     if (!more || loading) return
@@ -160,39 +185,49 @@ export function GameMediaBrowser({ ordered, loadPage, locale, complete = false, 
   if (!selected) return complete && more ? <Button type="button" variant="secondary" disabled={loading}
     onClick={() => void loadMore()}>{loading ? m.loading : failed ? m.retry : m.more}</Button> : null
   return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <section aria-label={m.media} className={styles.mediaBrowser} data-game-media data-preview={!complete || undefined}>
-      <div className={styles.stage} onPointerDown={event => {
-        finger.current = event.pointerType === 'touch' && !selected.movie && !(event.target as Element).closest('button')
-          ? { x: event.clientX, y: event.clientY } : null
-      }} onPointerUp={event => {
-        const origin = finger.current
-        finger.current = null
-        if (origin && Math.abs(origin.x - event.clientX) > Math.max(45, Math.abs(origin.y - event.clientY) * 1.5)) {
-          step(origin.x > event.clientX ? 1 : -1)
-        }
-      }} onPointerCancel={() => { finger.current = null }}>
-        {selected.movie?.watch_url ? <Link variant="footer" externalIcon href={selected.movie.watch_url} target="_blank">
-          {m.watch} {selected.label}</Link>
-          : selected.movie ? <PublishedMoviePlayer key={selected.id} movie={selected.movie} label={selected.label} locale={locale} preview={!complete} />
-          : <Picture key={selected.id} item={selected} fallback={m.mediaFailed} loading={interactivePreview ? m.loading : undefined} full />}
-        {!selected.movie && <Dialog.Trigger render={<IconButton className={styles.expandMedia} variant="soft" aria-label={m.expand}
-          onClick={event => { opener.current = event.currentTarget }}><ArrowsOutIcon size={19} /></IconButton>} />}
-        {interactivePreview && items.length > 1 && <>
-          <IconButton className={styles.previous} aria-label={m.previous} onClick={() => step(-1)}><ArrowLeftIcon /></IconButton>
-          <IconButton className={styles.next} aria-label={m.next} onClick={() => step(1)}><ArrowRightIcon /></IconButton>
-        </>}
-      </div>
-      {interactivePreview && items.length > 1 && <ThumbnailScroll rail={strip} id={stripID} locale={locale} />}
-      <ul id={stripID} ref={strip} className={styles.thumbs} onKeyDown={event => arrows(event)}>
+    <section aria-label={m.media} className={styles.mediaBrowser} data-game-media data-preview={!complete || undefined} data-cinema={cinema || undefined}>
+      <dialog ref={viewer} open role={cinema ? 'dialog' : 'presentation'} className={styles.viewer}
+        aria-label={cinema ? cinemaTitle : undefined} onCancel={event => { event.preventDefault(); toggleCinema() }}
+        onKeyDown={event => {
+          if (cinema && !(event.target as Element).closest('input,select')) arrows(event)
+        }}>
+        {interactivePreview && <div className={styles.cinemaHeader}>
+          <span>{cinemaTitle}</span>
+          <button type="button" aria-label={m.close} onClick={toggleCinema}><XIcon weight="bold" /></button>
+        </div>}
+        <div className={styles.stage} onPointerDown={event => {
+          finger.current = event.pointerType === 'touch' && !selected.movie && !(event.target as Element).closest('button')
+            ? { x: event.clientX, y: event.clientY } : null
+        }} onPointerUp={event => {
+          const origin = finger.current
+          finger.current = null
+          if (origin && Math.abs(origin.x - event.clientX) > Math.max(45, Math.abs(origin.y - event.clientY) * 1.5)) {
+            step(origin.x > event.clientX ? 1 : -1)
+          }
+        }} onPointerCancel={() => { finger.current = null }}>
+          {selected.movie?.watch_url ? <Link variant="footer" externalIcon href={selected.movie.watch_url} target="_blank">
+            {m.watch} {selected.label}</Link>
+            : selected.movie ? <PublishedMoviePlayer key={selected.id} movie={selected.movie} label={selected.label} locale={locale} cinema={complete ? undefined : { active: cinema, toggle: toggleCinema }} />
+            : <Picture key={selected.id} item={selected} fallback={m.mediaFailed} loading={interactivePreview ? m.loading : undefined} full />}
+          {!selected.movie && !cinema && <Dialog.Trigger render={<IconButton className={styles.expandMedia} variant="soft" aria-label={m.expand}
+            onClick={event => { opener.current = event.currentTarget }}><ArrowsOutIcon size={19} /></IconButton>} />}
+          {interactivePreview && items.length > 1 && <>
+            <button type="button" className={styles.previous} aria-label={m.previous} onClick={() => step(-1)}><CaretLeftIcon weight="bold" /></button>
+            <button type="button" className={styles.next} aria-label={m.next} onClick={() => step(1)}><CaretRightIcon weight="bold" /></button>
+          </>}
+        </div>
+        {cinema && <div className={styles.cinemaCount} aria-live="polite">{index + 1} / {items.length}</div>}
+      </dialog>
+      <ul id={stripID} aria-label={m.media} ref={strip} className={styles.thumbs} onKeyDown={event => arrows(event)}>
         {items.map((item, position) => <li key={item.id + '/' + position}>
-          <button type="button" aria-label={item.label} aria-current={position === index || undefined}
+          <button type="button" aria-label={item.label} title={item.label} aria-current={position === index || undefined}
             data-logo={item.role === 'library_logo' || undefined} onClick={() => choose(position)}>
             <Picture item={item} fallback={m.mediaFailed} />
             {item.movie && <PlayIcon className={styles.playMark} weight="fill" size={18} aria-hidden="true" />}
           </button>
         </li>)}
       </ul>
-      {!complete && <div className={styles.mediaCaption}><span aria-live="polite" title={selected.label}>{selected.label}</span>{viewAll}</div>}
+      {interactivePreview && items.length > 1 && <ThumbnailScroll rail={strip} id={stripID} locale={locale} />}
       {complete && <section className={styles.mediaCollection}>
         <Tabs.Root value={category} onValueChange={setCategory}>
           <Tabs.List aria-label={m.media}>

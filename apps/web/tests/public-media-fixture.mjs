@@ -107,6 +107,10 @@ createServer((request, response) => {
     published_details: n === '1' ? {
       locale: 'en', fallback: url.searchParams.get('locale') !== 'en',
       about_the_game: '<h4>Field report</h4><p>Keep <strong>moving</strong>.</p><ul><li>First item</li></ul><a href="https://example.test/post" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer"><strong>Source notes</strong></a>',
+    } : n === '3' ? {
+      locale: 'en', fallback: false,
+      about_the_game: '<p> <strong> </strong></p><p>&nbsp;<video muted loop controls playsinline width="320" height="180" preload="none"><source src="' + video + 'direct.webm" type="video/webm"></video></p>' +
+        '<h4>Trailer</h4><video controls playsinline width="320" height="180" preload="none"><source src="' + video + 'direct.mp4" type="video/mp4"></video>',
     } : undefined,
     official_links: n === '1' ? [{ kind: 'website', url: 'https://example.test/game#start', zh: '游戏官网' }] : [],
     system_requirements: n === '1' ? [{ platform: 'steam', app_id: 1, locale: 'en', market: 'cn', egress_region: 'cn',

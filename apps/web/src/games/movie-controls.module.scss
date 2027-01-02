@@ -3,8 +3,8 @@
   inset: 0;
   color: white;
   color-scheme: dark;
-  container-type: inline-size;
-  button, select {
+  container-type: size;
+  button, .settings {
     display: inline-grid;
     place-items: center;
     flex: none;
@@ -12,30 +12,30 @@
     border: 0;
     color: inherit;
     padding: 0;
-    min-block-size: 36px;
-    min-inline-size: 32px;
+    min-block-size: 34px;
+    min-inline-size: 34px;
     font: inherit;
     cursor: pointer;
     &:hover { background: rgb(255 255 255 / .15); }
   }
   :focus-visible { outline: 2px solid white; outline-offset: -2px; }
-  select { appearance: none; text-align: center; width: 46px; }
-  option { background: #191b1f; }
-  [role='alert'] { position: absolute; inset: 10% 0 auto; background: rgb(0 0 0 / .8); text-align: center; }
-  &[data-idle]:not(:has(:focus-visible)) .bar { opacity: 0; pointer-events: none; }
-  .screen {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    cursor: pointer;
-    svg {
-      padding: 14px;
-      border-radius: 50%;
-      background: rgb(0 0 0 / .72);
-      box-sizing: content-box;
-    }
+  .settings {
+    position: relative;
+    select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+    &:has(:focus-visible) { outline: 2px solid white; outline-offset: -2px; }
   }
+  option { background: #191b1f; }
+  &:has(.bar:hover) .screen svg { visibility: hidden; }
+  [role='alert'] { position: absolute; inset: 10% 0 auto; background: rgb(0 0 0 / .8); text-align: center; }
+  &[data-idle]:not(:has(:focus-visible, :active, select:focus, .bar:hover)) .bar { opacity: 0; pointer-events: none; }
+}
+.screen {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  svg { filter: drop-shadow(0 1px 4px black); opacity: .92; }
 }
 .bar {
   position: absolute;
@@ -43,23 +43,127 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  padding: var(--space-16) var(--space-12) var(--space-4);
-  background: linear-gradient(transparent, rgb(0 0 0 / .78) 44%, rgb(0 0 0 / .88));
+  padding: 10px var(--space-8) 2px;
+  background: linear-gradient(transparent, rgb(0 0 0 / .72) 48%, rgb(0 0 0 / .88));
   font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
-  svg { width: 19px; height: 19px; }
+  svg { width: 21px; height: 21px; }
+  :is(button, .settings) {
+    position: relative;
+    color: rgb(255 255 255 / .8);
+    &:hover, &:focus-visible, &:has(:focus-visible) { color: white; }
+    &::after {
+      content: attr(aria-label);
+      position: absolute;
+      inset-block-end: calc(100% + 18px);
+      padding: 6px 9px;
+      color: #171a1e;
+      background: #e6e9ee;
+      border-radius: 2px;
+      font-size: 13px;
+      line-height: 1.4;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+    }
+    &:is(:hover, :focus-visible, :has(:focus-visible))::after { opacity: 1; }
+  }
+  .settings::after { content: attr(data-hint); }
+  > button:first-of-type::after { left: 0; }
+  > button:last-of-type::after { right: 0; }
+  > button[aria-pressed]::after { right: -24px; }
+  @media (hover: none) { :is(button, .settings)::after { display: none; } }
   input {
     accent-color: var(--brand-orange);
     cursor: pointer;
     margin: 0;
-    min-width: 0;
-    width: clamp(36px, 14cqi, 88px);
-    height: 24px;
-    touch-action: pan-y;
+    min-inline-size: 0;
+    touch-action: none;
   }
-  .seek { flex: 0 0 100%; }
+}
+.seek {
+  position: relative;
+  flex: 0 0 100%;
+  display: grid;
+  align-items: center;
+  block-size: 22px;
+  .track {
+    position: relative;
+    height: 8px;
+    overflow: hidden;
+    background: rgb(255 255 255 / .25);
+  }
+  .track span, .track strong { position: absolute; inset-block: 0; background: rgb(255 255 255 / .42); }
+  .track strong { left: 0; background: var(--brand-orange); }
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    appearance: none;
+    &::-webkit-slider-thumb { appearance: none; width: 1px; height: 100%; }
+    &::-moz-range-thumb { width: 1px; border: 0; }
+  }
+  &:hover .track, &:has(:active, :focus-visible) .track { height: 9px; }
+  &:has(:active) strong { border-inline-end: 3px solid white; }
+  &:has(:focus-visible) { outline: 2px solid white; }
+}
+.preview {
+  position: absolute;
+  inset: auto 0 calc(50% + 14px);
+  pointer-events: none;
+  --half: min(116px, 25cqh, 20cqi);
+  canvas, small {
+    position: absolute;
+    transform: translateX(-50%);
+    border-radius: 2px;
+    background: white;
+    color: #16191d;
+  }
+  canvas {
+    left: clamp(var(--half), var(--point), 100% - var(--half));
+    bottom: 34px;
+    width: calc(2 * var(--half));
+    aspect-ratio: 16 / 9;
+    border: 2px solid white;
+    background: #111315;
+  }
+  small {
+    left: clamp(27px, var(--point), 100% - 27px);
+    bottom: 0;
+    padding: 4px 8px;
+    font: 600 12px/18px var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  small::after {
+    content: '';
+    position: absolute;
+    inset: 100% auto auto 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-top-color: white;
+  }
+  &::after { content: ''; position: absolute; left: var(--point); top: 9px; height: 10px; width: 2px; background: white; }
+}
+.volume {
+  display: flex;
+  align-items: center;
+  input {
+    display: none;
+    width: clamp(36px, 100cqi - 268px, 88px);
+    margin-inline-end: var(--space-8);
+    height: 32px;
+    background: transparent;
+    appearance: none;
+    &::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, white var(--level), #ffffff4d var(--level)); }
+    &::-webkit-slider-thumb { appearance: none; margin-top: -4px; width: 12px; height: 12px; border-radius: 50%; background: white; }
+    &::-moz-range-track { height: 4px; background: #ffffff4d; }
+    &::-moz-range-progress { background: white; }
+  }
+  &:hover, &:focus-within { input { display: block; } }
 }
 .clock { margin-inline: var(--space-4) auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
 @container (width < 400px) {
   .bar { padding-inline: var(--space-4); font-size: var(--type-caption-size); }
-  .controls .screen svg { padding: 8px; }
+  .controls :is(button, .settings) { min-inline-size: 30px; }
 }

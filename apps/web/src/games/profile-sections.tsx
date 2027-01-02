@@ -77,15 +77,11 @@ export function DistributionChannels({ profile, locale, market, selection }: Con
 }) {
   const zh = locale === 'zh'
   const m = profileCopy[locale]
-  const steam = profile.sources.some(source => source.platform_code === 'steam' && source.active && !source.delisted && source.details?.type !== 'demo')
+  const steam = profile.sources.find(source => source.platform_code === 'steam' && source.active && !source.delisted && source.details?.type !== 'demo')
   if (!profile.sources.length) return null
   const primary = profile.sources.find(source => source.preferred && source.details?.type !== 'demo' && sourceURL(source)) ??
     profile.sources.find(source => source.details?.type !== 'demo' && sourceURL(source))
   return <section className={styles.distribution} aria-label={m.stores}>
-    <div className={styles.railHeading}>
-      <SectionHeader title={m.stores} variant="compact" />
-      {steam && <MarketField locale={locale} label={m.market} market={market} selection={selection} />}
-    </div>
     <ul className={styles.stores}>{profile.sources.map(source => {
       const code = stores.find(item => item === source.platform_code)
       const label = source.channel_name || (code ? text[locale][code] : source.platform_code)
@@ -100,15 +96,22 @@ export function DistributionChannels({ profile, locale, market, selection }: Con
       return <li key={source.platform_code + '/' + source.external_key} data-primary={main || undefined}>
         <div className={styles.storeHeader}>
           <strong><Icon size={17} aria-hidden />{label}</strong>
+          {source === steam && <MarketField locale={locale} label={m.market} market={market} selection={selection} />}
+        </div>
+        <div className={styles.storeOffer}>
+          <div>
+            {state && <small>{state}</small>}
+            {(free || quote?.amounts) && <div className={styles.storePrice}>{free ? <strong>{m.free}</strong>
+              : quote?.amounts && <><GamePrice amount={quote.amounts} locale={locale} discount />
+                {quote.state === 'zero_price' && <small>{m.zeroPrice}</small>}</>}</div>}
+            {minimum && <small>{zh ? '近一年观测最低价' : 'Observed low, past year'} {money(minimum.amount, countries[market], locale, 'symbol')}</small>}
+            {!state && !free && !quote?.amounts && !minimum && <small>{profile.release_state === 'upcoming'
+              ? text[locale].upcoming : zh ? '暂无价格' : 'Price unavailable'}</small>}
+          </div>
           {href && <ButtonLink size="compact" variant={main ? 'primary' : 'secondary'} href={href} {...visit}>
             {zh ? '前往商店' : 'Visit store'} <ArrowUpRightIcon size={14} aria-hidden />
           </ButtonLink>}
         </div>
-        {state && <small>{state}</small>}
-        {(free || quote?.amounts) && <div className={styles.storePrice}>{free ? <strong>{m.free}</strong>
-          : quote?.amounts && <><GamePrice amount={quote.amounts} locale={locale} discount />
-            {quote.state === 'zero_price' && <small>{m.zeroPrice}</small>}</>}</div>}
-        {minimum && <small>{zh ? '近一年观测最低价' : 'Observed low, past year'} {money(minimum.amount, countries[market], locale, 'symbol')}</small>}
       </li>
     })}</ul>
   </section>

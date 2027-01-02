@@ -1,5 +1,7 @@
-import { motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react'
+import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'motion/react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr/CaretLeft'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import type { Locale } from '../locale-path'
 import styles from './profile.module.scss'
 
@@ -20,6 +22,7 @@ export function ThumbnailScroll({ rail, locale, id }: {
   const smooth = useSpring(offset, { stiffness: 650, damping: 48, mass: .5 })
   const reduce = useReducedMotion()
   const [dragging, setDragging] = useState(false)
+  const x = useTransform(reduce || dragging ? offset : smooth, value => value + '%')
   const grab = useRef(0)
   const track = useRef<HTMLDivElement>(null)
 
@@ -30,8 +33,10 @@ export function ThumbnailScroll({ rail, locale, id }: {
     const travel = () => el.scrollWidth - el.clientWidth
     function sync() {
       const range = travel()
-      offset.set(el.scrollLeft * el.clientWidth / (el.scrollWidth || 1))
-      track.current?.setAttribute('aria-valuenow', String(range > 0 ? Math.round(100 * el.scrollLeft / range) : 0))
+      // Percent translation is relative to the thumb, even when the buttons narrow the track.
+      const position = Math.max(0, Math.min(range, el.scrollLeft))
+      offset.set(100 * position / (el.clientWidth || 1))
+      track.current?.setAttribute('aria-valuenow', String(range > 0 ? Math.round(100 * position / range) : 0))
     }
     function measure() {
       revealItem(el, el.querySelector('[aria-current]'))
@@ -69,7 +74,9 @@ export function ThumbnailScroll({ rail, locale, id }: {
       }
       el.scrollLeft = origin.left + delta
     }, options)
-    const finish = () => { origin = undefined; setDragging(false) }
+    const finish = () => {
+      if (origin) { origin = undefined; setDragging(false) }
+    }
     window.addEventListener('pointerup', finish, options)
     window.addEventListener('pointercancel', finish, options)
     el.addEventListener('click', event => {
@@ -81,31 +88,45 @@ export function ThumbnailScroll({ rail, locale, id }: {
   if (width >= 1) return null
   function seek(x: number) {
     const el = rail.current!
-    el.scrollLeft = (x - track.current!.getBoundingClientRect().left - grab.current) / el.clientWidth * el.scrollWidth
+    const box = track.current!.getBoundingClientRect()
+    el.scrollLeft = (x - box.left - grab.current) / box.width * el.scrollWidth
   }
-  return <div ref={track} className={styles.scrollTrack} role="scrollbar" tabIndex={0}
-    aria-controls={id} aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={100}
-    aria-valuenow={0} aria-label={locale === 'zh' ? '滚动媒体缩略图' : 'Scroll media thumbnails'}
-    onKeyDown={event => {
-      const el = rail.current!
-      const positions: Record<string, number> = {
-        Home: 0, End: el.scrollWidth, ArrowLeft: el.scrollLeft - 48, ArrowRight: el.scrollLeft + 48,
-        PageUp: el.scrollLeft - el.clientWidth, PageDown: el.scrollLeft + el.clientWidth,
-      }
-      if (!Object.hasOwn(positions, event.key)) return
-      event.preventDefault()
-      el.scrollLeft = positions[event.key]
-    }}
-    onPointerDown={event => {
-      if (event.button) return
-      const bar = event.currentTarget.firstElementChild!.getBoundingClientRect()
-      grab.current = event.target === event.currentTarget ? bar.width / 2 : event.clientX - bar.left
-      event.currentTarget.setPointerCapture(event.pointerId)
-      setDragging(true)
-      seek(event.clientX)
-    }}
-    onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) seek(event.clientX) }}
-    onLostPointerCapture={() => setDragging(false)}>
-    <motion.div style={{ width: width * 100 + '%', x: reduce || dragging ? offset : smooth }} />
+  function move(direction: number) {
+    const el = rail.current!
+    el.scrollBy({ left: direction * el.clientWidth * .8, behavior: reduce ? 'instant' : 'smooth' })
+  }
+
+  return <div className={styles.scrollControls}>
+    <button type="button" aria-label={locale === 'zh' ? '向左滚动缩略图' : 'Scroll thumbnails left'} onClick={() => move(-1)}>
+      <CaretLeftIcon weight="bold" />
+    </button>
+    <div ref={track} className={styles.scrollTrack} role="scrollbar" tabIndex={0}
+      aria-controls={id} aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={0} aria-label={locale === 'zh' ? '滚动媒体缩略图' : 'Scroll media thumbnails'}
+      onKeyDown={event => {
+        const el = rail.current!
+        const positions: Record<string, number> = {
+          Home: 0, End: el.scrollWidth, ArrowLeft: el.scrollLeft - 48, ArrowRight: el.scrollLeft + 48,
+          PageUp: el.scrollLeft - el.clientWidth, PageDown: el.scrollLeft + el.clientWidth,
+        }
+        if (!Object.hasOwn(positions, event.key)) return
+        event.preventDefault()
+        el.scrollLeft = positions[event.key]
+      }}
+      onPointerDown={event => {
+        if (event.button) return
+        const bar = event.currentTarget.firstElementChild!.getBoundingClientRect()
+        grab.current = event.target === event.currentTarget ? bar.width / 2 : event.clientX - bar.left
+        event.currentTarget.setPointerCapture(event.pointerId)
+        setDragging(true)
+        seek(event.clientX)
+      }}
+      onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) seek(event.clientX) }}
+      onLostPointerCapture={() => setDragging(false)}>
+      <motion.div style={{ width: width * 100 + '%', x }} />
+    </div>
+    <button type="button" aria-label={locale === 'zh' ? '向右滚动缩略图' : 'Scroll thumbnails right'} onClick={() => move(1)}>
+      <CaretRightIcon weight="bold" />
+    </button>
   </div>
 }

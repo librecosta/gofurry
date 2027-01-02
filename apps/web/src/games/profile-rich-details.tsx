@@ -1,5 +1,5 @@
 import { useRichLinkClick } from '../external-links'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Locale } from '../locale-path'
 import { SegmentedControl } from '../main/ui/choices'
 import { DescriptionList, Table } from '../main/ui/data-display'
@@ -11,6 +11,7 @@ import { text } from './messages'
 import { profileCopy } from './profile-copy'
 import { utcDate, type GameRequirements, type Profile } from './profile-data'
 import { releaseDate } from './profile-sections'
+import { IntroductionMedia } from './introduction-media'
 import styles from './profile.module.scss'
 
 export type PublicGameRichDetails = {
@@ -22,7 +23,8 @@ export type PublicGameRichDetails = {
   controller_support?: string
 }
 
-export function RichHTML({ html }: { html: string }) {
+export function RichHTML({ html, introduction }: { html: string; introduction?: Locale }) {
+  const content = useMemo(() => ({ __html: html }), [html])
   const body = useRef<HTMLDivElement>(null)
   const onClick = useRichLinkClick()
   useEffect(() => {
@@ -32,11 +34,14 @@ export function RichHTML({ html }: { html: string }) {
   }, [html])
   // Images without source dimensions need a layout box before the browser can
   // tell which lazy images are near the viewport.
-  return <div ref={body} onClick={onClick} className={styles.richBody} onLoadCapture={event => {
-    if (event.target instanceof HTMLImageElement) event.target.dataset.loaded = ''
-  }} onErrorCapture={event => {
-    if (event.target instanceof HTMLImageElement) event.target.dataset.loaded = ''
-  }} dangerouslySetInnerHTML={{ __html: html }} />
+  return <>
+    <div ref={body} onClick={onClick} className={styles.richBody} data-introduction={introduction || undefined} onLoadCapture={event => {
+      if (event.target instanceof HTMLImageElement) event.target.dataset.loaded = ''
+    }} onErrorCapture={event => {
+      if (event.target instanceof HTMLImageElement) event.target.dataset.loaded = ''
+    }} dangerouslySetInnerHTML={content} />
+    {introduction && <IntroductionMedia key={html} body={body} locale={introduction} />}
+  </>
 }
 
 export function ProfileIntroduction({ value, locale }: { value?: PublicGameRichDetails; locale: Locale }) {
@@ -46,7 +51,7 @@ export function ProfileIntroduction({ value, locale }: { value?: PublicGameRichD
   const introduction = body.replaceAll('<h4>', '<h3>').replaceAll('</h4>', '</h3>')
   return <section>
     <SectionHeader title={locale === 'zh' ? '关于游戏' : 'About the game'} variant="compact" />
-    <Prose width="available" lang={value.locale}><RichHTML html={introduction} /></Prose>
+    <Prose width="available" lang={value.locale}><RichHTML html={introduction} introduction={locale} /></Prose>
   </section>
 }
 

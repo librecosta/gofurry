@@ -109,7 +109,6 @@ function PublishedProfile({ page }: { page: ReadyProfile }) {
   const articleID = newsArticleID(article) ? article : undefined
   const tab = articleID || location.hash === 'news' ? 'news' : profileTab(params.get('tab'))
   return <GameProfileComposition page={page} selection={market} ads={ads} tab={tab} articleID={articleID}
-    mediaPath={{ to: '.', search: { tab: 'media', market: market.selected } }}
     loadMedia={after => readGameGallery({ data: { id, locale, after } })}
     onTabChange={next => {
       if (tab !== next) void navigate({ to: '.', search: {
@@ -119,10 +118,10 @@ function PublishedProfile({ page }: { page: ReadyProfile }) {
     }} />
 }
 
-export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadMedia, mediaPath, insightSample, articleID, selection }: {
+export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadMedia, insightSample, articleID, selection }: {
   page: ReadyProfile; tab: ProfileTab; onTabChange: (tab: ProfileTab) => void; ads?: Delivery[]; articleID?: string
   loadMedia: (after: string) => Promise<PublicGameGallery | null>
-  selection?: PageMarket; mediaPath?: { to: string; search: { tab: 'media'; market?: Country } }; insightSample?: InsightsSample
+  selection?: PageMarket; insightSample?: InsightsSample
 }) {
   const { profile, id, locale } = page
   const zh = locale === 'zh'
@@ -147,9 +146,6 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
   const choice = selection ?? { selected: sample, change }
   const market = choice.selected ?? stores.find(country => steam.some(source => marketOffer(source, country).quote)) ?? stores[0]
   const insightsCache = useRef<InsightsCache>(new Map())
-  const viewMedia = zh ? '查看全部媒体' : 'View all media'
-  const mediaLink = mediaPath ? <InternalLink variant="footer" {...mediaPath} resetScroll={false}>{viewMedia}</InternalLink>
-    : <Button size="compact" variant="ghost" onClick={() => onTabChange('media')}>{viewMedia}</Button>
 
   const tabBar = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -195,7 +191,7 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
           <Tabs.Panel value={tab} className={styles.panel}>
             {restricted && tab !== 'information' && <RestrictedContent locale={locale} />}
             {(tab === 'overview' || tab === 'media') && <>
-              {ordered && (ordered.items.length > 0 || tab === 'media' && ordered.next) && <GameMediaBrowser ordered={ordered} locale={locale} complete={tab === 'media'} viewAll={mediaLink} loadPage={loadMedia} />}
+              {ordered && (ordered.items.length > 0 || tab === 'media' && ordered.next) && <GameMediaBrowser title={title} ordered={ordered} locale={locale} complete={tab === 'media'} loadPage={loadMedia} />}
               {stacked && tab === 'overview' && channels}
               {tab === 'overview' ? <ProfileIntroduction value={profile.published_details} locale={locale} />
                 : !restricted && !ordered?.items.length && !ordered?.next && <EmptyState title={zh ? '暂无已发布媒体' : 'No published media'} heading="p" />}
