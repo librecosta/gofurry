@@ -13,8 +13,8 @@ export function revealItem(rail: HTMLElement, target: Element | null, behavior: 
   if (left) rail.scrollBy({ left, behavior })
 }
 
-export function ThumbnailScroll({ rail, locale, id, step, single }: {
-  rail: RefObject<HTMLUListElement | null>; locale: Locale; id: string; single: boolean; step: (delta: number) => void
+export function ThumbnailScroll({ rail, locale, id, step, count }: {
+  rail: RefObject<HTMLUListElement | null>; locale: Locale; id: string; count: number; step: (delta: number) => void
 }) {
   const grab = useRef(0)
   const track = useRef<HTMLDivElement>(null)
@@ -80,7 +80,7 @@ export function ThumbnailScroll({ rail, locale, id, step, single }: {
       if (moved && event.detail) { event.preventDefault(); event.stopPropagation() }
     }, { ...options, capture: true })
     return () => { observer.disconnect(); controller.abort() }
-  }, [rail])
+  }, [rail, count])
 
   function seek(x: number) {
     const el = rail.current!
@@ -91,7 +91,7 @@ export function ThumbnailScroll({ rail, locale, id, step, single }: {
   }
 
   return <div className={styles.scrollControls}>
-    <button type="button" disabled={single} aria-label={locale === 'zh' ? '上一项媒体' : 'Previous media'} onClick={() => step(-1)}>
+    <button type="button" disabled={count === 1} aria-label={locale === 'zh' ? '上一项媒体' : 'Previous media'} onClick={() => step(-1)}>
       <CaretLeftIcon weight="bold" />
     </button>
     <div ref={track} className={styles.scrollTrack} role="scrollbar"
@@ -119,7 +119,7 @@ export function ThumbnailScroll({ rail, locale, id, step, single }: {
     >
       <div />
     </div>
-    <button type="button" disabled={single} aria-label={locale === 'zh' ? '下一项媒体' : 'Next media'} onClick={() => step(1)}>
+    <button type="button" disabled={count === 1} aria-label={locale === 'zh' ? '下一项媒体' : 'Next media'} onClick={() => step(1)}>
       <CaretRightIcon weight="bold" />
     </button>
   </div>

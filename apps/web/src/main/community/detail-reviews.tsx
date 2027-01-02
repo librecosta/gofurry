@@ -320,9 +320,11 @@ function Toolbar({ data, filters, kind }: { data: Feed; filters: Filters; kind: 
   ] as const
   return (
     <>
-      <h2>
-        {t('文字评价', 'Written reviews')} <span>{data.texts}</span>
-      </h2>
+      {kind === 'site' && (
+        <h2>
+          {t('文字评价', 'Written reviews')} <span>{data.texts}</span>
+        </h2>
+      )}
       <div className={s.toolbar}>
         <div role="group" aria-label={t('推荐态度', 'Recommendation')}>
           {chips.map(([id, label, n]) => {

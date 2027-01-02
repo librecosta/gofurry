@@ -6,8 +6,8 @@ import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { useAdDelivery, type Delivery } from '../advertising/delivery'
 import { entityPath } from '../catalog/public-path'
 import { Button, InternalLink, Link as MainLink } from '../main/ui/actions'
-import { SectionHeader } from '../main/ui/editorial'
-import { EmptyState, ErrorState } from '../main/ui/feedback'
+import { LoadMore } from '../main/profile/append'
+import { ErrorState } from '../main/ui/feedback'
 import { MediaFrame } from '../main/ui/media-frame'
 import { useDetailReviews, useReviewTab } from '../main/community/detail-reviews'
 import { Tabs } from '../main/ui/navigation'
@@ -35,8 +35,10 @@ function News({ profile, page, articleID }: { profile: Profile; page: ReadyProfi
   const [news, setNews] = useState(profile.news)
   const [loadedArticle, setLoadedArticle] = useState<{ id: string; article: NewsArticle | null }>()
   const article = page.articleID === articleID ? page.article : loadedArticle?.id === articleID ? loadedArticle?.article : undefined
-  const [status, setStatus] = useState<'idle' | 'loading' | 'failed'>('idle')
-  const [unavailable, setUnavailable] = useState(profile.news_status === 'unavailable')
+  const [status, setStatus] = useState<'idle' | 'busy' | 'failed'>(profile.news_status === 'unavailable' ? 'failed' : 'idle')
+  const pending = useRef<AbortController | null>(null)
+  const cursors = useRef(new Set<string>())
+  useEffect(() => () => { pending.current?.abort() }, [])
   useEffect(() => {
     if (!articleID || page.articleID === articleID) return
     const controller = new AbortController()
@@ -47,17 +49,29 @@ function News({ profile, page, articleID }: { profile: Profile; page: ReadyProfi
     return () => controller.abort()
   }, [id, locale, articleID, page.articleID])
   async function load() {
-    if (status === 'loading') return
-    setStatus('loading')
+    if (pending.current || (!news.after && status !== 'failed')) return
+    const request = new AbortController()
+    pending.current = request
+    setStatus('busy')
     try {
-      const reply = await readGameExtra({ data: { id: page.id, locale: page.locale, view: 'news', after: news.after } })
+      const reply = await readGameExtra({ data: { id, locale, view: 'news', after: news.after }, signal: request.signal })
+      if (request.signal.aborted) return
       if (reply.state !== 'ready' || !('items' in reply.data)) throw new Error('News unavailable')
       const updated = reply.data
-      setNews(previous => ({ after: updated.after, items: [...previous.items, ...updated.items.filter(item =>
-        !previous.items.some(p => p.app_id === item.app_id && p.gid === item.gid))] }))
-      setUnavailable(false)
+      if (news.after) cursors.current.add(news.after)
+      const seen = new Set(news.items.map(item => item.app_id + '/' + item.gid))
+      const fresh = updated.items.filter(item => {
+        const key = item.app_id + '/' + item.gid
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      const after = updated.after && !cursors.current.has(updated.after) ? updated.after : undefined
+      setNews({ items: [...news.items, ...fresh], after })
       setStatus('idle')
-    } catch { setStatus('failed') }
+    } catch {
+      if (!request.signal.aborted) setStatus('failed')
+    } finally { pending.current = null }
   }
   const rows = news.items.flatMap((item: Story) => {
     const href = storyURL(item)
@@ -76,16 +90,14 @@ function News({ profile, page, articleID }: { profile: Profile; page: ReadyProfi
       </div>
     </li>] : []
   })
-  return <section id="news" className={styles.section}>
-    <SectionHeader title={m.news} variant="compact" />
+  return <section id="news" aria-label={m.news}>
     {article ? <NewsArticleView article={article} locale={locale} />
       : article === null ? <p role="status">{m.articleUnavailable}</p>
         : articleID ? <p role="status">{m.loading}</p> : null}
-    {rows.length > 0 ? <ol className={styles.news}>{rows}</ol>
-      : <p className={styles.muted}>{unavailable ? m.newsError : m.noNews}</p>}
-    {status === 'failed' && <p role="status">{m.newsError}</p>}
-    {(news.after || unavailable) && <Button type="button" variant="secondary" size="compact"
-      disabled={status === 'loading'} onClick={() => void load()}>{status === 'loading' ? m.loading : status === 'failed' ? m.retry : m.more}</Button>}
+    {rows.length > 0 && <ol className={styles.news}>{rows}</ol>}
+    {!rows.length && !news.after && status === 'idle'
+      ? <p className={styles.muted}>{m.noNews}</p>
+      : <LoadMore automatic state={status} more={!!news.after || status !== 'idle'} next={load} />}
   </section>
 }
 
@@ -109,7 +121,7 @@ function PublishedProfile({ page }: { page: ReadyProfile }) {
   const articleID = newsArticleID(article) ? article : undefined
   const tab = articleID || location.hash === 'news' ? 'news' : profileTab(params.get('tab'))
   return <GameProfileComposition page={page} selection={market} ads={ads} tab={tab} articleID={articleID}
-    loadMedia={after => readGameGallery({ data: { id, locale, after } })}
+    loadMedia={(after, signal) => readGameGallery({ signal, data: { id, locale, after } })}
     onTabChange={next => {
       if (tab !== next) void navigate({ to: '.', search: {
         ...location.search, market: market.selected, tab: next === 'overview' ? undefined : next,
@@ -120,7 +132,7 @@ function PublishedProfile({ page }: { page: ReadyProfile }) {
 
 export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadMedia, insightSample, articleID, selection }: {
   page: ReadyProfile; tab: ProfileTab; onTabChange: (tab: ProfileTab) => void; ads?: Delivery[]; articleID?: string
-  loadMedia: (after: string) => Promise<PublicGameGallery | null>
+  loadMedia: (after: string, signal: AbortSignal) => Promise<PublicGameGallery | null>
   selection?: PageMarket; insightSample?: InsightsSample
 }) {
   const { profile, id, locale } = page
@@ -139,7 +151,7 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
   })
   const ordered = useMemo(() => restricted ? undefined : selectPublishedGallery(profile.gallery_presentation), [restricted, profile.gallery_presentation])
   const steam = profile.sources.filter(source => source.platform_code === 'steam' && source.active && source.details?.type !== 'demo' && validApp(source.external_key))
-  const labels = { overview: m.about, media: m.media, information: m.details, insights: m.insights, news: m.news, reviews: zh ? '评价' : 'Reviews' }
+  const labels = { overview: m.about, information: m.details, insights: m.insights, news: m.news, reviews: zh ? '评价' : 'Reviews' }
   const context = { profile, locale }
   const stores = priceMarkets(locale, useStoreRegion())
   const [sample, change] = useState<Country>()
@@ -165,6 +177,7 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
     query.addEventListener('change', update)
     return () => query.removeEventListener('change', update)
   }, [])
+  const sidebarChannels = !stacked || tab === 'news'
   const channels = profile.sources.length > 0 && <RestrictedActions value={restricted}>
     <DistributionChannels {...context} market={market} selection={choice} />
   </RestrictedActions>
@@ -187,14 +200,13 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
           {profileTabs.map(value => <Tabs.Tab key={value} value={value}>{labels[value]}</Tabs.Tab>)}
         </Tabs.List></div>
         <div className={styles.layout} data-overview={tab === 'overview' || undefined}>
-          {stacked && tab !== 'overview' && channels}
+          {!sidebarChannels && tab !== 'overview' && channels}
           <Tabs.Panel value={tab} className={styles.panel}>
             {restricted && tab !== 'information' && <RestrictedContent locale={locale} />}
-            {(tab === 'overview' || tab === 'media') && <>
-              {ordered && (ordered.items.length > 0 || tab === 'media' && ordered.next) && <GameMediaBrowser title={title} ordered={ordered} locale={locale} complete={tab === 'media'} loadPage={loadMedia} />}
-              {stacked && tab === 'overview' && channels}
-              {tab === 'overview' ? <ProfileIntroduction value={profile.published_details} locale={locale} />
-                : !restricted && !ordered?.items.length && !ordered?.next && <EmptyState title={zh ? '暂无已发布媒体' : 'No published media'} heading="p" />}
+            {tab === 'overview' && <>
+              {ordered && (ordered.items.length > 0 || ordered.next) && <GameMediaBrowser key={id + locale} title={title} ordered={ordered} locale={locale} loadPage={loadMedia} />}
+              {stacked && channels}
+              <ProfileIntroduction value={profile.published_details} locale={locale} />
             </>}
             {tab === 'information' && <GameInformation profile={profile} locale={locale} />}
             {!restricted && tab === 'insights' && (steam.length
@@ -202,10 +214,10 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
                 sample={insightSample} cache={insightsCache.current} />
               : <p className={styles.muted}>{m.noSteam}</p>)}
             {reviews.panel}
-            {!restricted && tab === 'news' && <News profile={profile} page={page} articleID={articleID} />}
+            {!restricted && tab === 'news' && <News key={id + locale} profile={profile} page={page} articleID={articleID} />}
           </Tabs.Panel>
           <RestrictedActions value={restricted}>
-            <ProfileSidebar {...context} ads={ads} stacked={stacked}>{!stacked && channels}</ProfileSidebar>
+            <ProfileSidebar {...context} ads={ads} stacked={stacked}>{sidebarChannels && channels}</ProfileSidebar>
           </RestrictedActions>
         </div>
       </Tabs.Root>

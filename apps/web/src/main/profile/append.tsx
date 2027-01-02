@@ -47,16 +47,19 @@ export function LoadMore({
   state,
   more,
   limited,
+  automatic,
 }: {
   root?: RefObject<HTMLDivElement | null>
   next: () => void
   state: 'idle' | 'busy' | 'failed'
   more: boolean
   limited?: boolean
+  automatic?: boolean
 }) {
   const { t } = useCommunity()
   const sentinel = useRef<HTMLDivElement>(null)
   const load = useEffectEvent(next)
+  const autoOnly = automatic && (typeof window === 'undefined' || window.IntersectionObserver)
   useEffect(() => {
     if (
       (root && !root.current) ||
@@ -85,7 +88,7 @@ export function LoadMore({
         </span>
       ) : state === 'busy' ? (
         <LoadingRegion label={t('加载中', 'Loading')} />
-      ) : (
+      ) : autoOnly && state === 'idle' ? null : (
         <>
           {state === 'failed' && <span>{t('加载失败', 'Could not load more')}</span>}
           <Button variant="ghost" size="compact" onClick={next}>

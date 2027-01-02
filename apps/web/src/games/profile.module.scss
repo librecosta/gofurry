@@ -58,7 +58,7 @@
 }
 .distribution { min-inline-size: 0; }
 
-.profile :is(.stores, .tagLinks, .related, .languageTags, .identityDetails ul, .thumbs, .publishedCards, .news) {
+.profile :is(.stores, .tagLinks, .related, .languageTags, .identityDetails ul, .thumbs, .news) {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -133,10 +133,18 @@
 .languageTags { color: var(--text-secondary); }
 .panel [data-supported='true'] { color: var(--success-text); font-weight: var(--type-ui-weight-emphasis); }
 .panel [data-supported='false'] { color: var(--text-secondary); }
+.railHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  margin-block-end: var(--space-12);
+  > header { margin: 0 auto 0 0; }
+  > span { font-size: var(--type-metadata-size); color: var(--text-secondary); }
+}
 .requirements {
   display: grid;
   gap: var(--space-12) var(--page-column-gap);
-  margin-block-start: var(--space-12);
   > section { min-inline-size: 0; }
   h3 { margin: 0 0 var(--space-8); font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans); }
 }
@@ -212,7 +220,7 @@
 .officialArticle { display: grid; gap: var(--space-8); margin-block-end: var(--space-16); }
 .officialArticle h3 { margin: 0; }
 .muted { color: var(--text-secondary); }
-.profile .news { margin-block-end: var(--space-12); }
+.news li:first-child { padding-block-start: 0; border-block-start: 0; }
 .news li {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -238,9 +246,14 @@
   }
 }
 
-.mediaBrowser, .mediaCollection { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); min-inline-size: 0; }
-.mediaBrowser { --media-matte: #111315; }
-.mediaCollection { border-block-start: 1px solid var(--divider); padding-block-start: var(--space-8); }
+.mediaBrowser {
+  --media-matte: #111315;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  container-type: inline-size;
+  background: var(--media-matte);
+}
 .viewer {
   position: static;
   display: block;
@@ -308,7 +321,7 @@
   min-block-size: 0;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  border-radius: var(--radius-medium);
+  inline-size: 100%;
   background: var(--media-matte);
   color: white;
   touch-action: pan-y;
@@ -340,20 +353,20 @@
   pointer-events: none;
 }
 .stage .mediaFailed { align-self: center; }
-.expandMedia { position: absolute; inset-inline-end: var(--space-8); inset-block-end: var(--space-8); }
 .profile .thumbs {
   @include scrollbar.internal;
-  --thumb-width: 80px;
-  --thumb-height: 45px;
+  --thumb-width: max(88px, calc((100cqi - 10px) / 6));
+  --thumb-height: calc(var(--thumb-width) * 9 / 16);
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+  user-select: none;
   display: flex;
   align-items: start;
-  gap: var(--space-8);
+  gap: 2px;
   min-inline-size: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 3px 3px var(--space-4);
   li { flex: 0 0 var(--thumb-width); min-inline-size: 0; block-size: var(--thumb-height); }
-  @media (min-width: 680px) { --thumb-width: 144px; --thumb-height: 81px; }
   button {
     display: grid;
     place-items: center;
@@ -364,36 +377,31 @@
     min-block-size: 0;
     overflow: hidden;
     border: 0;
-    border-radius: var(--radius-small);
     padding: 0;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--media-matte);
+    color: white;
     cursor: pointer;
-    img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; }
-    &:hover { background: var(--surface-hover); }
-    &:active { background: var(--selected); }
-    &[aria-current='true']::after {
+    img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; pointer-events: none; }
+    &[data-logo] img { object-fit: contain; }
+    &:not([aria-current], :hover, :focus-visible) img { opacity: .8; }
+    &[aria-current]::after {
       content: '';
       position: absolute;
       inset: 0;
-      border: 2px solid var(--brand-ink);
-      border-radius: inherit;
+      border: 2px solid white;
+      box-shadow: inset 0 0 0 1px rgb(0 0 0 / .6);
       pointer-events: none;
     }
-    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+    &:focus-visible { outline: 2px solid var(--brand-orange); outline-offset: -4px; }
   }
 }
-.profile .thumbs button[data-logo], .publishedThumb[data-logo] {
+.profile .thumbs button[data-logo] {
   background: color-mix(in srgb, var(--media-matte), white 18%);
 }
 .profile .thumbs button[data-logo]:is(:hover, :active) {
   background: color-mix(in srgb, var(--media-matte), white 27%);
 }
-.mediaBrowser[data-preview] {
-  container-type: inline-size;
-  gap: 0;
-  background: var(--media-matte);
-  .stage { border-radius: 0; inline-size: 100%; }
+.mediaBrowser {
   .previous, .next {
     position: absolute;
     inset-block-start: 50%;
@@ -424,26 +432,6 @@
   }
   .previous { inset-inline-start: 0; }
   .next { inset-inline-end: 0; }
-  .thumbs {
-    --thumb-width: max(88px, calc((100cqi - 10px) / 6));
-    --thumb-height: calc(var(--thumb-width) * 9 / 16);
-    padding: 0;
-    gap: 2px;
-    scrollbar-width: none;
-    &::-webkit-scrollbar { display: none; }
-    user-select: none;
-    button {
-      border-radius: 0;
-      background: var(--media-matte);
-      color: white;
-      img { pointer-events: none; }
-      &:not([data-logo]) img { object-fit: cover; }
-      &:not([aria-current], :hover, :focus-visible) img { opacity: .8; }
-      &[aria-current]::after { border: 2px solid white; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .6); }
-      &:focus-visible { outline-offset: -4px; outline-color: var(--brand-orange); }
-    }
-  }
-  .playMark { inset: auto; padding: 5px; border-radius: 50%; background: rgb(0 0 0 / .6); }
 }
 .scrollControls {
   display: flex;
@@ -490,53 +478,11 @@
 }
 .playMark {
   position: absolute;
-  inset-block-end: var(--space-4);
-  inset-inline-end: var(--space-4);
-  padding: 3px;
-  background: rgb(17 19 21 / .82);
+  padding: 5px;
+  background: rgb(0 0 0 / .6);
   color: white;
-  border-radius: var(--radius-small);
+  border-radius: 50%;
   box-sizing: content-box;
-}
-.profile .publishedCards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
-  gap: var(--space-12);
-  align-items: start;
-  margin-block: var(--space-8);
-}
-.publishedCard {
-  display: grid;
-  gap: var(--space-4);
-  grid-template-columns: minmax(0, 1fr);
-  inline-size: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-small);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-  &:hover { color: var(--link); }
-  &:active { color: var(--brand-ink); }
-  &[aria-current='true'] .publishedThumb, &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-}
-.publishedThumb {
-  position: relative;
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 9;
-  border-radius: var(--radius-small);
-  background: var(--surface);
-  overflow: hidden;
-  img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; }
-}
-.mediaLabel {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--type-metadata-size);
 }
 .backdrop { position: fixed; z-index: var(--layer-modal-backdrop, 70); inset: 0; background: rgb(10 11 13 / .84); }
 .lightbox {

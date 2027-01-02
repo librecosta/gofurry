@@ -18,7 +18,7 @@ type Failure = 'videoNetwork' | 'videoDecode' | 'videoUnsupported' | 'videoManif
 type State = 'loading' | 'ready' | Failure | 'videoDash' | 'videoNoSource'
 
 export function PublishedMoviePlayer({ movie, label, locale, cinema }: {
-  movie: PublicGameMovie; label: string; locale: Locale; cinema?: Cinema
+  movie: PublicGameMovie; label: string; locale: Locale; cinema: Cinema
 }) {
   const hydrated = useHydrated()
   const video = useRef<HTMLVideoElement>(null)
@@ -114,10 +114,10 @@ export function PublishedMoviePlayer({ movie, label, locale, cinema }: {
 
   const failed = status !== 'ready' && status !== 'loading'
   return <div className={styles.movie}>
-    <video ref={video} aria-label={label} controls={!cinema} playsInline preload="metadata" crossOrigin={editorialMovieID(movie.movie_id) ? undefined : 'anonymous'}
+    <video ref={video} aria-label={label} playsInline preload="metadata" crossOrigin={editorialMovieID(movie.movie_id) ? undefined : 'anonymous'}
       poster={movie.thumbnail_url} hidden={failed} />
-    {cinema && !failed && hydrated && <MovieControls video={video} locale={locale} cinema={cinema} movie={movie} />}
-    {cinema && failed && hydrated && <ImageControls locale={locale} cinema={cinema} />}
+    {!failed && hydrated && <MovieControls video={video} locale={locale} cinema={cinema} movie={movie} />}
+    {failed && hydrated && <ImageControls locale={locale} cinema={cinema} />}
     {failed && movie.thumbnail_url && <img src={movie.thumbnail_url} alt={label}
       decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
     {status !== 'ready' && <p role="status" className={styles.movieStatus}>{m[status]}</p>}

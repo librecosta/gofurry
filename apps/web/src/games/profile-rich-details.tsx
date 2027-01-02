@@ -86,6 +86,7 @@ export function GameInformation({ profile, locale }: { profile: Profile; locale:
   }))
   const languages = (profile.supported_languages ?? []).filter(code => !coveredLanguages.has(canonicalSiteLanguage(code) ?? code))
   const steamTitle = (zh ? 'Steam 语言详情' : 'Steam language details') + ' (' + steamLanguages.length + ')'
+  const caption = steamTitle + (profile.steam_facts_app_id ? ' · Steam App ' + profile.steam_facts_app_id : '')
   const support = (value?: boolean) => {
     const label = value === undefined ? (zh ? '未知' : 'Unknown') : value ? (zh ? '支持' : 'Supported') : (zh ? '不支持' : 'Not supported')
     return <span role="img" aria-label={label} title={label} data-supported={value}>{value === undefined ? '?' : value ? '✓' : '—'}</span>
@@ -97,8 +98,11 @@ export function GameInformation({ profile, locale }: { profile: Profile; locale:
       {rich?.content_descriptors?.notes && <Prose width="available"><RichHTML html={rich.content_descriptors.notes} /></Prose>}
     </section>}
     {(languages.length > 0 || steamLanguages.length > 0) && <section>
-      <SectionHeader title={zh ? '支持语言' : 'Supported languages'} variant="compact" />
-      {steamLanguages.length > 0 && <Table size="compact" caption={steamTitle + (profile.steam_facts_app_id ? ' · Steam App ' + profile.steam_facts_app_id : '')} minInlineSize="17rem">
+      <div className={styles.railHeading}>
+        <SectionHeader title={zh ? '支持语言' : 'Supported languages'} variant="compact" />
+        {steamLanguages.length > 0 && <span aria-hidden="true">{caption}</span>}
+      </div>
+      {steamLanguages.length > 0 && <Table size="compact" caption={caption} hideCaption minInlineSize="17rem">
         <thead><tr><th scope="col">{zh ? '语言' : 'Language'}</th><th scope="col">{zh ? '界面' : 'Interface'}</th>
           <th scope="col">{zh ? '字幕' : 'Subtitles'}</th><th scope="col">{zh ? '完整音频' : 'Full audio'}</th></tr></thead>
         <tbody>{steamLanguages.map(item => <tr key={item.sort_order}><th scope="row">{item.code && canonicalSiteLanguage(item.code) ? siteLanguageName(item.code, locale) : item.steam_name}</th>
@@ -124,30 +128,30 @@ export function SystemRequirements({ sources, locale }: { sources: GameRequireme
   const [selected, setSelected] = useState(String(sources[0]?.app_id))
   const source = sources.find(item => String(item.app_id) === selected) ?? sources[0]
   if (!source) return null
-  return <section>
-    <div className={styles.railHeading}>
-      <SectionHeader title={zh ? '系统需求' : 'System requirements'} variant="compact" />
-      {sources.length > 1 && <SelectField label={zh ? '配置来源' : 'Requirements source'} size="compact" hideLabel
-        options={sources.map(item => ({ value: String(item.app_id), label: 'Steam App ' + item.app_id }))}
-        value={selected} onValueChange={value => { if (value) setSelected(value) }} />}
-    </div>
-    <SourceRequirements key={source.app_id} source={source} locale={locale} />
-  </section>
+  return <SourceRequirements key={source.app_id} source={source} locale={locale}>
+    {sources.length > 1 && <SelectField label={zh ? '配置来源' : 'Requirements source'} size="compact" hideLabel
+      options={sources.map(item => ({ value: String(item.app_id), label: 'Steam App ' + item.app_id }))}
+      value={selected} onValueChange={value => { if (value) setSelected(value) }} />}
+  </SourceRequirements>
 }
 
-function SourceRequirements({ source, locale }: { source: GameRequirements; locale: Locale }) {
+function SourceRequirements({ source, locale, children }: { source: GameRequirements; locale: Locale; children: ReactNode }) {
   const zh = locale === 'zh'
   const choices = requirementPlatforms.filter(item => source[item.value])
   const [platform, setPlatform] = useState<(typeof requirementPlatforms)[number]['value']>(choices[0]?.value ?? 'windows')
   const selected = source[platform]
   if (!selected) return null
-  return <>
-    {choices.length > 1 && <SegmentedControl label={zh ? '配置平台' : 'Requirements platform'} choices={choices} value={platform} onChange={setPlatform} />}
+  return <section>
+    <div className={styles.railHeading}>
+      <SectionHeader title={zh ? '系统需求' : 'System requirements'} variant="compact" />
+      {children}
+      {choices.length > 1 && <SegmentedControl label={zh ? '配置平台' : 'Requirements platform'} choices={choices} value={platform} onChange={setPlatform} />}
+    </div>
     <div className={styles.requirements} lang={source.locale === 'zh-cn' ? 'zh' : source.locale}>
       {selected.minimum && <Requirement html={selected.minimum} locale={locale} kind="minimum" />}
       {selected.recommended && <Requirement html={selected.recommended} locale={locale} kind="recommended" />}
     </div>
-  </>
+  </section>
 }
 
 function Requirement({ html, locale, kind }: { html: string; locale: Locale; kind: 'minimum' | 'recommended' }) {
