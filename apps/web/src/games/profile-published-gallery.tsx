@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useHydrated } from '@tanstack/react-router'
 import { Dialog } from '@base-ui/react/dialog'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
@@ -7,7 +7,6 @@ import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
-import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
 import { ArrowsOutIcon } from '@phosphor-icons/react/dist/ssr/ArrowsOut'
 import { Button, IconButton, Link } from '../main/ui/actions'
@@ -108,7 +107,8 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale, complete = 
   const stage = useRef<HTMLDivElement>(null)
   const viewer = useRef<HTMLDialogElement>(null)
   const [cinema, setCinema] = useState(false)
-  const returnFocus = useRef<HTMLElement>(null)
+  const [web, setWeb] = useState(false)
+  const restore = useRef<{ target: HTMLElement; top: number } | null>(null)
   const cinemaTitle = title + (locale === 'zh' ? ' · 宣传片和截图' : ' · Trailers and screenshots')
   const [open, setOpen] = useState(false)
   const [pages, setPages] = useState<PublicGameGallery[]>([])
@@ -134,22 +134,43 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale, complete = 
     { value: 'screenshots', label: m.screenshots }, { value: 'artwork', label: m.artwork },
   ] as const
 
-  function toggleCinema() {
+  useLayoutEffect(() => {
+    const gallery = strip.current?.parentElement
+    if (cinema && gallery) {
+      const target = gallery.clientHeight <= window.innerHeight ? gallery : stage.current
+      target?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    }
+  }, [cinema])
+
+  useLayoutEffect(() => {
+    // After changing media the opener may be gone. Wait for the strip to be visible again.
+    const saved = restore.current
+    if (web || !saved) return
+    restore.current = null
+    const target = saved.target.isConnected ? saved.target : strip.current?.querySelector<HTMLElement>('[aria-current]')
+    target?.focus({ preventScroll: true })
+    window.scrollTo({ top: saved.top, behavior: 'instant' })
+  }, [web])
+
+  function toggleWeb() {
     const dialog = viewer.current!
-    if (cinema) {
+    if (web) {
       dialog.close()
       dialog.open = true
-      const target = returnFocus.current
-      const active = strip.current?.querySelector<HTMLElement>('[aria-current]')
-      if (target?.isConnected) target.focus({ preventScroll: true })
-      else active?.focus({ preventScroll: true })
     } else {
-      returnFocus.current = document.activeElement as HTMLElement
-      // Promote the current stage to the top layer without remounting the video.
+      // Move the existing player to the top layer without replacing the video.
+      const target = document.activeElement as HTMLElement
+      restore.current = { target, top: window.scrollY }
       dialog.open = false
       dialog.showModal()
+      target.focus({ preventScroll: true })
     }
-    setCinema(!cinema)
+    setWeb(!web)
+  }
+
+  function toggleCinema() {
+    if (web) toggleWeb()
+    setCinema(web || !cinema)
   }
 
   async function loadMore() {
@@ -190,20 +211,17 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale, complete = 
     step(delta, gallery, event.currentTarget === strip.current)
   }
 
-  const modes = { stage, active: cinema, toggle: toggleCinema }
+  const modes = { stage, active: cinema, toggle: toggleCinema, web, toggleWeb }
   if (!selected) return complete && more ? <Button type="button" variant="secondary" disabled={loading}
     onClick={() => void loadMore()}>{loading ? m.loading : failed ? m.retry : m.more}</Button> : null
   return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <section aria-label={m.media} className={styles.mediaBrowser} data-game-media data-preview={!complete || undefined} data-cinema={cinema || undefined}>
-      <dialog ref={viewer} open role={cinema ? 'dialog' : 'presentation'} className={styles.viewer}
-        aria-label={cinema ? cinemaTitle : undefined} onCancel={event => { event.preventDefault(); toggleCinema() }}
+    <section aria-label={m.media} className={styles.mediaBrowser} data-game-media data-preview={!complete || undefined} data-cinema={cinema || undefined} data-web={web || undefined}>
+      <dialog ref={viewer} open role={web ? 'dialog' : 'presentation'} className={styles.viewer}
+        aria-label={web ? cinemaTitle : undefined} onCancel={event => { event.preventDefault(); toggleWeb() }}
         onKeyDown={event => {
-          if ((cinema || document.fullscreenElement === stage.current) && !(event.target as Element).closest('input,select,[role=menu]')) arrows(event)
+          if (event.key === 'Escape' && cinema && !web && !document.fullscreenElement) toggleCinema()
+          if ((cinema || web || document.fullscreenElement === stage.current) && !(event.target as Element).closest('input,select,[role=menu]')) arrows(event)
         }}>
-        {interactivePreview && <div className={styles.cinemaHeader}>
-          <span>{cinemaTitle}</span>
-          <button type="button" aria-label={m.close} onClick={toggleCinema}><XIcon weight="bold" /></button>
-        </div>}
         <div ref={stage} className={styles.stage} onPointerDown={event => {
           finger.current = event.pointerType === 'touch' && !selected.movie && !(event.target as Element).closest('button')
             ? { x: event.clientX, y: event.clientY } : null
@@ -218,7 +236,7 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale, complete = 
             {m.watch} {selected.label}</Link>
             : selected.movie ? <PublishedMoviePlayer key={selected.id} movie={selected.movie} label={selected.label} locale={locale} cinema={complete ? undefined : modes} />
             : <Picture key={selected.id} item={selected} fallback={m.mediaFailed} loading={interactivePreview ? m.loading : undefined} full />}
-          {!selected.movie && interactivePreview && <ImageControls locale={locale} cinema={modes} fallback={() => {
+          {(!selected.movie || selected.movie.watch_url) && interactivePreview && <ImageControls locale={locale} cinema={modes} fallback={selected.movie || web ? undefined : () => {
             opener.current = document.activeElement as HTMLElement
             setOpen(true)
           }} />}
@@ -229,7 +247,6 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale, complete = 
             <button type="button" className={styles.next} aria-label={m.next} onClick={() => step(1)}><CaretRightIcon weight="bold" /></button>
           </>}
         </div>
-        {cinema && <div className={styles.cinemaCount} aria-live="polite">{index + 1} / {items.length}</div>}
       </dialog>
       <ul id={stripID} aria-label={m.media} ref={strip} className={styles.thumbs} onKeyDown={event => arrows(event)}>
         {items.map((item, position) => <li key={item.id + '/' + position}>
@@ -240,7 +257,7 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale, complete = 
           </button>
         </li>)}
       </ul>
-      {interactivePreview && items.length > 1 && <ThumbnailScroll step={step} rail={strip} id={stripID} locale={locale} />}
+      {interactivePreview && <ThumbnailScroll single={items.length === 1} step={step} rail={strip} id={stripID} locale={locale} />}
       {complete && <section className={styles.mediaCollection}>
         <Tabs.Root value={category} onValueChange={setCategory}>
           <Tabs.List aria-label={m.media}>

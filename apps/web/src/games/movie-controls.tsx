@@ -7,6 +7,8 @@ import { ArrowsOutIcon } from '@phosphor-icons/react/dist/ssr/ArrowsOut'
 import { ArrowsInIcon } from '@phosphor-icons/react/dist/ssr/ArrowsIn'
 import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { GearSixIcon } from '@phosphor-icons/react/dist/ssr/GearSix'
+import { CornersOutIcon } from '@phosphor-icons/react/dist/ssr/CornersOut'
+import { CornersInIcon } from '@phosphor-icons/react/dist/ssr/CornersIn'
 import { RectangleIcon } from '@phosphor-icons/react/dist/ssr/Rectangle'
 import { SeekFrame } from './seek-frame'
 import type { PublicGameMovie } from './profile-data'
@@ -21,13 +23,19 @@ function clock(seconds: number) {
 const labels = {
   en: { play: 'Play', pause: 'Pause', mute: 'Mute', unmute: 'Unmute', volume: 'Volume', seek: 'Video position',
     speed: 'Playback speed', theater: 'Enter theater mode', leave: 'Exit theater mode',
+    web: 'Enter web fullscreen', leaveWeb: 'Exit web fullscreen',
     enter: 'Enter fullscreen', exit: 'Exit fullscreen', failed: 'Playback was interrupted. Try again.' },
   zh: { play: '播放', pause: '暂停', mute: '静音', unmute: '取消静音', volume: '音量', seek: '视频播放进度',
     speed: '播放速度', theater: '进入影院模式', leave: '退出影院模式',
+    web: '进入网页全屏', leaveWeb: '退出网页全屏',
     enter: '进入全屏', exit: '退出全屏', failed: '播放中断，请重试。' },
 }
 
-export type Cinema = { active: boolean; toggle: () => void; stage: RefObject<HTMLDivElement | null> }
+export type Cinema = {
+  stage: RefObject<HTMLDivElement | null>
+  active: boolean; toggle: () => void
+  web: boolean; toggleWeb: () => void
+}
 
 function ModeButtons({ locale, cinema, video, fallback }: {
   locale: Locale; cinema?: Cinema; video?: RefObject<HTMLVideoElement | null>; fallback?: () => void
@@ -53,11 +61,29 @@ function ModeButtons({ locale, cinema, video, fallback }: {
     } catch { setFailed(true) }
   }
 
+  async function switchMode(mode: 'theater' | 'web') {
+    if (!cinema) return
+    if (document.fullscreenElement) {
+      try { await document.exitFullscreen() } catch { setFailed(true); return }
+      if (mode === 'web' ? cinema.web : cinema.active && !cinema.web) return
+    }
+    if (mode === 'web') cinema.toggleWeb()
+    else cinema.toggle()
+  }
+
+  const theater = cinema?.active && !cinema.web && !fullscreen
+  const web = cinema?.web && !fullscreen
   return <>
-    {cinema && !fullscreen && <button type="button" aria-label={cinema.active ? m.leave : m.theater}
-      aria-pressed={cinema.active} onClick={cinema.toggle}>
-      <RectangleIcon weight="bold" />
-    </button>}
+    {cinema && <>
+      <button type="button" aria-label={theater ? m.leave : m.theater}
+        aria-pressed={theater} onClick={() => void switchMode('theater')}>
+        <RectangleIcon weight="bold" />
+      </button>
+      <button type="button" aria-label={web ? m.leaveWeb : m.web}
+        aria-pressed={web} onClick={() => void switchMode('web')}>
+        {web ? <CornersInIcon weight="bold" /> : <CornersOutIcon weight="bold" />}
+      </button>
+    </>}
     {(document.fullscreenEnabled || fallback || (video && 'webkitEnterFullscreen' in HTMLVideoElement.prototype)) &&
       <button type="button" aria-label={fullscreen ? m.exit : m.enter} onClick={expand}>
         {fullscreen ? <ArrowsInIcon /> : <ArrowsOutIcon />}
@@ -67,7 +93,7 @@ function ModeButtons({ locale, cinema, video, fallback }: {
 }
 
 export function ImageControls({ locale, cinema, fallback }: {
-  locale: Locale; cinema: Cinema; fallback: () => void
+  locale: Locale; cinema: Cinema; fallback?: () => void
 }) {
   return <div className={styles.controls} data-picture>
     <div className={styles.bar}>

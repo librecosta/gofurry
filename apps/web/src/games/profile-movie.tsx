@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useHydrated } from '@tanstack/react-router'
-import { MovieControls, type Cinema } from './movie-controls'
+import { ImageControls, MovieControls, type Cinema } from './movie-controls'
 import type { Locale } from '../locale-path'
 import { profileCopy } from './profile-copy'
 import type { PublicGameMovie, SteamMovieSources } from './profile-data'
@@ -117,6 +117,7 @@ export function PublishedMoviePlayer({ movie, label, locale, cinema }: {
     <video ref={video} aria-label={label} controls={!cinema} playsInline preload="metadata" crossOrigin={editorialMovieID(movie.movie_id) ? undefined : 'anonymous'}
       poster={movie.thumbnail_url} hidden={failed} />
     {cinema && !failed && hydrated && <MovieControls video={video} locale={locale} cinema={cinema} movie={movie} />}
+    {cinema && failed && hydrated && <ImageControls locale={locale} cinema={cinema} />}
     {failed && movie.thumbnail_url && <img src={movie.thumbnail_url} alt={label}
       decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
     {status !== 'ready' && <p role="status" className={styles.movieStatus}>{m[status]}</p>}

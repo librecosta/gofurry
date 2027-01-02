@@ -13,8 +13,8 @@ export function revealItem(rail: HTMLElement, target: Element | null, behavior: 
   if (left) rail.scrollBy({ left, behavior })
 }
 
-export function ThumbnailScroll({ rail, locale, id, step }: {
-  rail: RefObject<HTMLUListElement | null>; locale: Locale; id: string; step: (delta: number) => void
+export function ThumbnailScroll({ rail, locale, id, step, single }: {
+  rail: RefObject<HTMLUListElement | null>; locale: Locale; id: string; single: boolean; step: (delta: number) => void
 }) {
   const grab = useRef(0)
   const track = useRef<HTMLDivElement>(null)
@@ -36,7 +36,8 @@ export function ThumbnailScroll({ rail, locale, id, step }: {
     const options = { signal: controller.signal }
     const travel = () => el.scrollWidth - el.clientWidth
     function measure() {
-      bar.parentElement!.hidden = travel() <= 0
+      bar.setAttribute('aria-disabled', String(travel() <= 0))
+      bar.tabIndex = travel() > 0 ? 0 : -1
       bar.style.setProperty('--size', 100 * el.clientWidth / (el.scrollWidth || 1) + '%')
       revealItem(el, el.querySelector('[aria-current]'))
       sync()
@@ -89,15 +90,16 @@ export function ThumbnailScroll({ rail, locale, id, step }: {
     sync()
   }
 
-  return <div className={styles.scrollControls} hidden>
-    <button type="button" aria-label={locale === 'zh' ? '上一项媒体' : 'Previous media'} onClick={() => step(-1)}>
+  return <div className={styles.scrollControls}>
+    <button type="button" disabled={single} aria-label={locale === 'zh' ? '上一项媒体' : 'Previous media'} onClick={() => step(-1)}>
       <CaretLeftIcon weight="bold" />
     </button>
-    <div ref={track} className={styles.scrollTrack} role="scrollbar" tabIndex={0}
+    <div ref={track} className={styles.scrollTrack} role="scrollbar"
       aria-controls={id} aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={100}
       aria-valuenow={0} aria-label={locale === 'zh' ? '滚动媒体缩略图' : 'Scroll media thumbnails'}
       onKeyDown={event => {
         const el = rail.current!
+        if (el.scrollWidth <= el.clientWidth) return
         const positions: Record<string, number> = {
           Home: 0, End: el.scrollWidth, ArrowLeft: el.scrollLeft - 48, ArrowRight: el.scrollLeft + 48,
           PageUp: el.scrollLeft - el.clientWidth, PageDown: el.scrollLeft + el.clientWidth,
@@ -107,7 +109,7 @@ export function ThumbnailScroll({ rail, locale, id, step }: {
         el.scrollLeft = positions[event.key]
       }}
       onPointerDown={event => {
-        if (event.button || !event.isPrimary) return
+        if (event.button || !event.isPrimary || event.currentTarget.getAttribute('aria-disabled') === 'true') return
         const bar = event.currentTarget.firstElementChild!.getBoundingClientRect()
         grab.current = event.target === event.currentTarget ? bar.width / 2 : event.clientX - bar.left
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -117,7 +119,7 @@ export function ThumbnailScroll({ rail, locale, id, step }: {
     >
       <div />
     </div>
-    <button type="button" aria-label={locale === 'zh' ? '下一项媒体' : 'Next media'} onClick={() => step(1)}>
+    <button type="button" disabled={single} aria-label={locale === 'zh' ? '下一项媒体' : 'Next media'} onClick={() => step(1)}>
       <CaretRightIcon weight="bold" />
     </button>
   </div>

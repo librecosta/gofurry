@@ -51,6 +51,9 @@
     position: relative;
     &::after {
       content: attr(aria-label);
+      width: max-content;
+      right: 0;
+      z-index: 2;
       position: absolute;
       inset-block-end: calc(100% + 18px);
       padding: 6px 9px;
@@ -71,9 +74,10 @@
       transition: opacity timing.$hint-fade linear timing.$hint-wait;
     }
   }
-  > button:first-of-type:not(:only-of-type)::after { left: 0; }
-  > button:last-of-type::after { right: 0; }
-  > button[aria-pressed]::after { left: auto; right: -24px; }
+  // Anchor hints toward the interior, including the image-only bar.
+  .seek + button::after { left: 0; right: auto; }
+  .volume button::after { left: -20px; right: auto; }
+  > button[aria-pressed]:has(+ button)::after { right: -24px; }
   input {
     accent-color: var(--brand-orange);
     cursor: pointer;
@@ -206,4 +210,12 @@
 @container (width < 400px) {
   .bar { padding-inline: var(--space-4); font-size: var(--type-caption-size); }
   .controls button { min-inline-size: 30px; }
+}
+.bar:has([aria-pressed]) .volume input { width: clamp(28px, 100cqi - 302px, 88px); }
+@container (width < 340px) {
+  .bar:has([aria-pressed]) .volume {
+    position: relative;
+    input { position: absolute; left: 100%; width: 68px; }
+    &:is(:hover, :focus-within) + .clock { visibility: hidden; }
+  }
 }
