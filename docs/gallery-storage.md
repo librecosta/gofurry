@@ -197,19 +197,19 @@ Use the account session and origin checks on `POST /api/v1/gallery/albums` and `
 
 The storage policy view also controls active or paused nonexpired links, photos per link and private albums. Free allows 50 / 100 / 20, Go 200 / 500 / 50, Plus 500 / 1,000 / 200 and Pro 2,000 / 2,000 / 500. Existing links survive a downgrade. Owners can pause, revoke or restrict a link to viewing without disclosing optional fields. Recheck limits before resuming or extending. Link actions include `list/create/items/confirm/edit/restrict/pause/resume/revoke/rotate/forget`. Supply the version with every command targeting a link. Rotation replaces the address and invalidates password proofs.
 
-Fixed selections reference pinned content. Folder snapshots retain paths relative to the selected root. Dynamic membership reconciles at authorized reads and owner inspection, prioritizing existing members within the current limit. The management list reflects the last reconciliation. Album links default to sync. No sync overrides the block on replacement, trash or pending removal. Reconfirm a blocked photo with its current content version, item alias and classification. New unclassified photos require confirmation. The highest rating gates the entire link. Deleting an album or trashing a shared folder revokes the corresponding link. Account closure blocks visitor reads.
+Fixed selections reference pinned content. Folder snapshots retain paths relative to the selected root. Dynamic membership reconciles at authorized reads and owner inspection, prioritizing existing members within the current limit. The management list reflects the last reconciliation. Album links default to sync. No sync overrides the block on replacement, trash or pending removal. Reconfirm a blocked photo with its current content version and item alias. Deleting an album or trashing a shared folder revokes the corresponding link. Account closure blocks visitor reads.
 
 ### Link history
 
 Permanent revocation stops access immediately. Membership, the address and sensitive settings are removed after 30 days. Ordinary history expires 180 days from revocation. Legacy revocations without a trustworthy timestamp start both periods at their first maintenance classification.
 
-Natural expiry stops access at `expires`. For 90 days the owner can extend the link with `edit` after account, quota, scope, rating and restriction checks. A paused link stays paused. The list returns `recover_until` for eligible links. The server enforces this deadline even if maintenance is offline. At 90 days only a summary remains, and at 180 days ordinary history ends. Permanent links have no idle timeout.
+Natural expiry stops access at `expires`. For 90 days the owner can extend the link with `edit` after account, quota, scope and restriction checks. A paused link stays paused. The list returns `recover_until` for eligible links. The server enforces this deadline even if maintenance is offline. At 90 days only a summary remains, and at 180 days ordinary history ends. Permanent links have no idle timeout.
 
 After confirmation, `forget` hides an expired or revoked link immediately, irrevocably surrenders recovery and schedules early removal. It leaves photos, albums, other links, reports, appeals and independent governance decisions intact. A reported link keeps a non-public case reference. Members drain in batches before deleting a parent. Ordinary dynamic departures age out after 30 days and get new aliases on re-entry. Blocked members retain their confirmation requirement.
 
 ### Visitor delivery and independent copies
 
-Keep `/s/{slug}` out of request logs, indexing and shared caches. The browser posts to `/shared-access`. Web sends its server read credential, trusted visitor and confirmed content mode to `POST /api/v1/shared`. Passwords use bcrypt. A 30-minute proof binds the address and policy revision. A visit counts a successful page opening. Download requests count explicit file-grant requests, including loading a full animation, without claiming completed transfers. No visitor identity appears in the owner statistics.
+Keep `/s/{slug}` out of request logs, indexing and shared caches. The browser posts to `/shared-access`. Web sends its server read credential and trusted visitor to `POST /api/v1/shared`. Passwords use bcrypt. A 30-minute proof binds the address and policy revision. A visit counts a successful page opening. Download requests count explicit file-grant requests, including loading a full animation, without claiming completed transfers. No visitor identity appears in the owner statistics.
 
 Visit and download counts and the last visit time are display-only. The API combines increments in Valkey and normally flushes them every 30 seconds. An outage may lose unflushed statistics. Access, limits and moderation remain independent. A concurrent source change can require a retry before the API issues new grants.
 
@@ -227,19 +227,16 @@ paths from sitemaps, IndexNow, search, analytics and public cache keys.
 Keep `noindex`, `no-referrer` and `private, no-store` through the proxy.
 Login returns through `/s/return` with the address held in tab storage.
 
-A private upload needs no classification. A shared selection requires an
-explicit declaration. A group NSFW declaration gates the link without
-classifying every member as adult. A single-image declaration or explicit
-member confirmation records a rating on the pinned content. A stricter
-link declaration always applies. Preserve historical ratings. A platform
-correction can override the image rating in either direction. Effective
-access uses the strictest visible member and link rating with Main's
-existing confirmation. Replacement and trash block the old membership.
-New unrated dynamic members wait for confirmation.
+Private links are independent of Main content preferences. Dynamic links
+admit new members within scope and quota. Replacement, trash and pending
+removal still block old memberships. Previously blocked rows lack a reason
+and require confirmation even if the current version matches the pin.
+Retired rating decisions remain in staff history and no longer determine
+access or generate notifications.
 
 `share_decisions` records an actor, reason, public explanation, report
 and affected object. Restore by decision ID. Link restrictions survive
-address rotation attempts. Content restrictions and corrections match
+address rotation attempts. Content restrictions match
 owner plus original SHA-256, including identical reuploads by that account.
 Changed bytes and other owners are outside that match. There is no
 perceptual matching. Restricted members leave the visitor count, cover,
@@ -250,16 +247,14 @@ storage. Owner pause, withdrawal, expiration and lifecycle checks remain
 independent. A deadline stops enforcement even before the next sweep.
 
 Check both the link and current member on acquisition and import settlement.
-The Worker copies the confirmed mode bit from the encrypted grant into the
-import receipt. An older receipt without the bit cannot authorize adult
-content. The 90-second media grant ceiling still applies. Ticket history
+Refresh expired or obsolete grants before retrying a save. The 90-second media grant ceiling still applies. Ticket history
 outlives removal of the source. No report foreign key prevents gallery
 deletion. Final account cleanup removes the owner's links, detaches
 tickets and leaves scoped identifiers in the operational record. A new
 product account cannot inherit the old identity.
 
 Before rollout, back up and quiesce writers. Apply
-[the forward migration](../services/api/migrations/202612310003_share_governance.sql)
+[the forward migration](../services/api/migrations/202701030001_private_share_access.sql)
 and refresh runtime grants. Ship the compatible Worker and API together
 before opening traffic, then the clients and Admin Gateway. Review severe
 incident handling, retention of identifiers and evidence, removal policy

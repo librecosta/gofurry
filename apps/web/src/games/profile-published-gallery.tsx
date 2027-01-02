@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useMediaDialog } from '../main/ui/use-media-dialog'
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useHydrated } from '@tanstack/react-router'
 import { Dialog } from '@base-ui/react/dialog'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
@@ -104,10 +105,6 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale }: {
   const hydrated = useHydrated()
   const [selectedID, setSelectedID] = useState<string>()
   const stage = useRef<HTMLDivElement>(null)
-  const viewer = useRef<HTMLDialogElement>(null)
-  const [cinema, setCinema] = useState(false)
-  const [web, setWeb] = useState(false)
-  const restore = useRef<{ target: HTMLElement; top: number } | null>(null)
   const cinemaTitle = title + (locale === 'zh' ? ' · 宣传片和截图' : ' · Trailers and screenshots')
   const [open, setOpen] = useState(false)
   const [pages, setPages] = useState<PublicGameGallery[]>([])
@@ -126,41 +123,7 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale }: {
   const index = Math.max(0, items.findIndex(item => item.id === selectedID))
   const photos = items.flatMap((item, position) => item.movie ? [] : [position])
   const selected = items[index]
-  const modal = cinema || web
-  useLayoutEffect(() => {
-    // After changing media the opener may be gone. Wait for the strip to be visible again.
-    const saved = restore.current
-    if (modal || !saved) return
-    restore.current = null
-    const target = saved.target.isConnected ? saved.target : strip.current?.querySelector<HTMLElement>('[aria-current]')
-    target?.focus({ preventScroll: true })
-    window.scrollTo({ top: saved.top, behavior: 'instant' })
-  }, [modal])
-
-  function showViewer(theater: boolean, fullscreen: boolean) {
-    const dialog = viewer.current!
-    if (!theater && !fullscreen) {
-      dialog.close()
-      dialog.open = true
-    } else if (!modal) {
-      // Move the existing player to the top layer without replacing the video.
-      const target = document.activeElement as HTMLElement
-      restore.current = { target, top: window.scrollY }
-      dialog.open = false
-      dialog.showModal()
-      target.focus({ preventScroll: true })
-    }
-    setCinema(theater)
-    setWeb(fullscreen)
-  }
-
-  function toggleWeb() {
-    showViewer(cinema, !web)
-  }
-
-  function toggleCinema() {
-    showViewer(web || !cinema, false)
-  }
+  const { viewer, modal, cinema, web, toggleWeb, toggleCinema } = useMediaDialog(strip)
 
   // Fetch only the remaining published metadata. Thumbnails stay lazy and only the selected movie mounts.
   const fetchPage = useEffectEvent(loadPage)

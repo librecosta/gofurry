@@ -34,14 +34,14 @@ func TestShareGeneration(t *testing.T) {
 	root := a.call(t, "POST", folderPath, `{"name":"root"}`, 200, "").ID
 	child := a.call(t, "POST", folderPath, fmt.Sprintf(`{"name":"child","parent_id":%q}`, root), 200, "").ID
 	item := a.publish(t, "a", child)
-	link := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"folder","sync":true,"target":%q,"options":{"download":"preview","strip":true,"allow_save":true,"nsfw":false}}`, root), 200, "")
+	link := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"folder","sync":true,"target":%q,"options":{"download":"preview","strip":true,"allow_save":true}}`, root), 200, "")
 	id := uuid.MustParse(link.ID)
 	q := dbgen.New(a.pool)
 	u := shareReader(nil)
 	r := gallery.GuestRequest{Action: "visit", Slug: link.Slug}
 	check := func(n int) {
 		t.Helper()
-		out, err := u.Guest(ctx, q, r, false)
+		out, err := u.Guest(ctx, q, r)
 		if err != nil || out.(fiber.Map)["total"] != n {
 			t.Fatal("unexpected membership", n, err)
 		}
@@ -81,7 +81,7 @@ func TestShareGeneration(t *testing.T) {
 	}
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err = u.Guest(canceled, q, r, false); err == nil {
+	if _, err = u.Guest(canceled, q, r); err == nil {
 		t.Fatal("canceled read")
 	}
 	if err = tx.Rollback(ctx); err != nil {
@@ -91,7 +91,7 @@ func TestShareGeneration(t *testing.T) {
 	var group sync.WaitGroup
 	for range 12 {
 		group.Go(func() {
-			out, e := u.Guest(ctx, q, r, false)
+			out, e := u.Guest(ctx, q, r)
 			if e != nil || out.(fiber.Map)["total"] != 0 {
 				t.Error("departed image exposed", e)
 			}
@@ -145,10 +145,10 @@ func TestShareRecheck(t *testing.T) {
 	add()
 	u := shareReader(nil)
 	for _, change := range []string{
-		"phase='paused'", "phase='revoked'", "expires=now()", "password_hash='changed'", "download='view',allow_save=false", "allow_save=false", "remove", "rating", "close",
+		"phase='paused'", "phase='revoked'", "expires=now()", "password_hash='changed'", "download='view',allow_save=false", "allow_save=false", "remove", "close",
 	} {
 		t.Run(change, func(t *testing.T) {
-			link := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"album","sync":true,"target":%q,"options":{"download":"original","strip":false,"allow_save":true,"nsfw":false}}`, album), 200, "")
+			link := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"album","sync":true,"target":%q,"options":{"download":"original","strip":false,"allow_save":true}}`, album), 200, "")
 			id := uuid.MustParse(link.ID)
 			var alias uuid.UUID
 			if err := a.pool.QueryRow(ctx, "SELECT alias FROM share_items WHERE link=$1", id).Scan(&alias); err != nil {
@@ -161,24 +161,19 @@ func TestShareRecheck(t *testing.T) {
 				switch change {
 				case "remove":
 					a.execStorage(t, "DELETE FROM album_members WHERE owner=$1 AND album=$2", uuid.MustParse(album))
-				case "rating":
-					a.execStorage(t, "UPDATE gallery_ratings SET nsfw=true WHERE content IN (SELECT content_id FROM gallery_images WHERE user_id=$1)")
 				case "close":
 					a.execStorage(t, "UPDATE account_lifecycle SET close_at=now() WHERE id=$1")
 				default:
 					a.execStorage(t, "UPDATE gallery_shares SET version=version+1,"+change+" WHERE owner=$1 AND id=$2", id)
 				}
 			}})
-			out, err := u.Guest(ctx, q, r, false)
+			out, err := u.Guest(ctx, q, r)
 			if err != nil || !changed || out.(fiber.Map)["items"] != nil {
 				t.Fatal("stale grant", err)
 			}
-			if change == "rating" {
-				a.execStorage(t, "UPDATE gallery_ratings SET nsfw=false WHERE content IN (SELECT content_id FROM gallery_images WHERE user_id=$1)")
-			}
 			if change == "remove" {
 				var valid bool
-				if err = a.pool.QueryRow(ctx, "SELECT share_import_valid($1,$2,$3,$4,false)", id, link.Version, alias, uuid.MustParse(i.Content)).Scan(&valid); err != nil || valid {
+				if err = a.pool.QueryRow(ctx, "SELECT share_import_valid($1,$2,$3,$4)", id, link.Version, alias, uuid.MustParse(i.Content)).Scan(&valid); err != nil || valid {
 					t.Fatal("stale import accepted", err)
 				}
 				add()
@@ -218,7 +213,7 @@ func TestShareStatsRecovery(t *testing.T) {
 	u, v := shareReader(cache), shareReader(cache)
 	i := a.publish(t, "a", "")
 	create := func() intentResult {
-		return a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],"options":{"download":"preview","strip":true,"nsfw":false}}`, i.Image), 200, "")
+		return a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],"options":{"download":"preview","strip":true}}`, i.Image), 200, "")
 	}
 	link, other := create(), create()
 	id := uuid.MustParse(link.ID)
@@ -232,7 +227,7 @@ func TestShareStatsRecovery(t *testing.T) {
 		if action == "download" || action == "preview" {
 			r.Asset = &alias
 		}
-		out, e := reader.Guest(ctx, q, r, false)
+		out, e := reader.Guest(ctx, q, r)
 		if e != nil || out.(fiber.Map)["total"] != 1 {
 			t.Error("visit", e)
 		}
@@ -311,13 +306,12 @@ func TestShareOrderAndLimit(t *testing.T) {
 		a.call(t, "POST", "/albums", fmt.Sprintf(`{"action":"add","id":%q,"images":[%q]}`, album, image), 200, "")
 	}
 	add(first.Image)
-	link := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"album","target":%q,"sync":true,"options":{"download":"view","strip":true,"nsfw":false}}`, album), 200, "")
+	link := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"album","target":%q,"sync":true,"options":{"download":"view","strip":true}}`, album), 200, "")
 	add(second.Image)
 	id := uuid.MustParse(link.ID)
 	// Simulate a temporarily reduced allowance. The earlier member wins
 	// even if the new addition sorts first.
 	a.execStorage(t, "UPDATE album_members SET rank=0 WHERE owner=$1 AND image=$2", uuid.MustParse(second.Image))
-	a.execStorage(t, "INSERT INTO gallery_ratings SELECT content_id,false FROM gallery_images WHERE user_id=$1 ON CONFLICT DO NOTHING")
 	var overflow bool
 	if err := a.pool.QueryRow(ctx, "SELECT share_sync(s,1,false) FROM gallery_shares s WHERE id=$1 FOR UPDATE", id).Scan(&overflow); err != nil || !overflow {
 		t.Fatal("overflow", err)
@@ -329,7 +323,7 @@ func TestShareOrderAndLimit(t *testing.T) {
 	u := shareReader(nil)
 	read := func(pos int) {
 		t.Helper()
-		out, err := u.Guest(ctx, dbgen.New(a.pool), gallery.GuestRequest{Action: "page", Slug: link.Slug}, false)
+		out, err := u.Guest(ctx, dbgen.New(a.pool), gallery.GuestRequest{Action: "page", Slug: link.Slug})
 		if err != nil {
 			t.Fatal(err)
 		}

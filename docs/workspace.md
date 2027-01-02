@@ -103,11 +103,10 @@ Use `/workspace/shares/` to inspect links, confirm changed content and adjust gr
 
 Use the member confirmation controls in
 [Shares](../apps/workspace/src/features/collections/Shares.tsx) after
-replacement or an unrated dynamic addition. Inspect a restriction or
-rating label to open [Decisions](../apps/workspace/src/features/collections/Decisions.tsx).
+replacement or restoration. Inspect a restriction to open [Decisions](../apps/workspace/src/features/collections/Decisions.tsx).
 Account notices appear above the list. Each notice contains the scope,
 public reason, dates and the owner's appeal reference. Submit from this
 dialog and continue in My tickets. The visitor's
 [report dialog](../apps/web/src/main/shared/ReportDialog.tsx) receives
-a link or item envelope. It never needs an account ID or a private
+a single link envelope after access succeeds. It never needs an account ID or a private
 resource URL. See [ticket limits](accounts.md#link-reports-and-appeals).

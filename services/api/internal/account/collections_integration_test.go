@@ -42,34 +42,33 @@ func TestAlbumShare(t *testing.T) {
 		t.Fatal("cursor")
 	}
 	a.space(t, 2e9, 2400, 0)
-	create := fmt.Sprintf(`{"action":"create","kind":"album","target":%q,"sync":true,"options":{"download":"preview","strip":true,"allow_save":true,"nsfw":true},"password":"four"}`, album)
+	create := fmt.Sprintf(`{"action":"create","kind":"album","target":%q,"sync":true,"options":{"download":"preview","strip":true,"allow_save":true},"password":"four"}`, album)
 	link := a.call(t, "POST", "/shares", create, 200, "")
 	a.call(t, "POST", "/shares", `{"action":"list"}`, 200, "")
 	u := gallery.NewUploader(&platform.GalleryConfig{Environment: "development", SigningKey: strings.Repeat("A", 43)})
 	u.ShareDelivery(nil, "")
 	q := dbgen.New(a.pool)
 	r := gallery.GuestRequest{Action: "visit", Slug: link.Slug}
-	check := func(gate string, adult bool, count int) {
+	check := func(gate string, count int) {
 		t.Helper()
-		res, e := u.Guest(t.Context(), q, r, adult)
+		res, e := u.Guest(t.Context(), q, r)
 		if e != nil {
 			t.Fatal(e)
 		}
 		val := fmt.Sprint(res)
 		if gate != "" {
-			if !strings.Contains(val, "gate:"+gate) || strings.Contains(val, "items:") {
+			if !strings.Contains(val, "gate:"+gate) || strings.Contains(val, "items:") || strings.Contains(val, "report:") {
 				t.Fatal("access gate", val)
 			}
 		} else if !strings.Contains(val, fmt.Sprintf("total:%d", count)) || strings.Contains(val, first.Image) || strings.Contains(val, a.id.String()) || strings.Contains(val, "example.org") {
 			t.Fatal("scope or private data", val)
 		}
 	}
-	check("password", true, 0)
+	check("password", 0)
 	r.Password = "bad"
-	check("wrong", true, 0)
+	check("wrong", 0)
 	r.Password = "four"
-	check("adult", false, 0)
-	check("", true, 2)
+	check("", 2)
 	assertShared := func(want bool) {
 		t.Helper()
 		images := a.call(t, "GET", "/images?limit=2", "", 200, "").Images
@@ -115,13 +114,13 @@ func TestAlbumShare(t *testing.T) {
 	}
 	a.call(t, "DELETE", "/images/"+first.Image, "", 204, "")
 	assertShared(false)
-	check("", true, 1)
+	check("", 1)
 	assertShared(true)
 	a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"pause","id":%q,"version":%d}`, link.ID, link.Version), 200, "")
-	check("paused", true, 0)
+	check("paused", 0)
 	assertShared(false)
 	a.call(t, "POST", "/albums", fmt.Sprintf(`{"action":"delete","id":%q,"version":2}`, album), 200, "")
-	check("revoked", true, 0)
+	check("revoked", 0)
 	assertShared(false)
 	a.space(t, 2e9, 2400, 0)
 }
@@ -131,7 +130,7 @@ func TestShareImport(t *testing.T) {
 	b.id = uuid.NewV7()
 	b.handle = galleryLogin(t, a.Service, b.id)
 	original := a.publish(t, "a", "")
-	link := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],"options":{"download":"original","strip":false,"allow_save":true,"nsfw":false}}`, original.Image), 200, "")
+	link := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],"options":{"download":"original","strip":false,"allow_save":true}}`, original.Image), 200, "")
 	var alias string
 	if err := a.pool.QueryRow(t.Context(), "SELECT alias::text FROM share_items WHERE link=$1", uuid.MustParse(link.ID)).Scan(&alias); err != nil {
 		t.Fatal(err)
@@ -180,7 +179,7 @@ func TestShareImport(t *testing.T) {
 func TestSharingLimits(t *testing.T) {
 	a := newStorageTest(t)
 	img := a.publish(t, "b", "")
-	create := fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],"options":{"download":"view","strip":true,"nsfw":false}}`, img.Image)
+	create := fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],"options":{"download":"view","strip":true}}`, img.Image)
 	var last intentResult
 	for range 49 {
 		last = a.call(t, "POST", "/shares", create, 200, "")
@@ -208,7 +207,7 @@ func TestShareSyncAndRestore(t *testing.T) {
 	nested := a.call(t, "POST", folderPath, fmt.Sprintf(`{"name":"child","parent_id":%q}`, root), 200, "").ID
 	x, y := a.publish(t, "a", nested), a.publish(t, "b", root)
 	makeLink := func(sync bool) intentResult {
-		return a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"folder","target":%q,"sync":%t,"options":{"download":"view","strip":true,"paths":true,"nsfw":false}}`, root, sync), 200, "")
+		return a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"folder","target":%q,"sync":%t,"options":{"download":"view","strip":true,"paths":true}}`, root, sync), 200, "")
 	}
 	snapshot, live := makeLink(false), makeLink(true)
 	visit := func(l intentResult, want int) {
@@ -252,22 +251,26 @@ func TestShareSyncAndRestore(t *testing.T) {
 	a.call(t, "POST", lifecycle, payload(map[string]any{"action": "restore", "image_ids": []string{y.Image}, "trash_id": deletion.Trash}), 200, "")
 	visit(snapshot, 1)
 	visit(live, 1)
-	fresh := a.publish(t, "c", nested)
-	visit(live, 1)
-	a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],"options":{"download":"view","strip":true,"nsfw":false}}`, fresh.Image), 200, "")
+	a.publish(t, "c", nested)
+	visit(live, 2)
+	// The fresh member is available immediately. The restored member still requires confirmation.
 	var alias string
-	if e := a.pool.QueryRow(t.Context(), "select alias::text from share_items where link=$1 and image=$2", uuid.MustParse(live.ID), uuid.MustParse(fresh.Image)).Scan(&alias); e != nil {
+	if e := a.pool.QueryRow(t.Context(), "select alias::text from share_items where link=$1 and image=$2 and blocked", uuid.MustParse(live.ID), uuid.MustParse(y.Image)).Scan(&alias); e != nil {
 		t.Fatal(e)
 	}
-	live = a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"confirm","id":%q,"version":%d,"item":%q,"content":%q,"adult":false}`, live.ID, live.Version, alias, fresh.Content), 200, "")
-	visit(live, 2)
+	confirm := func(content string) string {
+		return fmt.Sprintf(`{"action":"confirm","id":%q,"version":%d,"item":%q,"content":%q}`, live.ID, live.Version, alias, content)
+	}
+	a.call(t, "POST", "/shares", confirm(x.Content), 409, "gallery_changed")
+	live = a.call(t, "POST", "/shares", confirm(y.Content), 200, "")
+	visit(live, 3)
 	visit(snapshot, 1)
 	rotated := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"rotate","id":%q,"version":%d}`, live.ID, live.Version), 200, "")
 	if rotated.Slug == live.Slug || len(rotated.Slug) != 52 {
 		t.Fatal("rotation")
 	}
-	visit(rotated, 2)
-	a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"edit","id":%q,"version":%d,"options":{"download":"preview","strip":true,"nsfw":false},"password":"updated"}`, rotated.ID, rotated.Version), 200, "")
+	visit(rotated, 3)
+	a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"edit","id":%q,"version":%d,"options":{"download":"preview","strip":true},"password":"updated"}`, rotated.ID, rotated.Version), 200, "")
 	gate, e := dbgen.New(a.pool).ShareGate(t.Context(), dbgen.ShareGateParams{Slug: rotated.Slug, Operation: "page", Env: "development"})
 	if e != nil || gate.Secret == "" || gate.Secret == "updated" || gate.Version <= rotated.Version {
 		t.Fatal("password reset", e)
@@ -277,7 +280,7 @@ func TestShareSyncAndRestore(t *testing.T) {
 func TestDownloadReauthorizesEachItem(t *testing.T) {
 	a := newStorageTest(t)
 	item := a.publish(t, "d", "")
-	link := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],"password":"four","options":{"download":"preview","strip":true,"allow_save":false,"nsfw":false}}`, item.Image), 200, "")
+	link := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],"password":"four","options":{"download":"preview","strip":true,"allow_save":false}}`, item.Image), 200, "")
 	u := gallery.NewUploader(&platform.GalleryConfig{Environment: "development", SigningKey: strings.Repeat("A", 43)})
 	u.ShareDelivery(nil, "fixture")
 	q := dbgen.New(a.pool)
@@ -288,7 +291,7 @@ func TestDownloadReauthorizesEachItem(t *testing.T) {
 	r := gallery.GuestRequest{Action: "visit", Slug: link.Slug, Password: "four"}
 	check := func(gate string) string {
 		t.Helper()
-		raw, err := u.Guest(t.Context(), q, r, false)
+		raw, err := u.Guest(t.Context(), q, r)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -322,8 +325,8 @@ func TestDownloadReauthorizesEachItem(t *testing.T) {
 	r.Password = ""
 	a.execStorage(t, "UPDATE gallery_shares SET download='view' WHERE owner=$1")
 	check("missing")
-	a.execStorage(t, "UPDATE gallery_shares SET download='preview',nsfw=true WHERE owner=$1")
-	check("adult")
+	a.execStorage(t, "UPDATE gallery_shares SET download='preview' WHERE owner=$1")
+	check("")
 	for _, phase := range []string{"restricted", "paused", "revoked"} {
 		a.execStorage(t, "UPDATE gallery_shares SET phase=$2 WHERE owner=$1", phase)
 		check(phase)

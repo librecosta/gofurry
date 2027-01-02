@@ -131,18 +131,17 @@ Grant the existing private bucket credential write, read and delete under `suppo
 ### Link reports and appeals
 
 Use the same ticket endpoint, session or guest code and idempotency token.
-For `kind=report`, pass the opaque `target` from the link's `report` field
-or an authorized item's `report` field. These 15-minute envelopes are
-purpose-bound. A locked page can supply only the link target. The API
-checks the current revision and revalidates the alias, pinned bytes,
-membership, classification and visibility for an image. Keep the slug,
-password, grant and target out of the title, logs and query strings.
-The stored report identifies the link, owner, version, phase and optional
-image, membership and content version. There is no copy of the image.
+For `kind=report`, pass the opaque `target` issued only after successful
+link access. The 15-minute envelope binds the link and policy version.
+Locked pages and individual items supply no targets. At submission the API
+rechecks availability and snapshots only version IDs of visible members.
+Staff can target a specific version only while it is still in scope.
+Keep the slug, password, grant and target out of titles, logs and query
+strings. Historical image reports retain their original evidence.
 A reporter sees their thread and the target type. The owner sees only
 disclosable decisions. Staff history and peer reports stay private.
 
-Categories are `child_safety`, `intimate`, `danger`, `rights`, `rating`,
+Categories are `child_safety`, `intimate`, `danger`, `rights`,
 `spam` and `other`. The first three use a separate urgent budget of two
 per account or one per guest per UTC day. Ordinary reports allow ten or
 three respectively. Network limits are 100 or 12 with two additional

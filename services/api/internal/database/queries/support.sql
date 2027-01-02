@@ -46,15 +46,21 @@ SELECT support_finish_alert(sqlc.arg(lease)::uuid,sqlc.arg(failure)::text);
 
 -- name: ReportPreview :one
 WITH allowed AS (
- SELECT t.id,r.content,r.owner FROM support_tickets t JOIN share_reports r ON r.ticket=CASE
+ SELECT t.id,i.content_id AS content,r.owner FROM support_tickets t JOIN share_reports r ON r.ticket=CASE
   WHEN t.kind='appeal' THEN (SELECT d.report FROM share_decisions d WHERE d.id=t.object_id::uuid) ELSE t.id END
  JOIN support_tickets src ON src.id=r.ticket
+ JOIN gallery_shares s ON s.id=r.link AND s.owner=r.owner
+ JOIN gallery_images i ON i.user_id=r.owner AND i.content_id=coalesce(sqlc.narg(content)::uuid,r.content)
+ JOIN share_members(r.link) m ON m.pic=i.id
  WHERE t.id=sqlc.arg(entry) AND t.status IN ('open','waiting','in_progress')
   AND src.category NOT IN ('child_safety','intimate','danger')
   AND NOT EXISTS(SELECT FROM share_reports other JOIN support_tickets risk ON risk.id=other.ticket
-   WHERE other.owner=r.owner AND (other.link=r.link OR other.digest=r.digest) AND risk.category IN ('child_safety','intimate','danger')
+   WHERE other.owner=r.owner AND (other.link=r.link OR other.digest=i.original_sha256 OR i.content_id=ANY(other.versions))
+   AND risk.category IN ('child_safety','intimate','danger')
    AND risk.status IN ('open','waiting','in_progress'))
-  AND r.content IS NOT NULL AND report_context(t)->>'state'='active'
+  AND (r.content=i.content_id OR i.content_id=ANY(r.versions))
+  AND (NOT s.sync OR EXISTS(SELECT FROM share_scope(s) WHERE pic=i.id))
+  AND report_context(t)->>'state'='active'
 ), audited AS (
  INSERT INTO report_access(ticket,actor,content) SELECT id,sqlc.arg(actor),content FROM allowed RETURNING content
 )

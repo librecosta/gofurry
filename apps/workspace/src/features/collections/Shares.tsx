@@ -11,7 +11,6 @@ import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
 import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
 import { GavelIcon } from '@phosphor-icons/react/dist/csr/Gavel'
-import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 
 import { useRef } from 'react'
 import { Badge, type BadgeProps } from '../../ui/display/Badge'
@@ -42,7 +41,6 @@ type Options = {
   description: string
   download: string
   strip: boolean
-  nsfw: boolean
   allow_save: boolean
   bulk: boolean
   identity_visible: boolean
@@ -62,7 +60,6 @@ export type LinkRecord = Source &
     blocked: number
     notices?: Notice[]
     limited?: number
-    effective?: boolean
     cover?: string
     sync: boolean
     status: string
@@ -258,12 +255,10 @@ export function Sharing({
     credits: p?.credits ?? false,
     names: p?.names ?? false,
     identity_visible: p?.identity_visible ?? false,
-    nsfw: p?.nsfw ?? false,
     expires: p?.expires ?? null,
   })
   const [more, expand] = useState(false)
   const [sync, toggle] = useState(p?.sync ?? source.kind === 'album')
-  const [rating, rate] = useState(p ? (p.nsfw ? 'NSFW' : 'SFW') : '')
   const [lock, setLock] = useState(p?.locked ?? false)
   const [password, setPassword] = useState('')
   const [duration, durationTo] = useState(p && !p.recover_until ? 'keep' : '168')
@@ -312,7 +307,7 @@ export function Sharing({
           id: p?.id,
           version: p?.version,
           sync,
-          options: { ...d, expires, nsfw: rating === 'NSFW' },
+          options: { ...d, expires },
           password: lock ? password || undefined : '',
         }),
       )
@@ -351,7 +346,6 @@ export function Sharing({
             <Button
               variant="primary"
               disabled={
-                !rating ||
                 (lock &&
                   ((!password && !p?.locked) ||
                     (!!password && Array.from(password).length < 4) ||
@@ -393,21 +387,6 @@ export function Sharing({
             onChange={e => field({ title: e.target.value })}
           />
           <div className={css.fields}>
-            {' '}
-            <Select
-              label={z ? '内容分级（按最高级）' : 'Highest content rating'}
-              value={rating}
-              disabled={p?.nsfw}
-              onValueChange={rate}
-              options={list(
-                ['', 'SFW', 'NSFW'],
-                [
-                  z ? '请选择' : 'Choose',
-                  z ? '普通内容 · SFW' : 'General · SFW',
-                  z ? '成人内容 · NSFW' : 'Adult · NSFW',
-                ],
-              )}
-            />
             <Select
               label={z ? '有效期' : 'Expires'}
               value={duration}
@@ -499,8 +478,8 @@ export function Sharing({
               {sync && (
                 <small>
                   {z
-                    ? '移出即停止分享。新增图片也会共享，未分级或替换内容须确认。'
-                    : 'Removed items leave this link. New photos are shared. Unrated or replaced photos require confirmation.'}
+                    ? '移出即停止分享。新增图片也会共享，替换或恢复的图片须重新确认。'
+                    : 'Removed items leave this link. New photos are shared. Replaced or restored photos require confirmation.'}
                 </small>
               )}
             </>
@@ -542,9 +521,8 @@ const statusTones: Record<string, BadgeProps['tone']> = {
   partial: 'warning',
 }
 
-function decisionLabel(z: boolean, notices: Notice[], ratingOnly: boolean) {
+function decisionLabel(z: boolean, notices: Notice[]) {
   if (notices.every(n => n.appeal)) return z ? '查看申诉进度' : 'View appeal progress'
-  if (ratingOnly) return z ? '查看分级纠正' : 'View rating correction'
   if (notices.length > 1) return z ? '查看限制详情' : 'View restriction details'
   return z ? '查看限制与申诉' : 'View restriction and appeal'
 }
@@ -589,7 +567,7 @@ export function Shares() {
       c.abort()
     }
   }, [tag, change, target, page, filter, term, z])
-  async function act(link: LinkRecord, action: string, m?: Member, adult = false) {
+  async function act(link: LinkRecord, action: string, m?: Member) {
     if (busy) return
     wait(true)
     fail('')
@@ -600,7 +578,6 @@ export function Shares() {
         action,
         item: m?.alias,
         content: m?.content_id,
-        adult,
       })
       if (action === 'items') {
         refresh()
@@ -714,8 +691,7 @@ export function Shares() {
           const status =
             l.status !== 'active' ? l.status : restricted ? 'restricted' : l.limited ? 'partial' : 'active'
           const notices = l.notices ?? []
-          const ratingOnly = notices.every(n => n.scope === 'rating')
-          const details = notices.length ? decisionLabel(z, notices, ratingOnly) : undefined
+          const details = notices.length ? decisionLabel(z, notices) : undefined
           const copyLink = z ? '复制链接' : 'Copy link',
             more = (z ? '分享操作' : 'Link actions') + ' · ' + name
           const count = l.total + (z ? ' 张' : l.total === 1 ? ' photo' : ' photos')
@@ -735,7 +711,6 @@ export function Shares() {
                 <strong title={name}>{name}</strong>
                 <small>
                   {text(z, l.kind)} · {count}
-                  {l.effective ? ' · NSFW' : ''}
                   {l.blocked > 0 && ' · ' + l.blocked + (z ? ' 待确认' : ' pending')}
                 </small>
               </div>
@@ -780,14 +755,10 @@ export function Shares() {
                   <Tooltip label={details}>
                     <IconButton
                       aria-label={details}
-                      tone={!ratingOnly && restricted ? 'danger' : 'neutral'}
+                      tone={restricted ? 'danger' : 'neutral'}
                       onClick={() => inspect(notices)}
                     >
-                      {ratingOnly ? (
-                        <InfoIcon color="var(--info)" />
-                      ) : (
-                        <GavelIcon color={restricted ? undefined : 'var(--warning)'} />
-                      )}
+                      <GavelIcon color={restricted ? undefined : 'var(--warning)'} />
                     </IconButton>
                   </Tooltip>
                 )}
@@ -906,8 +877,8 @@ export function Shares() {
               {modal.items.some(m => m.blocked) && (
                 <p>
                   {z
-                    ? '确认后会向访客展示当前版本，请先核对图片及分级。'
-                    : 'Verify each photo and its rating before sharing the current version.'}
+                    ? '确认后会向访客展示当前版本，请先核对图片。'
+                    : 'Verify each photo before sharing the current version.'}
                 </p>
               )}
               {!modal.items.length && <p>{z ? '暂无可用图片' : 'No available photos'}</p>}
@@ -917,18 +888,11 @@ export function Shares() {
                   <section>{m.name}</section>
                   {!rows?.notices?.length &&
                     !modal.link.notices?.some(n => n.scope === 'share') &&
-                    m.blocked &&
-                    [false, true].map(adult => (
-                      <Button
-                        size="sm"
-                        disabled={busy}
-                        key={String(adult)}
-                        onClick={() => void act(modal.link, 'confirm', m, adult)}
-                      >
-                        {z ? '确认共享 ' : 'Approve '}
-                        {adult ? 'NSFW' : 'SFW'}
+                    m.blocked && (
+                      <Button size="sm" disabled={busy} onClick={() => void act(modal.link, 'confirm', m)}>
+                        {z ? '确认共享当前版本' : 'Share current version'}
                       </Button>
-                    ))}
+                    )}
                 </div>
               ))}
             </>

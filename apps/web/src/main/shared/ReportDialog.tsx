@@ -11,12 +11,10 @@ import css from '../Shared.module.scss'
 export function ReportDialog({
   target,
   z,
-  image,
   close,
 }: {
   target: string
   z: boolean
-  image: boolean
   close: () => void
 }) {
   const [reason, choose] = useState(''),
@@ -26,7 +24,7 @@ export function ReportDialog({
   const [key] = useState(credential),
     [token, renew] = useState(() => crypto.randomUUID())
   const [receipt, finish] = useState<{ id: string; number: number; guest?: string; existing?: boolean }>()
-  const title = image ? (z ? '举报此图片' : 'Report this image') : z ? '举报分享' : 'Report link'
+  const title = z ? '举报分享' : 'Report link'
   const options = Object.entries(reportReasons).map(([value, pair]) => ({ value, label: pair[z ? 0 : 1] }))
   async function submit() {
     if (busy || !reason) return

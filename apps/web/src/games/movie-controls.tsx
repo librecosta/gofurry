@@ -33,7 +33,7 @@ const labels = {
 
 export type Cinema = {
   stage: RefObject<HTMLDivElement | null>
-  active: boolean; toggle: () => void
+  active?: boolean; toggle?: () => void
   web: boolean; toggleWeb: () => void
 }
 
@@ -68,17 +68,17 @@ function ModeButtons({ locale, cinema, video, fallback }: {
       if (mode === 'web' ? cinema.web : cinema.active && !cinema.web) return
     }
     if (mode === 'web') cinema.toggleWeb()
-    else cinema.toggle()
+    else cinema.toggle?.()
   }
 
   const theater = cinema?.active && !cinema.web && !fullscreen
   const web = cinema?.web && !fullscreen
   return <>
     {cinema && <>
-      <button type="button" aria-label={theater ? m.leave : m.theater}
+      {cinema.toggle && <button type="button" aria-label={theater ? m.leave : m.theater}
         aria-pressed={theater} onClick={() => void switchMode('theater')}>
         <RectangleIcon weight="bold" />
-      </button>
+      </button>}
       <button type="button" aria-label={web ? m.leaveWeb : m.web}
         aria-pressed={web} onClick={() => void switchMode('web')}>
         {web ? <CornersInIcon weight="bold" /> : <CornersOutIcon weight="bold" />}
@@ -92,11 +92,12 @@ function ModeButtons({ locale, cinema, video, fallback }: {
   </>
 }
 
-export function ImageControls({ locale, cinema, fallback }: {
-  locale: Locale; cinema: Cinema; fallback?: () => void
+export function ImageControls({ locale, cinema, fallback, children }: {
+  locale: Locale; cinema: Cinema; fallback?: () => void; children?: React.ReactNode
 }) {
   return <div className={styles.controls} data-picture>
     <div className={styles.bar}>
+      {children}
       <ModeButtons locale={locale} cinema={cinema} fallback={fallback} />
     </div>
   </div>

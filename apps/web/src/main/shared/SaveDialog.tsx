@@ -206,19 +206,7 @@ export function CopyDialog({
       ) : (
         <div className={css.form}>
           <small>
-            {photos.length + (z ? ' 张' : ' photos')} ·{' '}
-            {data.download === 'preview'
-              ? z
-                ? '预览图'
-                : 'Preview'
-              : data.strip
-                ? z
-                  ? '清理后的原图'
-                  : 'Clean original'
-                : z
-                  ? '原图'
-                  : 'Original'}{' '}
-            · {z ? '预计最多新增 ' : 'Up to '}
+            {photos.length + (z ? ' 张' : ' photos')} · {z ? '预计最多新增 ' : 'Up to '}
             {(photos.reduce((s, p) => s + p.bytes, 0) / 1e6).toFixed(2)} MB
           </small>
           <SelectField

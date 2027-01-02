@@ -1,6 +1,5 @@
 import { segment } from '../../../../workspace/src/features/resources/volume'
 export type Photo = {
-  report?: string
   id: string
   name: string
   author: string
@@ -39,7 +38,6 @@ const messages: Record<string, string[]> = {
   paused: ['分享已暂停', 'Sharing is paused.'],
   expired: ['分享已过期', 'This link has expired.'],
   revoked: ['分享已撤销', 'This link was revoked.'],
-  adult: ['此分享需要成人内容确认。', 'Confirm adult content access to continue.'],
   password: ['请输入访问密码', 'Enter the access password.'],
   wrong: ['访问密码不正确', 'Incorrect password.'],
   rate: ['操作频繁，请稍后重试。', 'Too many requests. Try again later.'],

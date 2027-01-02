@@ -320,11 +320,6 @@ type GalleryProofProgress struct {
 	Finished  bool      `json:"finished"`
 }
 
-type GalleryRating struct {
-	Content uuid.UUID `json:"content"`
-	Nsfw    bool      `json:"nsfw"`
-}
-
 type GalleryShare struct {
 	ID              uuid.UUID          `json:"id"`
 	Owner           uuid.UUID          `json:"owner"`
@@ -336,7 +331,6 @@ type GalleryShare struct {
 	Sync            bool               `json:"sync"`
 	Title           string             `json:"title"`
 	Description     string             `json:"description"`
-	Nsfw            bool               `json:"nsfw"`
 	PasswordHash    pgtype.Text        `json:"password_hash"`
 	Expires         pgtype.Timestamptz `json:"expires"`
 	Download        string             `json:"download"`
@@ -1278,7 +1272,6 @@ type ShareImport struct {
 	Version int64     `json:"version"`
 	Item    uuid.UUID `json:"item"`
 	Pinned  uuid.UUID `json:"pinned"`
-	Adult   bool      `json:"adult"`
 }
 
 type ShareItem struct {
@@ -1304,9 +1297,10 @@ type ShareReport struct {
 	Image    *uuid.UUID  `json:"image"`
 	Content  *uuid.UUID  `json:"content"`
 	Digest   pgtype.Text `json:"digest"`
-	Declared bool        `json:"declared"`
+	Declared pgtype.Bool `json:"declared"`
 	Rated    pgtype.Bool `json:"rated"`
 	CaseKey  string      `json:"case_key"`
+	Versions []uuid.UUID `json:"versions"`
 }
 
 type ShareStatBatch struct {

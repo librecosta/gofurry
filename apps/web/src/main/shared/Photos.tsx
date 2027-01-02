@@ -1,4 +1,7 @@
-import { FlagIcon } from '@phosphor-icons/react/dist/ssr/Flag'
+import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
+import { StopIcon } from '@phosphor-icons/react/dist/ssr/Stop'
+import { ImageControls } from '../../games/movie-controls'
+import { useMediaDialog } from '../ui/use-media-dialog'
 import { MinusIcon } from '@phosphor-icons/react/dist/ssr/Minus'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
 import { CornersOutIcon } from '@phosphor-icons/react/dist/ssr/CornersOut'
@@ -11,7 +14,7 @@ import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { useRef, useEffect, useLayoutEffect, useState } from 'react'
 import { Button, IconButton } from '../ui/actions'
-import { Skeleton } from '../ui/feedback'
+import { BrandLoader, Skeleton } from '../ui/feedback'
 import { useRows } from '../../../../workspace/src/features/gallery/images/useRows'
 import { useZoom } from '@gofurry/browser/use-zoom'
 import { media, fetchPicture, label, type Photo, type Data, type Load } from './access'
@@ -107,6 +110,7 @@ function Picture({
   reader,
   data,
   load,
+  single = false,
   large = false,
   play = false,
   z,
@@ -116,6 +120,7 @@ function Picture({
   photo: Photo
   load: Load
   data: Data
+  single?: boolean
   large?: boolean
   play?: boolean
   z: boolean
@@ -188,6 +193,8 @@ function Picture({
         >
           {z ? '重试' : 'Retry'}
         </Button>
+      ) : single ? (
+        <BrandLoader label={z ? '加载中' : 'Loading'} />
       ) : (
         <Skeleton className={css.skeleton} />
       )}
@@ -291,12 +298,10 @@ export function PhotoViewer({
   step,
   back,
   blocked,
-  report,
 }: Props & {
   index: number
   step: (n: number) => void
   back: () => void
-  report: (target: string) => void
   blocked: boolean
 }) {
   const p = data.items[index]
@@ -308,6 +313,7 @@ export function PhotoViewer({
   const [idle, hide] = useState(false)
   const timer = useRef<number>(undefined)
   const many = data.total > 1
+  const { viewer, web, toggleWeb } = useMediaDialog()
   const zoom = useZoom(
     p.id,
     size?.id === p.id ? size.w : p.width || 1,
@@ -349,7 +355,8 @@ export function PhotoViewer({
         e.ctrlKey ||
         e.metaKey ||
         e.altKey ||
-        document.querySelector('[role="dialog"]')
+        document.querySelector('[role="menu"]') ||
+        (!web && document.querySelector('[role="dialog"]'))
       )
         return
       if (e.key === 'ArrowLeft') step(-1)
@@ -358,6 +365,7 @@ export function PhotoViewer({
       else if (e.key === '-') zoom.adjust(zoom.zoom / 1.25)
       else if (e.key === '0') zoom.reset()
       else if (e.key === 'Escape') {
+        if (web || (!many && full)) return
         if (full || expanded) toggleFullscreen()
         else if (many) back()
         else zoom.reset()
@@ -372,82 +380,92 @@ export function PhotoViewer({
     into = z ? '放大' : 'Zoom in',
     fit = z ? '适应窗口' : 'Fit to window'
   const screen = expanded || full ? (z ? '退出全屏' : 'Exit fullscreen') : z ? '全屏' : 'Fullscreen'
-  return (
-    <>
-      <div
-        ref={stage}
-        className={css.stage}
-        data-expanded={expanded || undefined}
-        data-idle={idle || undefined}
-        onPointerMove={wake}
-        onPointerDown={wake}
-        onFocus={wake}
-        onWheel={wake}
-      >
-        <div className={css.plane} ref={zoom.ref} {...zoom.events} data-move={zoom.movable || undefined}>
-          <div style={zoom.style}>
-            <Picture
-              large
-              play={playing === p.id}
-              key={p.id}
-              data={data}
-              photo={p}
-              load={load}
-              z={z}
-              ready={(w, h) => resize({ id: p.id, w, h })}
-            />
-          </div>
+  const surface = (
+    <div
+      ref={stage}
+      data-single={!many || undefined}
+      className={css.stage}
+      data-expanded={expanded || undefined}
+      data-idle={idle || undefined}
+      onPointerMove={wake}
+      onPointerDown={wake}
+      onFocus={wake}
+      onWheel={wake}
+    >
+      <div className={css.plane} ref={zoom.ref} {...zoom.events} data-move={zoom.movable || undefined}>
+        <div style={zoom.style}>
+          <Picture
+            large
+            single={!many}
+            play={playing === p.id}
+            key={p.id}
+            data={data}
+            photo={p}
+            load={load}
+            z={z}
+            ready={(w, h) => resize({ id: p.id, w, h })}
+          />
         </div>
-        {many && (
-          <>
-            <IconButton
-              className={css.prev}
-              aria-label={z ? '上一张' : 'Previous'}
-              disabled={!index}
-              onClick={() => step(-1)}
-            >
-              <CaretLeftIcon />
-            </IconButton>
-            <IconButton
-              className={css.next}
-              aria-label={z ? '下一张' : 'Next'}
-              disabled={index + 1 >= data.total}
-              onClick={() => step(1)}
-            >
-              <CaretRightIcon />
-            </IconButton>
-            <IconButton
-              className={css.close}
-              aria-label={z ? '返回图片列表' : 'Back to photos'}
-              onClick={back}
-            >
-              <XIcon />
-            </IconButton>
-          </>
-        )}
-        {(full || expanded) && p.report && (
+      </div>
+      {many && (
+        <>
           <IconButton
-            className={css.report}
-            aria-label={z ? '举报此图片' : 'Report this image'}
-            onClick={() => {
-              const target = p.report
-              if (!target) return
-              if (full) void document.exitFullscreen().then(() => report(target))
-              else {
-                expand(false)
-                report(target)
-              }
-            }}
+            className={css.prev}
+            aria-label={z ? '上一张' : 'Previous'}
+            disabled={!index}
+            onClick={() => step(-1)}
           >
-            <FlagIcon />
+            <CaretLeftIcon />
           </IconButton>
-        )}
-        <div role="group" aria-label={z ? '图片工具' : 'Image tools'} className={css.controls}>
-          {many && (
-            <span aria-live="polite">
-              {index + 1} / {data.total}
-            </span>
+          <IconButton
+            className={css.next}
+            aria-label={z ? '下一张' : 'Next'}
+            disabled={index + 1 >= data.total}
+            onClick={() => step(1)}
+          >
+            <CaretRightIcon />
+          </IconButton>
+          <IconButton className={css.close} aria-label={z ? '返回图片列表' : 'Back to photos'} onClick={back}>
+            <XIcon />
+          </IconButton>
+        </>
+      )}
+      {!many ? (
+        <ImageControls locale={z ? 'zh' : 'en'} cinema={{ stage, web, toggleWeb }}>
+          {p.animated && data.download === 'original' && (
+            <button
+              type="button"
+              aria-label={playing ? (z ? '停止' : 'Stop') : z ? '播放动画' : 'Play animation'}
+              onClick={() => play(playing ? '' : p.id)}
+            >
+              {playing ? <StopIcon /> : <PlayIcon />}
+            </button>
           )}
+          <button
+            type="button"
+            aria-label={out}
+            disabled={zoom.zoom <= zoom.min}
+            onClick={() => zoom.adjust(zoom.zoom / 1.25)}
+          >
+            <MinusIcon />
+          </button>
+          <button
+            type="button"
+            aria-label={into}
+            disabled={zoom.zoom >= zoom.max}
+            onClick={() => zoom.adjust(zoom.zoom * 1.25)}
+          >
+            <PlusIcon />
+          </button>
+          <button type="button" aria-label={fit} onClick={() => zoom.reset()}>
+            <ArrowsInSimpleIcon />
+          </button>
+        </ImageControls>
+      ) : (
+        <div role="group" aria-label={z ? '图片工具' : 'Image tools'} className={css.controls}>
+          <span aria-live="polite">
+            {index + 1} / {data.total}
+          </span>
           <IconButton
             title={out}
             aria-label={out}
@@ -472,7 +490,28 @@ export function PhotoViewer({
             {expanded || full ? <CornersInIcon /> : <CornersOutIcon />}
           </IconButton>
         </div>
-      </div>
+      )}
+    </div>
+  )
+  if (!many)
+    return (
+      <dialog
+        ref={viewer}
+        open
+        className={css.viewer}
+        role={web ? 'dialog' : 'presentation'}
+        aria-label={web ? data.title || (z ? '图片分享' : 'Image share') : undefined}
+        onCancel={event => {
+          event.preventDefault()
+          if (web && !document.fullscreenElement) toggleWeb()
+        }}
+      >
+        {surface}
+      </dialog>
+    )
+  return (
+    <>
+      {surface}
       <div className={css.caption}>
         {p.animated &&
           (data.download === 'original' ? (
@@ -482,7 +521,6 @@ export function PhotoViewer({
           ) : (
             <small>{z ? '动画仅展示静态封面' : 'Animation shown as a still cover'}</small>
           ))}
-        <span>{[...p.path, p.name].filter(Boolean).join(' / ')}</span>
         <small>
           {p.author} {p.source}
         </small>

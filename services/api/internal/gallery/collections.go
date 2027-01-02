@@ -30,7 +30,6 @@ type settings struct {
 	Title       string     `json:"title"`
 	Description string     `json:"description"`
 	Download    string     `json:"download"`
-	NSFW        *bool      `json:"nsfw"`
 	Strip       *bool      `json:"strip"`
 	Save        bool       `json:"allow_save"`
 	Bulk        bool       `json:"bulk"`
@@ -60,7 +59,6 @@ type command struct {
 	Target      *uuid.UUID  `json:"target"`
 	Item        *uuid.UUID  `json:"item"`
 	Content     *uuid.UUID  `json:"content"`
-	Adult       *bool       `json:"adult"`
 	Sync        bool        `json:"sync"`
 	Page        int         `json:"page"`
 	Filter      string      `json:"filter"`
@@ -129,14 +127,14 @@ func (u *Uploader) Collections(c fiber.Ctx, ctx context.Context, q *dbgen.Querie
 		}
 		if r.Action == "create" || r.Action == "edit" {
 			o := r.Options
-			if o == nil || o.NSFW == nil || o.Strip == nil || !slices.Contains([]string{"view", "preview", "original"}, o.Download) || o.Save && o.Download == "view" {
+			if o == nil || o.Strip == nil || !slices.Contains([]string{"view", "preview", "original"}, o.Download) || o.Save && o.Download == "view" {
 				return nil, invalid
 			}
 			if r.Action == "create" && (r.Kind == "folder" || r.Kind == "album") != (r.Target != nil) {
 				return nil, invalid
 			}
 		}
-		if r.Action == "confirm" && r.Adult == nil {
+		if r.Action == "confirm" && (r.Item == nil || r.Content == nil) {
 			return nil, invalid
 		}
 		var hash *string
@@ -209,7 +207,6 @@ func (u *Uploader) open(token string, into any) bool {
 }
 
 type receipt struct {
-	Adult    bool      `json:"adult"`
 	Link     uuid.UUID `json:"link"`
 	Revision int64     `json:"revision"`
 	Item     uuid.UUID `json:"item"`
@@ -220,17 +217,14 @@ type receipt struct {
 
 // Report targets are purpose-bound envelopes, not grants for media or imports.
 type ReportTarget struct {
-	Link        uuid.UUID  `json:"link"`
-	Version     int64      `json:"version"`
-	Item        *uuid.UUID `json:"item"`
-	Pinned      *uuid.UUID `json:"pinned"`
-	Adult       bool       `json:"adult"`
-	ReportUntil int64      `json:"report_until"`
+	Link        uuid.UUID `json:"link"`
+	Version     int64     `json:"version"`
+	ReportUntil int64     `json:"report_until"`
 }
 
 func (u *Uploader) Report(token string) (*ReportTarget, bool) {
 	var t ReportTarget
-	if u == nil || len(token) > 768 || !u.open(token, &t) || t.ReportUntil <= time.Now().Unix() || t.Version < 1 || (t.Item == nil) != (t.Pinned == nil) {
+	if u == nil || len(token) > 768 || !u.open(token, &t) || t.ReportUntil <= time.Now().Unix() || t.Version < 1 {
 		return nil, false
 	}
 	return &t, true
@@ -304,27 +298,17 @@ func readShare(ctx context.Context, q *dbgen.Queries, args dbgen.ShareVisitParam
 	}
 }
 
-func (u *Uploader) Guest(ctx context.Context, q *dbgen.Queries, r GuestRequest, adult bool) (any, error) {
+func (u *Uploader) Guest(ctx context.Context, q *dbgen.Queries, r GuestRequest) (any, error) {
 	gate := func(reason string) fiber.Map { return fiber.Map{"gate": reason} }
 	if u == nil || u.box == nil || !r.Valid() {
 		return gate("missing"), nil
 	}
-	l, e := q.ShareGate(ctx, dbgen.ShareGateParams{Slug: r.Slug, Adult: adult, Operation: r.Action, Idx: r.Page, Asset: r.Asset, Env: u.environment})
+	l, e := q.ShareGate(ctx, dbgen.ShareGateParams{Slug: r.Slug, Operation: r.Action, Idx: r.Page, Asset: r.Asset, Env: u.environment})
 	if errors.Is(e, pgx.ErrNoRows) {
 		return gate("missing"), nil
 	}
 	if e != nil {
 		return nil, e
-	}
-	target := ReportTarget{Link: l.ID, Version: l.Version, ReportUntil: time.Now().Add(15 * time.Minute).Unix()}
-	linkReport := u.seal(target)
-	gate = func(reason string) fiber.Map {
-		switch reason {
-		case "password", "wrong", "restricted":
-			return fiber.Map{"gate": reason, "report": linkReport}
-		default:
-			return fiber.Map{"gate": reason}
-		}
 	}
 	if l.Phase != "active" {
 		return gate(l.Phase), nil
@@ -349,7 +333,7 @@ func (u *Uploader) Guest(ctx context.Context, q *dbgen.Queries, r GuestRequest, 
 	}
 	raw := l.Projection
 	if raw == nil {
-		raw, e = readShare(ctx, q, dbgen.ShareVisitParams{Slug: r.Slug, Revision: l.Version, Adult: adult, Operation: r.Action, Idx: r.Page, Asset: r.Asset, Env: u.environment})
+		raw, e = readShare(ctx, q, dbgen.ShareVisitParams{Slug: r.Slug, Revision: l.Version, Operation: r.Action, Idx: r.Page, Asset: r.Asset, Env: u.environment})
 		if e != nil {
 			return nil, e
 		}
@@ -362,7 +346,7 @@ func (u *Uploader) Guest(ctx context.Context, q *dbgen.Queries, r GuestRequest, 
 		return nil, e
 	}
 	if v.Gate != "" {
-		return fiber.Map{"gate": v.Gate, "proof": proof, "report": linkReport}, nil
+		return fiber.Map{"gate": v.Gate, "proof": proof}, nil
 	}
 	endpoint := u.edge() + "/v1/shared"
 	if u.dev != nil {
@@ -399,16 +383,15 @@ func (u *Uploader) Guest(ctx context.Context, q *dbgen.Queries, r GuestRequest, 
 			}
 		}
 		token := u.seal(fiber.Map{"action": r.Action, "variant": variant, "width": src.Width, "height": src.Height, "key": obj, "mime": src.MIME, "bytes": src.Bytes, "hash": src.SHA256, "strip": clean, "until": until.Unix(),
-			"adult": adult, "link": l.ID, "revision": l.Version, "item": m.ID, "pinned": m.Content})
+			"link": l.ID, "revision": l.Version, "item": m.ID, "pinned": m.Content})
 		size := m.Resources["preview"]
 		if v.Download == "original" {
 			size = m.Resources["original"]
 		}
-		target.Item, target.Pinned, target.Adult = &m.ID, &m.Content, adult
-		items = append(items, fiber.Map{"report": u.seal(target), "id": m.ID, "name": m.Name, "path": m.Path, "author": m.Author, "source": m.Source,
+		items = append(items, fiber.Map{"id": m.ID, "name": m.Name, "path": m.Path, "author": m.Author, "source": m.Source,
 			"animated": m.Resources["original"].Animation != nil, "bytes": size.Bytes, "mime": size.MIME, "width": size.Width, "height": size.Height, "grant": token})
 	}
-	valid, err := q.ShareGrantCurrent(ctx, dbgen.ShareGrantCurrentParams{Link: l.ID, Revision: l.Version, Consent: adult, Aliases: aliases})
+	valid, err := q.ShareGrantCurrent(ctx, dbgen.ShareGrantCurrentParams{Link: l.ID, Revision: l.Version, Aliases: aliases})
 	if err != nil {
 		return nil, err
 	}
@@ -418,6 +401,7 @@ func (u *Uploader) Guest(ctx context.Context, q *dbgen.Queries, r GuestRequest, 
 	if r.Action == "visit" || r.Action == "download" && len(items) > 0 {
 		u.stats.record(ctx, l.ID, r.Action)
 	}
+	linkReport := u.seal(ReportTarget{Link: l.ID, Version: l.Version, ReportUntil: time.Now().Add(15 * time.Minute).Unix()})
 	return fiber.Map{"report": linkReport, "proof": proof, "endpoint": endpoint, "items": items, "total": v.Total, "identity": v.Identity, "kind": v.Kind, "title": v.Title, "description": v.Description,
 		"download": v.Download, "strip": v.Strip, "save": v.Save, "bulk": v.Bulk}, nil
 }
