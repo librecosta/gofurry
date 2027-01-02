@@ -66,7 +66,12 @@ export function useZoom(
   }, [id, reading, area, width, height])
   useLayoutEffect(() => {
     const node = ref.current!
-    const observer = new ResizeObserver(([{ contentRect: r }]) => setArea({ x: r.width, y: r.height }))
+    // Fit before the first paint. ResizeObserver alone leaves one frame at natural size.
+    function measure({ width: x, height: y }: DOMRectReadOnly) {
+      setArea(previous => previous.x === x && previous.y === y ? previous : { x, y })
+    }
+    measure(node.getBoundingClientRect())
+    const observer = new ResizeObserver(([entry]) => measure(entry.contentRect))
     observer.observe(node)
     // This surface owns pinch and swipe. Suppress the browser's follow-up fling
     // here so the next tap still activates a viewer control.

@@ -19,13 +19,8 @@ import { GameUpdates, UpcomingGames } from '../games/discovery-lists'
 import { GenreLinks } from '../games/genre-links'
 import { SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
-import type { HomepageContent } from './load'
+import { homeTitle, type HomepageContent } from './load'
 import styles from './homepage.module.scss'
-
-export const homeTitle = {
-  en: 'GoFurry - Discover Furry Websites, Communities & Games',
-  zh: 'GoFurry - 兽人网站导航、社区发现与游戏资讯',
-}
 
 const copy = {
   en: {

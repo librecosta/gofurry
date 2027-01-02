@@ -116,7 +116,18 @@ export default defineConfig(({ command }) => {
         },
       },
       process.env.GOFURRY_UPDATE_NOTICES === '1' && distributionNotices(),
-      tanstackStart(),
+      tanstackStart({
+        router: {
+          codeSplittingOptions: {
+            // These pending views import the same modules as their route content.
+            splitBehavior: ({ routeId }) => {
+              if (routeId.includes('/yearbook/') || routeId.endsWith('/games/calendar') || routeId.includes('/games/collections/')) {
+                return [['component', 'pendingComponent', 'notFoundComponent'], ['errorComponent']]
+              }
+            },
+          },
+        },
+      }),
       nitro({ preset: 'node-server', plugins: ['./server/plugins/log.ts', './server/plugins/public-cache.ts'],
         ...command === 'build' && {
           publicAssets: [

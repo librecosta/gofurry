@@ -12,11 +12,6 @@ import { cx } from '../styles/classes'
 import { contactEmail, contactMailto, CopyContactEmail } from './contact-email'
 import styles from './contact.module.scss'
 
-export const contactDescription = {
-  zh: '联系 GoFurry，咨询商务合作、推荐或纠正收录内容、反馈技术问题，以及咨询版权和隐私事项。查看官方邮箱和社区入口。',
-  en: 'Contact GoFurry about partnerships, listings and corrections, technical feedback, copyright, or privacy. Find our official email and community links.',
-} as const
-
 const topics = [
   { id: 'business', palette: 'amber', icon: BriefcaseIcon },
   { id: 'listings', palette: 'blue', icon: NotePencilIcon },
