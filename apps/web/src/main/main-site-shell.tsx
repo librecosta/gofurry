@@ -260,9 +260,10 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       <main className={styles.content} data-channel={channel} data-centered={centered || undefined}>
         <PageContainer><ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}><ReadingProvider><BrowserPreferences value={controls}>{children}</BrowserPreferences></ReadingProvider></CurrentAccount.Provider></ContentAccess></PageContainer>
       </main>
-      {!workspace && <><GlobalFooter locale={locale} />
-      <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
-        centered={centered} /></>}
+      {!workspace && <>
+        <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'} centered={centered} />
+        <GlobalFooter locale={locale} />
+      </>}
     </div>
     {((renewing && !legalPage) || unlock) && <Suspense fallback={null}>
       <ContentUnlockDialog locale={locale} acceptedBefore={Boolean(contentExpiresAt)} renewal={renewing}

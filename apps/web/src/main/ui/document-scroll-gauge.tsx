@@ -119,8 +119,9 @@ export function DocumentScrollGauge({ label, centered }: { label: string; center
     slider.focus({ preventScroll: true })
     slider.setPointerCapture(pointer)
 
+    // The footer can move the track during a drag. Keep the original pointer mapping.
+    const bounds = track.current?.getBoundingClientRect()
     const scrollAtPointer = (clientY: number, behavior: ScrollBehavior) => {
-      const bounds = track.current?.getBoundingClientRect()
       if (bounds?.height) scrollToProgress(clampProgress((clientY - bounds.top) / bounds.height), behavior)
     }
     const moved = (input: globalThis.PointerEvent) => Math.hypot(input.clientX - startX, input.clientY - startY) > 6

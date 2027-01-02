@@ -7,6 +7,7 @@ import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
+import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
 import { ArrowsOutIcon } from '@phosphor-icons/react/dist/ssr/ArrowsOut'
 import { Button, IconButton, Link } from '../main/ui/actions'
@@ -134,30 +135,23 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale, complete = 
     { value: 'screenshots', label: m.screenshots }, { value: 'artwork', label: m.artwork },
   ] as const
 
-  useLayoutEffect(() => {
-    const gallery = strip.current?.parentElement
-    if (cinema && gallery) {
-      const target = gallery.clientHeight <= window.innerHeight ? gallery : stage.current
-      target?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-    }
-  }, [cinema])
-
+  const modal = cinema || web
   useLayoutEffect(() => {
     // After changing media the opener may be gone. Wait for the strip to be visible again.
     const saved = restore.current
-    if (web || !saved) return
+    if (modal || !saved) return
     restore.current = null
     const target = saved.target.isConnected ? saved.target : strip.current?.querySelector<HTMLElement>('[aria-current]')
     target?.focus({ preventScroll: true })
     window.scrollTo({ top: saved.top, behavior: 'instant' })
-  }, [web])
+  }, [modal])
 
-  function toggleWeb() {
+  function showViewer(theater: boolean, fullscreen: boolean) {
     const dialog = viewer.current!
-    if (web) {
+    if (!theater && !fullscreen) {
       dialog.close()
       dialog.open = true
-    } else {
+    } else if (!modal) {
       // Move the existing player to the top layer without replacing the video.
       const target = document.activeElement as HTMLElement
       restore.current = { target, top: window.scrollY }
@@ -165,12 +159,16 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale, complete = 
       dialog.showModal()
       target.focus({ preventScroll: true })
     }
-    setWeb(!web)
+    setCinema(theater)
+    setWeb(fullscreen)
+  }
+
+  function toggleWeb() {
+    showViewer(cinema, !web)
   }
 
   function toggleCinema() {
-    if (web) toggleWeb()
-    setCinema(web || !cinema)
+    showViewer(web || !cinema, false)
   }
 
   async function loadMore() {
@@ -215,13 +213,20 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale, complete = 
   if (!selected) return complete && more ? <Button type="button" variant="secondary" disabled={loading}
     onClick={() => void loadMore()}>{loading ? m.loading : failed ? m.retry : m.more}</Button> : null
   return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <section aria-label={m.media} className={styles.mediaBrowser} data-game-media data-preview={!complete || undefined} data-cinema={cinema || undefined} data-web={web || undefined}>
-      <dialog ref={viewer} open role={web ? 'dialog' : 'presentation'} className={styles.viewer}
-        aria-label={web ? cinemaTitle : undefined} onCancel={event => { event.preventDefault(); toggleWeb() }}
+    <section aria-label={m.media} className={styles.mediaBrowser} data-game-media data-preview={!complete || undefined} data-cinema={modal || undefined} data-web={web || undefined}>
+      <dialog ref={viewer} open role={modal ? 'dialog' : 'presentation'} className={styles.viewer}
+        aria-label={modal ? cinemaTitle : undefined} onCancel={event => {
+          event.preventDefault()
+          if (web) toggleWeb()
+          else if (cinema) toggleCinema()
+        }}
         onKeyDown={event => {
-          if (event.key === 'Escape' && cinema && !web && !document.fullscreenElement) toggleCinema()
-          if ((cinema || web || document.fullscreenElement === stage.current) && !(event.target as Element).closest('input,select,[role=menu]')) arrows(event)
+          if ((modal || document.fullscreenElement === stage.current) && !(event.target as Element).closest('input,select,[role=menu]')) arrows(event)
         }}>
+        {cinema && !web && <div className={styles.cinemaHeader}>
+          <span>{cinemaTitle}</span>
+          <button type="button" aria-label={m.close} onClick={toggleCinema}><XIcon weight="bold" /></button>
+        </div>}
         <div ref={stage} className={styles.stage} onPointerDown={event => {
           finger.current = event.pointerType === 'touch' && !selected.movie && !(event.target as Element).closest('button')
             ? { x: event.clientX, y: event.clientY } : null
@@ -236,7 +241,7 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale, complete = 
             {m.watch} {selected.label}</Link>
             : selected.movie ? <PublishedMoviePlayer key={selected.id} movie={selected.movie} label={selected.label} locale={locale} cinema={complete ? undefined : modes} />
             : <Picture key={selected.id} item={selected} fallback={m.mediaFailed} loading={interactivePreview ? m.loading : undefined} full />}
-          {(!selected.movie || selected.movie.watch_url) && interactivePreview && <ImageControls locale={locale} cinema={modes} fallback={selected.movie || web ? undefined : () => {
+          {(!selected.movie || selected.movie.watch_url) && interactivePreview && <ImageControls locale={locale} cinema={modes} fallback={selected.movie || modal ? undefined : () => {
             opener.current = document.activeElement as HTMLElement
             setOpen(true)
           }} />}
@@ -247,6 +252,7 @@ export function GameMediaBrowser({ title, ordered, loadPage, locale, complete = 
             <button type="button" className={styles.next} aria-label={m.next} onClick={() => step(1)}><CaretRightIcon weight="bold" /></button>
           </>}
         </div>
+        {cinema && !web && <div className={styles.cinemaCount} aria-live="polite">{index + 1} / {items.length}</div>}
       </dialog>
       <ul id={stripID} aria-label={m.media} ref={strip} className={styles.thumbs} onKeyDown={event => arrows(event)}>
         {items.map((item, position) => <li key={item.id + '/' + position}>
