@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	mathrand "math/rand/v2"
 	"net"
 	"net/url"
 	"regexp"
@@ -136,26 +137,30 @@ func ValkeyLease(ctx context.Context, client *Valkey, key string, ttl time.Durat
 // One small Valkey transaction bounds each domain's shared cache and TTL. Only
 // this deployment/domain's own indexed keys can be evicted; no FLUSH/scan job.
 func ValkeyWrite(ctx context.Context, client *Valkey, key, index string, data []byte, ttl time.Duration, capacity int) error {
-	if client == nil || ttl <= 0 {
+	if client == nil || ttl < time.Millisecond || capacity < 1 {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
 	defer cancel()
 	return client.Eval(ctx, `
 local clock=redis.call('TIME'); local now=clock[1]*1000+math.floor(clock[2]/1000)
-redis.call('SET',KEYS[1],ARGV[1],'PX',ARGV[2])
-redis.call('ZADD',KEYS[2],now+ARGV[2],KEYS[1])
 redis.call('ZREMRANGEBYSCORE',KEYS[2],'-inf',now)
-if redis.call('ZCARD',KEYS[2])>tonumber(ARGV[3]) then
+-- Keep expiry scores compatible with existing writers. Only incumbents
+-- compete for eviction, with equal odds regardless of lifetime.
+redis.call('ZREM',KEYS[2],KEYS[1])
+if redis.call('ZCARD',KEYS[2])>=tonumber(ARGV[3]) then
  for _,k in ipairs(redis.call('ZRANGE',KEYS[2],0,-1)) do
   if redis.call('EXISTS',k)==0 then redis.call('ZREM',KEYS[2],k) end
  end
 end
-local excess=redis.call('ZCARD',KEYS[2])-tonumber(ARGV[3])
+local excess=redis.call('ZCARD',KEYS[2])+1-tonumber(ARGV[3])
 if excess>0 then
- local victims=redis.call('ZRANGE',KEYS[2],0,excess-1)
+ local offset=tonumber(ARGV[4])
+ local victims=redis.call('ZRANGE',KEYS[2],offset,offset+excess-1)
  for _,key in ipairs(victims) do redis.call('DEL',key);redis.call('ZREM',KEYS[2],key) end
 end
+redis.call('SET',KEYS[1],ARGV[1],'PX',ARGV[2])
+redis.call('ZADD',KEYS[2],now+ARGV[2],KEYS[1])
 if redis.call('PTTL',KEYS[2])<tonumber(ARGV[2]) then redis.call('PEXPIRE',KEYS[2],ARGV[2]) end
-return 1`, []string{key, index}, data, ttl.Milliseconds(), capacity).Err()
+return 1`, []string{key, index}, data, ttl.Milliseconds(), capacity, mathrand.IntN(capacity)).Err()
 }
