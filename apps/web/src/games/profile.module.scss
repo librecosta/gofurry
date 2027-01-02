@@ -1,4 +1,5 @@
 @use '../styles/scrollbar';
+@use 'media-timing' as timing;
 
 .profile {
   display: grid;
@@ -105,6 +106,14 @@
   text-decoration: none;
   &:hover, &:active { color: var(--text); background: var(--surface-hover); }
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+}
+.related li:first-child > a::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--cover-width) 0;
+  inset-block-start: 0;
+  border-block-start: 1px solid var(--divider);
+  pointer-events: none;
 }
 .related a {
   grid-template-columns: minmax(0, 1fr);
@@ -275,7 +284,7 @@
       background: transparent;
       cursor: pointer;
       font-size: 19px;
-      &:hover { color: white; background: rgb(255 255 255 / .12); }
+      &:hover { color: white; }
       &:focus-visible { outline: 2px solid white; outline-offset: -2px; }
     }
   }
@@ -393,7 +402,15 @@
     &:focus-visible { outline: 2px solid white; outline-offset: -3px; }
   }
   @media (hover: hover) and (pointer: fine) {
-    .stage:not(:hover):not(:has(:focus-visible)) :is(.previous, .next, .expandMedia) { opacity: 0; }
+    .previous, .next {
+      opacity: 0;
+      transition: opacity timing.$arrow-fade linear timing.$arrow-wait;
+    }
+    .stage:hover :is(.previous, .next) { opacity: 1; transition-delay: 0s; }
+    .stage:has(:focus-visible) :is(.previous, .next) { opacity: 1; transition: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .previous, .next { transition: none; }
+    }
   }
   .previous { inset-inline-start: 0; }
   .next { inset-inline-end: 0; }
@@ -419,6 +436,7 @@
   .playMark { inset: auto; padding: 5px; border-radius: 50%; background: rgb(0 0 0 / .6); }
 }
 .scrollControls {
+  &[hidden] { display: none; }
   display: flex;
   gap: 2px;
   background: var(--media-matte);
@@ -433,9 +451,9 @@
     font-size: 14px;
     border-radius: 3px;
     background: #353e48;
-    color: white;
+    color: rgb(255 255 255 / .8);
     cursor: pointer;
-    &:hover { background: #484e55; }
+    &:hover { color: white; }
   }
   :focus-visible { outline: 2px solid white; outline-offset: -2px; }
   @media (pointer: coarse) { block-size: 30px; button { width: 44px; } }
@@ -451,6 +469,8 @@
   > div {
     block-size: 100%;
     cursor: grab;
+    inline-size: var(--size);
+    transform: translateX(var(--offset));
     border-radius: 3px;
     background: #536476;
   }

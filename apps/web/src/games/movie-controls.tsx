@@ -1,10 +1,11 @@
-import { useEffect, useState, type CSSProperties, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
 import { PauseIcon } from '@phosphor-icons/react/dist/ssr/Pause'
 import { SpeakerHighIcon } from '@phosphor-icons/react/dist/ssr/SpeakerHigh'
 import { SpeakerSlashIcon } from '@phosphor-icons/react/dist/ssr/SpeakerSlash'
 import { ArrowsOutIcon } from '@phosphor-icons/react/dist/ssr/ArrowsOut'
 import { ArrowsInIcon } from '@phosphor-icons/react/dist/ssr/ArrowsIn'
+import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { GearSixIcon } from '@phosphor-icons/react/dist/ssr/GearSix'
 import { RectangleIcon } from '@phosphor-icons/react/dist/ssr/Rectangle'
 import { SeekFrame } from './seek-frame'
@@ -26,7 +27,121 @@ const labels = {
     enter: '进入全屏', exit: '退出全屏', failed: '播放中断，请重试。' },
 }
 
-export type Cinema = { active: boolean; toggle: () => void }
+export type Cinema = { active: boolean; toggle: () => void; stage: RefObject<HTMLDivElement | null> }
+
+function ModeButtons({ locale, cinema, video, fallback }: {
+  locale: Locale; cinema?: Cinema; video?: RefObject<HTMLVideoElement | null>; fallback?: () => void
+}) {
+  const m = labels[locale]
+  const [fullscreen, setFullscreen] = useState(!!document.fullscreenElement)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const sync = () => setFullscreen(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', sync)
+    return () => document.removeEventListener('fullscreenchange', sync)
+  }, [])
+
+  async function expand() {
+    const el = video?.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null
+    const target = cinema?.stage.current ?? el?.parentElement
+    setFailed(false)
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else if (document.fullscreenEnabled && target) await target.requestFullscreen()
+      else if (el?.webkitEnterFullscreen) el.webkitEnterFullscreen()
+      else fallback?.()
+    } catch { setFailed(true) }
+  }
+
+  return <>
+    {cinema && !fullscreen && <button type="button" aria-label={cinema.active ? m.leave : m.theater}
+      aria-pressed={cinema.active} onClick={cinema.toggle}>
+      <RectangleIcon weight="bold" />
+    </button>}
+    {(document.fullscreenEnabled || fallback || (video && 'webkitEnterFullscreen' in HTMLVideoElement.prototype)) &&
+      <button type="button" aria-label={fullscreen ? m.exit : m.enter} onClick={expand}>
+        {fullscreen ? <ArrowsInIcon /> : <ArrowsOutIcon />}
+      </button>}
+    {failed && <span role="alert">{locale === 'zh' ? '无法切换全屏' : 'Could not switch fullscreen'}</span>}
+  </>
+}
+
+export function ImageControls({ locale, cinema, fallback }: {
+  locale: Locale; cinema: Cinema; fallback: () => void
+}) {
+  return <div className={styles.controls} data-picture>
+    <div className={styles.bar}>
+      <ModeButtons locale={locale} cinema={cinema} fallback={fallback} />
+    </div>
+  </div>
+}
+
+const speeds = [.5, .75, 1, 1.25, 1.5, 2]
+
+function SpeedMenu({ label, speed, change }: { label: string; speed: number; change: (rate: number) => void }) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const id = useId()
+
+  function close() {
+    setOpen(false)
+    trigger.current?.focus({ preventScroll: true })
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const outside = (event: Event) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      close()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('focusin', outside, true)
+    document.addEventListener('keydown', escape, true)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('focusin', outside, true)
+      document.removeEventListener('keydown', escape, true)
+    }
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (open) menu.current?.querySelector<HTMLButtonElement>('[aria-checked=true]')?.focus({ preventScroll: true })
+  }, [open])
+
+  return <div className={styles.settings} ref={root}>
+    <button type="button" ref={trigger} aria-label={label} data-hint={label + ' · ' + speed + '×'}
+      aria-expanded={open} aria-controls={id} aria-haspopup="menu" onClick={() => setOpen(!open)}
+      onKeyDown={event => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault()
+          setOpen(true)
+        }
+      }}>
+      <GearSixIcon aria-hidden="true" weight="fill" />
+    </button>
+    <div role="menu" aria-label={label} id={id} ref={menu} className={styles.rates} inert={!open} aria-hidden={!open}
+      onKeyDown={event => {
+        const items = event.currentTarget.querySelectorAll('button')
+        const index = Array.from(items).indexOf(event.target as HTMLButtonElement)
+        const keys: Record<string, number> = { Home: 0, End: items.length - 1, ArrowUp: index - 1, ArrowDown: index + 1 }
+        if (!Object.hasOwn(keys, event.key)) return
+        event.preventDefault()
+        items[(keys[event.key] + items.length) % items.length].focus()
+      }}>
+      {speeds.map(rate => <button type="button" key={rate} role="menuitemradio" aria-checked={speed === rate} tabIndex={-1}
+        onClick={() => { change(rate); close() }}>
+        {rate}×{speed === rate && <CheckIcon aria-hidden="true" weight="bold" />}
+      </button>)}
+    </div>
+  </div>
+}
 
 export function MovieControls({ video, locale, cinema, movie }: {
   video: RefObject<HTMLVideoElement | null>; locale: Locale; cinema?: Cinema; movie?: PublicGameMovie
@@ -39,7 +154,6 @@ export function MovieControls({ video, locale, cinema, movie }: {
   const [volume, setVolume] = useState(1)
   const [muted, setMuted] = useState(false)
   const [speed, setSpeed] = useState(1)
-  const [fullscreen, setFullscreen] = useState(false)
   const [failed, setFailed] = useState(false)
   const [buffer, setBuffer] = useState<{ left: string; width: string }[]>([])
   const [idle, setIdle] = useState(false)
@@ -72,7 +186,6 @@ export function MovieControls({ video, locale, cinema, movie }: {
       setVolume(el.volume)
       setMuted(el.muted || !el.volume)
       setSpeed(el.playbackRate)
-      setFullscreen(document.fullscreenElement === host)
     }
     sync()
     for (const event of ['play', 'pause', 'ended', 'durationchange', 'ratechange', 'volumechange', 'emptied']) {
@@ -82,7 +195,6 @@ export function MovieControls({ video, locale, cinema, movie }: {
     el.addEventListener('timeupdate', () => { setTime(el.currentTime); readBuffer() }, options)
     el.addEventListener('playing', () => { reveal(); setFailed(false) }, options)
     el.addEventListener('error', () => { if (el.error) setFailed(true) }, options)
-    document.addEventListener('fullscreenchange', sync, options)
     host.addEventListener('pointermove', reveal, options)
     host.addEventListener('pointerdown', reveal, options)
     return () => { controller.abort(); clearTimeout(timer) }
@@ -97,21 +209,9 @@ export function MovieControls({ video, locale, cinema, movie }: {
     }
   }
 
-  async function expand() {
-    const el = video.current! as HTMLVideoElement & { webkitEnterFullscreen?: () => void }
-    try {
-      if (fullscreen) await document.exitFullscreen()
-      else if (document.fullscreenEnabled) await el.parentElement!.requestFullscreen()
-      else el.webkitEnterFullscreen?.()
-    } catch { setFailed(true) }
-  }
-
-  const theater = cinema?.active ? m.leave : m.theater
   const play = playing ? m.pause : m.play
   return <div className={styles.controls} data-idle={playing && idle || undefined}>
-    <div className={styles.screen} aria-hidden="true" onClick={toggle}>
-      {!playing && <PlayIcon size={28} weight="fill" />}
-    </div>
+    <div className={styles.screen} aria-hidden="true" onClick={toggle} />
     {failed && <span role="alert">{m.failed}</span>}
     <div className={styles.bar}>
       <div className={styles.seek} onPointerLeave={() => setHover(undefined)}>
@@ -151,19 +251,8 @@ export function MovieControls({ video, locale, cinema, movie }: {
           }} />
       </div>
       <span className={styles.clock}>{clock(time)} / {clock(duration)}</span>
-      <label className={styles.settings} data-hint={m.speed + ' · ' + speed + '×'}>
-        <GearSixIcon aria-hidden="true" weight="fill" />
-        <select aria-label={m.speed} value={speed} onChange={event => { video.current!.playbackRate = Number(event.target.value) }}>
-          {[.5, .75, 1, 1.25, 1.5, 2].map(value => <option key={value} value={value}>{value}×</option>)}
-        </select>
-      </label>
-      {cinema && !fullscreen && <button type="button" aria-label={theater} aria-pressed={cinema.active} onClick={cinema.toggle}>
-        <RectangleIcon weight="bold" />
-      </button>}
-      {typeof document !== 'undefined' && (document.fullscreenEnabled || 'webkitEnterFullscreen' in HTMLVideoElement.prototype) &&
-        <button type="button" aria-label={fullscreen ? m.exit : m.enter} onClick={expand}>
-          {fullscreen ? <ArrowsInIcon /> : <ArrowsOutIcon />}
-        </button>}
+      <SpeedMenu label={m.speed} speed={speed} change={rate => { video.current!.playbackRate = rate }} />
+      <ModeButtons locale={locale} cinema={cinema} video={video} />
     </div>
   </div>
 }
