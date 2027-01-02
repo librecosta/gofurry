@@ -119,7 +119,7 @@ test('profile tabs, automatic insights and gap-aware chart', async ({ page }, in
   await page.getByRole('tab', { name: 'Official news' }).click()
   const firstNews = page.locator('#news li')
   await expect(firstNews).toHaveCount(6)
-  await page.getByRole('button', { name: 'Load more' }).click()
+  await firstNews.last().scrollIntoViewIfNeeded()
   await expect(firstNews).toHaveCount(8)
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
